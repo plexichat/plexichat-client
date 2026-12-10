@@ -111,18 +111,21 @@ var SumRealtime = window.SumRealtime || (function () {
             onOp: typeof cbs.onOp === "function" ? cbs.onOp : null,
             onSync: typeof cbs.onSync === "function" ? cbs.onSync : null,
         };
-        if (
-            typeof window.WebSocketManager !== "undefined" &&
-            typeof window.WebSocketManager.subscribeSumWorkbook === "function"
-        ) {
-            try {
+        // The capability check stays inside the try: evaluating it reads
+        // window.WebSocketManager.subscribeSumWorkbook, so a throwing
+        // accessor would otherwise abort mount after registration.
+        try {
+            if (
+                typeof window.WebSocketManager !== "undefined" &&
+                typeof window.WebSocketManager.subscribeSumWorkbook === "function"
+            ) {
                 window.WebSocketManager.subscribeSumWorkbook(
                     workbookId,
                     subscriptions[key].baseRevision,
                 );
-            } catch (error) {
-                console.warn("[SumRealtime] subscribeSumWorkbook failed:", error);
             }
+        } catch (error) {
+            console.warn("[SumRealtime] subscribeSumWorkbook failed:", error);
         }
     }
 
@@ -149,21 +152,22 @@ var SumRealtime = window.SumRealtime || (function () {
                 })
                 .catch(() => {});
 
-            if (
-                typeof window.WebSocketManager !== "undefined" &&
-                typeof window.WebSocketManager.subscribeSumWorkbook === "function"
-            ) {
-                // Isolate per-workbook failures: one throwing send must not
-                // abort the loop and leave later workbooks unsubscribed on
-                // the fresh gateway session.
-                try {
+            // Isolate per-workbook failures: one throwing send (or accessor)
+            // must not abort the loop and leave later workbooks
+            // unsubscribed on the fresh gateway session. The capability
+            // check stays inside the try for the same reason as subscribe().
+            try {
+                if (
+                    typeof window.WebSocketManager !== "undefined" &&
+                    typeof window.WebSocketManager.subscribeSumWorkbook === "function"
+                ) {
                     window.WebSocketManager.subscribeSumWorkbook(
                         workbookId,
                         Number(sub.baseRevision) || 0,
                     );
-                } catch (error) {
-                    console.warn("[SumRealtime] subscribeSumWorkbook failed:", error);
                 }
+            } catch (error) {
+                console.warn("[SumRealtime] subscribeSumWorkbook failed:", error);
             }
         }
     }
@@ -174,11 +178,19 @@ var SumRealtime = window.SumRealtime || (function () {
      */
     function unsubscribe(workbookId) {
         if (workbookId == null) return;
-        if (
-            typeof window.WebSocketManager !== "undefined" &&
-            typeof window.WebSocketManager.unsubscribeSumWorkbook === "function"
-        ) {
-            window.WebSocketManager.unsubscribeSumWorkbook(workbookId);
+        // Same guard as the subscribe paths: a throwing send must not
+        // abort teardown or leak the local subscription (the delete below
+        // must always run, or resubscribeAll() would re-pin a workbook the
+        // workspace already left).
+        try {
+            if (
+                typeof window.WebSocketManager !== "undefined" &&
+                typeof window.WebSocketManager.unsubscribeSumWorkbook === "function"
+            ) {
+                window.WebSocketManager.unsubscribeSumWorkbook(workbookId);
+            }
+        } catch (error) {
+            console.warn("[SumRealtime] unsubscribeSumWorkbook failed:", error);
         }
         delete subscriptions[String(workbookId)];
     }

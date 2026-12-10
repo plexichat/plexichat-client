@@ -188,6 +188,13 @@ async function flushAsync(rounds = 8) {
     }
 }
 
+function captureWarns() {
+    const warns = [];
+    const original = console.warn;
+    console.warn = (...args) => { warns.push(args); };
+    return { warns, restore: () => { console.warn = original; } };
+}
+
 // ── tests ────────────────────────────────────────────────────────────────────
 
 test('resubscribeAll with no subscriptions is a no-op and does not throw', async () => {
@@ -327,6 +334,256 @@ test('a throwing subscribeSumWorkbook for one workbook does not starve the rest'
             ['wb-throw', 'wb-ok'],
             'workbooks after the throwing one must still be re-pinned',
         );
+    } finally {
+        cleanup();
+    }
+});
+
+test('subscribe() does not throw when subscribeSumWorkbook throws and still registers the subscription', async () => {
+    installFakeIDB();
+    const boom = new Error('socket gone on mount');
+    const subCalls = [];
+    window.WebSocketManager = {
+        subscribeSumWorkbook: (workbookId, baseRevision) => {
+            subCalls.push({ workbookId: String(workbookId), baseRevision });
+            throw boom;
+        },
+        unsubscribeSumWorkbook: () => {},
+    };
+    const { warns, restore } = captureWarns();
+    let ops = 0;
+    let syncs = 0;
+    try {
+        assert.doesNotThrow(() => SumRealtime.subscribe(track('wb-sub-throw'), {
+            baseRevision: 11,
+            onOp: () => { ops += 1; },
+            onSync: () => { syncs += 1; },
+        }));
+        assert.equal(SumRealtime.has('wb-sub-throw'), true, 'registration must survive a throwing WS send');
+        assert.deepEqual(subCalls, [{ workbookId: 'wb-sub-throw', baseRevision: 11 }]);
+        assert.equal(warns.length, 1);
+        assert.equal(warns[0][0], '[SumRealtime] subscribeSumWorkbook failed:');
+        assert.equal(warns[0][1], boom);
+        SumRealtime.handleGatewayOp({ workbook_id: 'wb-sub-throw' });
+        SumRealtime.handleGatewaySync({ workbook_id: 'wb-sub-throw' });
+        assert.equal(ops, 1);
+        assert.equal(syncs, 1);
+    } finally {
+        restore();
+        cleanup();
+    }
+});
+
+test('a throwing subscribe() send for one workbook does not prevent later subscribes', async () => {
+    installFakeIDB();
+    const subCalls = [];
+    window.WebSocketManager = {
+        subscribeSumWorkbook: (workbookId, baseRevision) => {
+            subCalls.push({ workbookId: String(workbookId), baseRevision });
+            if (String(workbookId) === 'wb-mid-throw') throw new Error('mid mount failure');
+        },
+        unsubscribeSumWorkbook: () => {},
+    };
+    const { warns, restore } = captureWarns();
+    try {
+        assert.doesNotThrow(() => SumRealtime.subscribe(track('wb-first'), { baseRevision: 1 }));
+        assert.doesNotThrow(() => SumRealtime.subscribe(track('wb-mid-throw'), { baseRevision: 2 }));
+        assert.doesNotThrow(() => SumRealtime.subscribe(track('wb-last'), { baseRevision: 3 }));
+        assert.deepEqual(
+            subCalls.map((c) => c.workbookId),
+            ['wb-first', 'wb-mid-throw', 'wb-last'],
+            'workbooks after the throwing subscribe must still be attempted',
+        );
+        assert.equal(SumRealtime.has('wb-first'), true);
+        assert.equal(SumRealtime.has('wb-mid-throw'), true);
+        assert.equal(SumRealtime.has('wb-last'), true);
+        assert.equal(warns.length, 1);
+        assert.equal(warns[0][1].message, 'mid mount failure');
+    } finally {
+        restore();
+        cleanup();
+    }
+});
+
+test('subscribe() tolerates non-Error throws from subscribeSumWorkbook', async () => {
+    installFakeIDB();
+    const thrownById = new Map([
+        ['wb-throw-string', 'socket closed'],
+        ['wb-throw-object', { code: 'EPIPE' }],
+        ['wb-throw-null', null],
+        ['wb-throw-number', 42],
+    ]);
+    const subCalls = [];
+    window.WebSocketManager = {
+        subscribeSumWorkbook: (workbookId) => {
+            subCalls.push(String(workbookId));
+            throw thrownById.get(String(workbookId));
+        },
+        unsubscribeSumWorkbook: () => {},
+    };
+    const { warns, restore } = captureWarns();
+    try {
+        for (const id of thrownById.keys()) {
+            assert.doesNotThrow(() => SumRealtime.subscribe(track(id), { baseRevision: 5 }));
+            assert.equal(SumRealtime.has(id), true);
+        }
+        assert.deepEqual(subCalls, [...thrownById.keys()]);
+        assert.equal(warns.length, thrownById.size);
+        let index = 0;
+        for (const thrown of thrownById.values()) {
+            assert.equal(warns[index][0], '[SumRealtime] subscribeSumWorkbook failed:');
+            assert.equal(warns[index][1], thrown);
+            index += 1;
+        }
+    } finally {
+        restore();
+        cleanup();
+    }
+});
+
+test('resubscribeAll isolates middle and total subscribe failures and recovers on the next fan-out', async () => {
+    installFakeIDB();
+    const { subCalls } = installWsRecorder();
+    const { warns, restore } = captureWarns();
+    const ids = ['wb-r-a', 'wb-r-b', 'wb-r-c'];
+    try {
+        SumRealtime.subscribe(track(ids[0]), { baseRevision: 1 });
+        SumRealtime.subscribe(track(ids[1]), { baseRevision: 2 });
+        SumRealtime.subscribe(track(ids[2]), { baseRevision: 3 });
+
+        // Middle workbook throws: the fan-out must still attempt the last one.
+        const middleCalls = [];
+        window.WebSocketManager = {
+            subscribeSumWorkbook: (workbookId) => {
+                middleCalls.push(String(workbookId));
+                if (String(workbookId) === 'wb-r-b') throw new Error('middle fan-out failure');
+            },
+            unsubscribeSumWorkbook: () => {},
+        };
+        warns.length = 0;
+        assert.doesNotThrow(() => SumRealtime.resubscribeAll());
+        assert.deepEqual(middleCalls, ids);
+        assert.equal(warns.length, 1);
+        assert.equal(warns[0][1].message, 'middle fan-out failure');
+
+        // Every workbook throws: all are still attempted once and kept.
+        const allCalls = [];
+        window.WebSocketManager = {
+            subscribeSumWorkbook: (workbookId) => {
+                allCalls.push(String(workbookId));
+                throw 'fan-out down';
+            },
+            unsubscribeSumWorkbook: () => {},
+        };
+        warns.length = 0;
+        assert.doesNotThrow(() => SumRealtime.resubscribeAll());
+        assert.deepEqual(allCalls, ids);
+        assert.equal(warns.length, 3);
+        assert.equal(warns[2][1], 'fan-out down');
+        for (const id of ids) assert.equal(SumRealtime.has(id), true);
+
+        // A later healthy gateway session re-pins every surviving subscription.
+        subCalls.length = 0;
+        window.WebSocketManager = {
+            subscribeSumWorkbook: (workbookId, baseRevision) => {
+                subCalls.push({ workbookId: String(workbookId), baseRevision });
+            },
+            unsubscribeSumWorkbook: () => {},
+        };
+        warns.length = 0;
+        assert.doesNotThrow(() => SumRealtime.resubscribeAll());
+        assert.deepEqual(subCalls, [
+            { workbookId: 'wb-r-a', baseRevision: 1 },
+            { workbookId: 'wb-r-b', baseRevision: 2 },
+            { workbookId: 'wb-r-c', baseRevision: 3 },
+        ]);
+        assert.equal(warns.length, 0);
+    } finally {
+        restore();
+        cleanup();
+    }
+});
+
+test('subscribe()/resubscribeAll() tolerate a throwing subscribeSumWorkbook accessor', async () => {
+    installFakeIDB();
+    const boom = new Error('accessor boom');
+    window.WebSocketManager = {};
+    Object.defineProperty(window.WebSocketManager, 'subscribeSumWorkbook', {
+        configurable: true,
+        get() { throw boom; },
+    });
+    const { warns, restore } = captureWarns();
+    try {
+        assert.doesNotThrow(() => SumRealtime.subscribe(track('wb-getter-throw'), { baseRevision: 7 }));
+        assert.equal(SumRealtime.has('wb-getter-throw'), true);
+        assert.doesNotThrow(() => SumRealtime.resubscribeAll());
+        assert.equal(SumRealtime.has('wb-getter-throw'), true);
+        assert.equal(warns.length, 2);
+        assert.equal(warns[0][1], boom);
+        assert.equal(warns[1][1], boom);
+    } finally {
+        restore();
+        delete window.WebSocketManager.subscribeSumWorkbook;
+        cleanup();
+    }
+});
+
+test('subscribe()/resubscribeAll() tolerate a throwing WebSocketManager accessor', async () => {
+    installFakeIDB();
+    const boom = new Error('manager accessor boom');
+    Object.defineProperty(window, 'WebSocketManager', {
+        configurable: true,
+        get() { throw boom; },
+    });
+    const { warns, restore } = captureWarns();
+    try {
+        assert.doesNotThrow(() => SumRealtime.subscribe(track('wb-mgr-getter-throw'), { baseRevision: 8 }));
+        assert.equal(SumRealtime.has('wb-mgr-getter-throw'), true);
+        assert.doesNotThrow(() => SumRealtime.resubscribeAll());
+        assert.equal(SumRealtime.has('wb-mgr-getter-throw'), true);
+        assert.equal(warns.length, 2);
+        assert.equal(warns[0][1], boom);
+        assert.equal(warns[1][1], boom);
+        await flushAsync();
+    } finally {
+        restore();
+        delete window.WebSocketManager;
+        cleanup();
+    }
+});
+
+test('unsubscribe() does not throw and still removes the subscription when unsubscribeSumWorkbook throws', async () => {
+    installFakeIDB();
+    const { subCalls } = installWsRecorder();
+    try {
+        SumRealtime.subscribe(track('wb-unsub-throw'), { baseRevision: 4 });
+        const boom = new Error('unsubscribe send failed');
+        window.WebSocketManager = {
+            subscribeSumWorkbook: (workbookId, baseRevision) => {
+                subCalls.push({ workbookId: String(workbookId), baseRevision });
+            },
+            unsubscribeSumWorkbook: () => { throw boom; },
+        };
+        const { warns, restore } = captureWarns();
+        try {
+            assert.doesNotThrow(() => SumRealtime.unsubscribe('wb-unsub-throw'));
+            assert.equal(SumRealtime.has('wb-unsub-throw'), false, 'a throwing WS send must not leak the subscription');
+            assert.equal(warns.length, 1);
+            assert.equal(warns[0][0], '[SumRealtime] unsubscribeSumWorkbook failed:');
+            assert.equal(warns[0][1], boom);
+        } finally {
+            restore();
+        }
+
+        subCalls.length = 0;
+        window.WebSocketManager = {
+            subscribeSumWorkbook: (workbookId, baseRevision) => {
+                subCalls.push({ workbookId: String(workbookId), baseRevision });
+            },
+            unsubscribeSumWorkbook: () => {},
+        };
+        SumRealtime.resubscribeAll();
+        assert.deepEqual(subCalls, [], 'removed workbook must not be re-pinned after a throwing unsubscribe');
     } finally {
         cleanup();
     }
