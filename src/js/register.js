@@ -174,6 +174,7 @@ async function initRegisterPage() {
       btn.querySelector(".eye-icon")?.classList.toggle("hidden", isPassword);
       btn.querySelector(".eye-off-icon")?.classList.toggle("hidden", !isPassword);
       btn.setAttribute("aria-label", isPassword ? "Hide password" : "Show password");
+      btn.focus();
     });
   });
 
