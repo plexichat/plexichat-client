@@ -589,6 +589,11 @@ function renderServerWebhooksList(serverId, webhooks) {
 }
 
 async function createServerWebhook(serverId) {
+    const createBtn = document.getElementById('create-webhook-btn');
+    // Mirror the Overview / Channels / Role / AutoMod guards: a double click
+    // (or a programmatic dispatch while disabled) must not start a second
+    // create that would leave a duplicate webhook behind.
+    if (createBtn?.disabled) return;
     const channelSelect = document.getElementById('webhook-channel-select');
     const nameInput = document.getElementById('webhook-name-input');
     const avatarInput = document.getElementById('webhook-avatar-input');
@@ -617,25 +622,48 @@ async function createServerWebhook(serverId) {
         return;
     }
 
-    const result = await PlexiAPI.createWebhook(channelId, name, avatarUrl || null, requireSigned);
-    if (result?.error) {
-        resultEl.textContent = '';
-        window.showToast('Failed to create webhook: ' + result.error.message, 'error');
-        return;
+    // Disable synchronously before the first await so a re-entrant call
+    // sees the guard; release in finally on success, refusal and failure.
+    if (createBtn?.disabled) return;
+    if (createBtn) {
+        createBtn.disabled = true;
+        createBtn.setAttribute('aria-busy', 'true');
     }
+    let created = false;
+    try {
+        const result = await PlexiAPI.createWebhook(channelId, name, avatarUrl || null, requireSigned);
+        if (result?.error) {
+            resultEl.textContent = '';
+            window.showToast('Failed to create webhook: ' + result.error.message, 'error');
+            return;
+        }
 
-    const urlText = result?.url || '';
-    if (urlText) {
-        resultEl.textContent = 'Webhook created. Secret shown below.';
-        openWebhookSecretModal(urlText);
-    } else {
-        resultEl.textContent = 'Webhook created.';
+        const urlText = result?.url || '';
+        if (urlText) {
+            resultEl.textContent = 'Webhook created. Secret shown below.';
+            openWebhookSecretModal(urlText);
+        } else {
+            resultEl.textContent = 'Webhook created.';
+        }
+
+        nameInput.value = '';
+        avatarInput.value = '';
+        window.showToast('Webhook created', 'success');
+        created = true;
+    } catch (err) {
+        // request() throws on a transport failure; without this the click
+        // handler rejected and the user saw no feedback at all.
+        const reason = typeof err?.message === 'string' ? err.message.trim() : '';
+        window.showToast('Failed to create webhook: ' + (reason || 'request failed'), 'error');
+    } finally {
+        if (createBtn) {
+            createBtn.disabled = false;
+            createBtn.removeAttribute('aria-busy');
+        }
     }
-
-    nameInput.value = '';
-    avatarInput.value = '';
-    window.showToast('Webhook created', 'success');
-    await loadServerWebhooks(serverId);
+    // Reload outside the guard's try so a reload transport failure is not
+    // reported as a failed create after the success toast.
+    if (created) await loadServerWebhooks(serverId);
 }
 
 async function sendWebhookTestMessage() {
