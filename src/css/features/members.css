@@ -110,7 +110,12 @@
 /* Forced-colors mode (Windows High Contrast) collapses every author
    background to one system colour, which makes presence dots indistinguishable.
    Map each state to a distinct system colour and keep a CanvasText edge so the
-   dot is visible against its halo/avatar. Normal theming is untouched. */
+   dot is visible against its halo/avatar. Normal theming is untouched. The
+   badges.css avatar variant of this same `.member-status` dot names the
+   warning/error states `idle`/`dnd` (aliases of the `away`/`busy` pair used
+   here), so both spellings are remapped below: without them, `idle`/`dnd`
+   fell through to the generic Canvas fill and read identically to each
+   other, unlike every other state. */
 @media (forced-colors: active) {
     .member-avatar .presence-dot,
     .member-status {
@@ -125,11 +130,13 @@
 
     .member-avatar .presence-dot.idle,
     .member-avatar .presence-dot.away,
+    .member-status.idle,
     .member-status.away {
         background: LinkText;
     }
 
     .member-avatar .presence-dot.dnd,
+    .member-status.dnd,
     .member-status.busy {
         background: ButtonText;
     }
