@@ -40,6 +40,12 @@ export async function openPersonalNotes() {
         channel_type: 'notes',
         name: 'Personal Notes'
     };
+    // This fallback assigns the channel directly instead of going through
+    // selectChannel, so dismiss any suggestion popup left open in the
+    // outgoing channel here; hide() also cancels its pending mention
+    // debounce / blur dismissal timers.
+    window.MentionAutocomplete?.hide();
+    window.SlashCommands?.hide();
 
     document.getElementById('content-title').textContent = 'Personal Notes';
     document.getElementById('welcome-screen')?.classList.add('hidden');

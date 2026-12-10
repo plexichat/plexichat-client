@@ -404,6 +404,15 @@ function handleChannelDelete(data) {
     
     if (AppState.currentChannel?.id === data.id) {
         AppState.currentChannel = null;
+        // Deleting the open channel is a channel switch that bypasses
+        // selectChannel: dismiss the suggestion popups here too. Their
+        // hide() cancels the pending mention debounce (60ms) and the
+        // deferred blur dismissal (150ms); without it the mention timer
+        // resurrects the body-appended dropdown over the Welcome screen
+        // with the deleted channel's roster, and the slash list keeps
+        // results Enter could still confirm.
+        window.MentionAutocomplete?.hide();
+        window.SlashCommands?.hide();
         document.getElementById('welcome-screen')?.classList.remove('hidden');
         document.getElementById('messages-list')?.classList.add('hidden');
         document.getElementById('message-input-container')?.classList.add('hidden');
