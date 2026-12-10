@@ -903,6 +903,15 @@
 .request-app-name {
     font-weight: var(--weight-semibold);
     color: var(--text-primary);
+    /* Bot names are user-authored and the request reason is free text an
+       admin reviews, so neither may be ellipsized. `.bot-info` /
+       `.request-info` shrink with `min-width: 0`, but their flex items
+       keep the default `min-width: auto`: one unbroken token (a long
+       name, URL or id) then sets the item's min-content size and paints
+       past the row over the `flex-shrink: 0` actions at narrow pane
+       widths. Allow a wrap opportunity inside the token instead, as
+       `.settings-table td` does above; ordinary labels wrap identically. */
+    overflow-wrap: anywhere;
 }
 
 .bot-status {
@@ -911,6 +920,7 @@
 
 .request-reason {
     color: var(--text-secondary);
+    overflow-wrap: anywhere;
 }
 
 .bot-actions,

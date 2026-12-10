@@ -85,6 +85,21 @@ test('bot name and request reason use themed ink tokens', () => {
     assert.match(reason, /color:\s*var\(--text-secondary\)\s*;/, 'request reason uses secondary ink');
 });
 
+test('long bot names and request reasons wrap inside the row instead of escaping it', () => {
+    // .bot-name / .request-app-name / .request-reason are flex items of
+    // .bot-info / .request-info (min-width: 0 on the cluster only). With
+    // the default min-width: auto an unbroken user-authored token sets
+    // the item's min-content size and paints over the non-shrinking
+    // actions at narrow pane widths. overflow-wrap: anywhere gives the
+    // token a wrap opportunity without ellipsizing text an admin must read.
+    const name = blockStartingWith('.bot-name');
+    assert.match(name, /overflow-wrap:\s*anywhere\s*;/, 'bot name / request app id can wrap mid-token');
+    assert.doesNotMatch(name, /white-space:\s*nowrap\s*;/, 'bot name is not forced onto one line');
+    const reason = blockStartingWith('.request-reason');
+    assert.match(reason, /overflow-wrap:\s*anywhere\s*;/, 'request reason can wrap mid-token');
+    assert.doesNotMatch(reason, /white-space:\s*nowrap\s*;/, 'request reason is not forced onto one line');
+});
+
 test('referenced tokens exist in the design system', () => {
     for (const token of ['--space-sm', '--space-md', '--border', '--radius', '--bg-secondary', '--weight-semibold', '--text-primary', '--text-secondary']) {
         assert.match(variablesCss, new RegExp(`${token}:`), `${token} is defined`);
