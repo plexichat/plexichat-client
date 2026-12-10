@@ -1914,15 +1914,20 @@ body.compact-mode .message-avatar {
   border-color: var(--border);
 }
 
+/* White on the dark-theme --success/--danger fills sits at ~2.15:1 /
+   ~3.43:1 (sunset included) -- below AA for the bot-button labels. Use the
+   theme-aware page ink instead, as .btn-success / .btn-accept do: near-black
+   on the dark semantic fills and near-white on the light theme's darkened
+   fills, clearing AA in both directions. */
 .interaction-button.style-3 {
   background: var(--success);
-  color: white;
+  color: var(--bg-primary);
   border-color: var(--success);
 }
 
 .interaction-button.style-4 {
   background: var(--danger);
-  color: white;
+  color: var(--bg-primary);
   border-color: var(--danger);
 }
 
