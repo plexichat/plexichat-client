@@ -20,6 +20,7 @@ import { credentialFingerprint } from "./api/request-dedup.js";
 // server-controlled artifact titles/summaries/metadata into live HTML. Every
 // artifact field reaches an `innerHTML` template through this escaper.
 import { escapeHtml as escapeHtmlText } from "./ui/sanitize.js";
+import { registerHistoryDismiss, unregisterHistoryDismiss } from "./ui/history-dismiss.js";
 
 /** True when the user asked the OS to minimise non-essential motion. */
 function prefersReducedMotion() {
@@ -597,12 +598,57 @@ var ArtifactsPane = (function () {
     ensureDetailModalEscapeHandler();
   }
 
-  function togglePane() {
-    const pane = $("artifacts-pane");
+  // The pane is a fixed overlay on mobile with the same open/close shape as
+  // the thread drawer / threads pane (features/thread.js), but it never
+  // registered with the shared history-dismiss guard: with the pane open,
+  // browser/Android Back replayed the channel entry underneath instead of
+  // closing the pane. Every reveal path now goes through
+  // revealArtifactsPane(), which arms the guard, and every close path goes
+  // through closeArtifactsPane(), which unregisters and hands focus back to
+  // the opener captured on open -- the same pattern the thread pane uses.
+  let paneOpener = null;
+
+  function rememberPaneOpener(pane) {
+    const element = document.activeElement;
+    // Never hand focus back to a control inside the pane being hidden, nor
+    // to <body> when nothing in particular opened it.
+    if (!element || element === document.body || element.nodeType !== 1) return null;
+    if (pane && pane.contains(element)) return null;
+    return element;
+  }
+
+  function restorePaneOpener(element) {
+    if (element && typeof element.focus === "function" && document.contains(element)) {
+      element.focus();
+    }
+  }
+
+  function closeArtifactsPane(pane) {
     if (!pane) return;
-    if (pane.classList.contains("hidden")) {
+    pane.classList.add("hidden");
+    unregisterHistoryDismiss("artifacts-pane");
+    const opener = paneOpener;
+    paneOpener = null;
+    restorePaneOpener(opener);
+    syncToggleLabel();
+  }
+
+  function revealArtifactsPane({ focusClose = false, refreshPane = false } = {}) {
+    const pane = $("artifacts-pane");
+    if (!pane) return null;
+    const wasHidden = pane.classList.contains("hidden");
+    if (wasHidden) {
+      paneOpener = rememberPaneOpener(pane);
       pane.classList.remove("hidden");
-      refresh();
+    }
+    // Arm (or re-arm) the Back guard on every reveal: registering over an
+    // already-registered pane is a no-op for the marker, while a pane
+    // revealed by a path that bypassed togglePane (whiteboard.js) still
+    // gets its guard. Back invokes closeArtifactsPane, which unregisters
+    // (already cleared by the guard) and restores the opener.
+    registerHistoryDismiss("artifacts-pane", () => closeArtifactsPane(pane));
+    if (wasHidden && refreshPane) refresh();
+    if (wasHidden && focusClose) {
       // The chat-header toggle sits outside this right-side drawer in DOM
       // order. Leaving focus on it stranded keyboard users with no way into
       // the drawer's filters/search and no quick way to dismiss it. Land
@@ -611,10 +657,31 @@ var ArtifactsPane = (function () {
       const closeBtn = $("artifacts-close-btn") ||
         pane.querySelector('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
       if (closeBtn && typeof closeBtn.focus === "function") closeBtn.focus();
-    } else {
-      pane.classList.add("hidden");
     }
     syncToggleLabel();
+    return pane;
+  }
+
+  function togglePane() {
+    const pane = $("artifacts-pane");
+    if (!pane) return;
+    if (pane.classList.contains("hidden")) {
+      revealArtifactsPane({ focusClose: true, refreshPane: true });
+    } else {
+      closeArtifactsPane(pane);
+    }
+  }
+
+  // Genuine open (the old alias pointed at togglePane, so openPane() on an
+  // already-open pane closed it). Idempotent: reveal only focuses/refreshes
+  // on the hidden->visible transition, so repeat calls neither steal focus
+  // nor push a second history marker.
+  function openPane() {
+    revealArtifactsPane({ focusClose: true, refreshPane: true });
+  }
+
+  function closePane() {
+    closeArtifactsPane($("artifacts-pane"));
   }
 
   /**
@@ -934,7 +1001,9 @@ var ArtifactsPane = (function () {
     }
 
     const closeBtn = $("artifacts-close-btn");
-    if (closeBtn) closeBtn.addEventListener("click", togglePane);
+    // Close, don't toggle: route through closeArtifactsPane so the Back
+    // guard unregisters (popping its marker) exactly like a Back dismissal.
+    if (closeBtn) closeBtn.addEventListener("click", () => closeArtifactsPane($("artifacts-pane")));
   }
 
   function init() {
@@ -1141,7 +1210,8 @@ var ArtifactsPane = (function () {
   return {
     init,
     togglePane,
-    openPane: togglePane,
+    openPane,
+    closePane,
     refresh,
     isOpen,
     isArtifactMessage,
