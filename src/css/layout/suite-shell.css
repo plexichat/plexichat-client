@@ -600,6 +600,17 @@
     display: flex;
     flex-direction: column;
     width: min(580px, calc(100vw - 100px));
+    /* Capped flex column, mirroring the emoji-picker stable-height fix:
+       this popover had no height cap at all, so its content-driven
+       height overflowed short viewports and pushed the footer below
+       the fold with nowhere to scroll (at <=560px the single-column
+       grid alone is ~388px before head, recents and footer). Cap it
+       to the space below its 14px anchor (media queries below re-cap
+       for their 10px / 64px anchors), clip to the radius, and let the
+       grid scroll internally (see the grid rule) so every tile and
+       the footer stay reachable. */
+    max-height: calc(100dvh - 28px);
+    overflow: hidden;
     padding: 16px;
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
@@ -612,6 +623,9 @@
 }
 
 .suite-app-picker-head {
+    /* Pinned in the capped flex column: the title keeps its full
+       height while the grid below takes the remaining space. */
+    flex: none;
     display: flex;
     align-items: baseline;
     justify-content: space-between;
@@ -629,6 +643,13 @@
 }
 
 .suite-app-picker-grid {
+    /* The scrolling middle of the capped flex column: flexes the
+       space between the pinned head/recents and footer. `min-height: 0`
+       drops the automatic minimum size so this scrollport, not the
+       content, sizes the grid when the viewport-height cap bites. */
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 8px;
@@ -687,6 +708,10 @@
 }
 
 .suite-app-picker-footer {
+    /* Pinned at the foot of the capped flex column: the Suite home /
+       Settings / Back to Chat links stay on screen while the grid
+       above scrolls, instead of being pushed below the fold. */
+    flex: none;
     display: flex;
     gap: 14px;
     margin-top: 14px;
@@ -722,6 +747,9 @@
         top: 10px;
         left: 68px;
         width: min(540px, calc(100vw - 76px));
+        /* Re-cap for the 10px anchor: viewport height minus top
+           offset and a 10px bottom gutter. */
+        max-height: calc(100dvh - 20px);
     }
 
     .suite-app-picker-grid {
@@ -735,6 +763,10 @@
         right: 8px;
         left: 8px;
         width: auto;
+        /* Re-cap for the 64px anchor: viewport height minus top
+           offset and an 8px bottom gutter, so the single-column
+           picker ends on screen and its grid scrolls internally. */
+        max-height: calc(100dvh - 72px);
     }
 
     .suite-app-picker-grid {
@@ -916,6 +948,10 @@
 /* ---------- Recent items quick switch (app picker) ---------- */
 
 .suite-app-picker-recent {
+    /* Pinned above the scrolling grid in the capped flex column:
+       the quick-switch recents keep their height and the tile grid
+       below is the part that scrolls when the cap bites. */
+    flex: none;
     margin-bottom: 12px;
     padding-bottom: 12px;
     border-bottom: 1px solid var(--border);
