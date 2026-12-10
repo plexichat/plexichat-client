@@ -640,3 +640,24 @@
     visibility: visible;
     color: var(--text-muted);
 }
+
+/* Windows High Contrast / `forced-colors: active`: the profile modal's
+   `.profile-status` pill paints its presence state only with an author
+   `color` token - online / idle / dnd in this file, offline in members.css,
+   invisible at the end of this file - and every sibling presence indicator
+   (`.presence-dot`, `.profile-presence-dot`, `.member-status`,
+   `.status-indicator`) already remaps its states to distinct system
+   colours, but this pill did not: forced-colors collapses each author ink
+   to CanvasText, so with a custom status text (formatStatusText shows the
+   custom text instead of the state word) every state read identically.
+   Map each state to the same distinct system inks the sibling dots use for
+   their fills. Normal theming is untouched; this block sits after the
+   invisible rule above so it wins the equal-specificity cascade. */
+@media (forced-colors: active) {
+    .profile-status.online { color: Highlight; }
+    .profile-status.idle { color: LinkText; }
+    .profile-status.dnd { color: ButtonText; }
+
+    .profile-status.offline,
+    .profile-status.invisible { color: GrayText; }
+}
