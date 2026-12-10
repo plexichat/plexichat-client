@@ -886,6 +886,7 @@
 .bot-item,
 .bot-request-item {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--space-md);
     padding: var(--space-sm) var(--space-md);
@@ -900,7 +901,17 @@
     flex-wrap: wrap;
     align-items: baseline;
     gap: var(--space-sm);
-    flex: 1;
+    /* A 0% basis (plain `flex: 1`) gives the row wrap above no reachable
+       trigger: the info hypothetical size is 0, so the `flex-shrink: 0`
+       Approve/Deny group (itself wrapping internally) always fits on the
+       first line and the info column is crushed toward zero while the
+       name/reason wrap word-by-word. A 12rem basis is the info column's
+       readable floor: below that combined width the actions drop to the
+       next line instead of the row painting past the settings card.
+       `flex-grow: 1` keeps wider rows laid out exactly as before, and
+       `min-width: 0` still lets the column shrink below its basis when
+       it is the only item on its line. */
+    flex: 1 1 12rem;
     min-width: 0;
 }
 
@@ -934,4 +945,8 @@
     flex-wrap: wrap;
     gap: var(--space-sm);
     flex-shrink: 0;
+    /* No effect on the single-line layout (the growing info column takes
+       the free space); when the row wraps, keeps the dropped action
+       group right-aligned on its own line. */
+    margin-left: auto;
 }

@@ -66,7 +66,7 @@ test('info clusters shrink and actions stay off the labels', () => {
     for (const selector of ['.bot-info', '.request-info']) {
         const block = blockStartingWith(selector);
         assert.match(block, /display:\s*flex\s*;/, `${selector} is a flex cluster`);
-        assert.match(block, /flex:\s*1\s*;/, `${selector} takes the row's free space`);
+        assert.match(block, /flex:\s*1\s+1\s+12rem\s*;/, `${selector} grows into free space but keeps a readable basis`);
         assert.match(block, /min-width:\s*0\s*;/, `${selector} can shrink instead of overflowing`);
     }
     for (const selector of ['.bot-actions', '.request-actions']) {
@@ -98,6 +98,24 @@ test('long bot names and request reasons wrap inside the row instead of escaping
     const reason = blockStartingWith('.request-reason');
     assert.match(reason, /overflow-wrap:\s*anywhere\s*;/, 'request reason can wrap mid-token');
     assert.doesNotMatch(reason, /white-space:\s*nowrap\s*;/, 'request reason is not forced onto one line');
+});
+
+test('narrow rows drop the actions below the info instead of crushing it', () => {
+    // Beyond name/reason wrapping: the row itself never wrapped and the
+    // info cluster used `flex: 1` (a 0% basis), so at narrow pane widths
+    // the non-shrinking Approve/Deny group kept the first line and the
+    // info column collapsed toward zero, wrapping the request reason
+    // word-by-word. The row now wraps and the info basis is its readable
+    // floor, so the action group drops to its own line, right-aligned,
+    // while wider rows keep the single-line layout (flex-grow: 1).
+    for (const selector of ['.bot-item', '.bot-request-item']) {
+        const block = blockStartingWith(selector);
+        assert.match(block, /flex-wrap:\s*wrap\s*;/, `${selector} can drop its actions to a new line`);
+    }
+    for (const selector of ['.bot-actions', '.request-actions']) {
+        const block = blockStartingWith(selector);
+        assert.match(block, /margin-left:\s*auto\s*;/, `${selector} stays right-aligned when dropped`);
+    }
 });
 
 test('referenced tokens exist in the design system', () => {
