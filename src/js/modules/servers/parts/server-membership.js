@@ -89,7 +89,16 @@ async function updateServer(serverId, data) {
     return result;
 }
 
+// Module-scoped in-flight flag: createServerInvite is reached from the
+// server menu, the invite modal's Generate button and the expiry/max-uses
+// change handlers, so a button-local guard alone would miss re-entrant
+// calls from the other entry points. Mirror the Overview / Channels /
+// Role / AutoMod / Webhook save guards: a double click must not start a
+// second create that leaves a duplicate (orphaned) invite behind.
+let serverInviteCreateInFlight = false;
+
 async function createServerInvite(serverId) {
+    if (serverInviteCreateInFlight) return;
     const channels = AppState.channels[serverId] || [];
     const textChannel = channels.find(c => c.channel_type === 'text');
     
@@ -102,41 +111,70 @@ async function createServerInvite(serverId) {
     const maxAge = parseInt(document.getElementById('invite-max-age')?.value || '604800');
     const maxUses = parseInt(document.getElementById('invite-max-uses')?.value || '0');
     
-    const result = await PlexiAPI.createInvite(textChannel.id, maxAge, maxUses);
-    if (result.error) {
-        window.showToast('Failed to create invite: ' + result.error.message, 'error');
-        return;
+    // Disable the Generate button synchronously before the first await so
+    // a re-entrant call sees the guard; release in finally on success,
+    // refusal and transport failure.
+    const generateBtn = document.getElementById('generate-new-invite-btn');
+    if (generateBtn?.disabled) return;
+    serverInviteCreateInFlight = true;
+    if (generateBtn) {
+        generateBtn.disabled = true;
+        generateBtn.setAttribute('aria-busy', 'true');
     }
+    let created = false;
+    try {
+        const result = await PlexiAPI.createInvite(textChannel.id, maxAge, maxUses);
+        if (result.error) {
+            window.showToast('Failed to create invite: ' + result.error.message, 'error');
+            return;
+        }
+        created = true;
     
-    // Store the current invite code. The modal is shared with channel
-    // invites, so clear the other scope: the controls regenerate whichever
-    // invite was created last.
-    AppState.currentInviteCode = result.code;
-    AppState.currentInviteServerId = serverId;
-    AppState.currentInviteChannelId = null;
+        // Store the current invite code. The modal is shared with channel
+        // invites, so clear the other scope: the controls regenerate whichever
+        // invite was created last.
+        AppState.currentInviteCode = result.code;
+        AppState.currentInviteServerId = serverId;
+        AppState.currentInviteChannelId = null;
     
-    // Update the invite code display
-    const inviteCodeValue = document.getElementById('invite-code-value');
-    if (inviteCodeValue) {
-        inviteCodeValue.textContent = result.code;
+        // Update the invite code display
+        const inviteCodeValue = document.getElementById('invite-code-value');
+        if (inviteCodeValue) {
+            inviteCodeValue.textContent = result.code;
+        }
+    
+        // Update the full link (for those who want it)
+        const inviteLink = document.getElementById('invite-link');
+        if (inviteLink) {
+            inviteLink.value = result.code ? `${window.location.origin}/invite/${result.code}` : '';
+        }
+    
+        // Generate QR code for the invite
+        generateInviteQRCode(result.code);
+    
+        // Setup invite modal tabs
+        setupInviteModalTabs(serverId);
+    
+        // Load friends for the invite friends tab
+        loadFriendsForInvite(serverId);
+    
+        window.openModal('create-invite-modal');
+    } catch (err) {
+        // request() throws on a transport failure; the fire-and-forget
+        // callers dropped the rejection, so the user saw no feedback.
+        // Only report a failed create: a throw after the invite exists
+        // (display/QR/tab setup) is not a failed create.
+        if (!created) {
+            const reason = typeof err?.message === 'string' ? err.message.trim() : '';
+            window.showToast('Failed to create invite: ' + (reason || 'request failed'), 'error');
+        }
+    } finally {
+        serverInviteCreateInFlight = false;
+        if (generateBtn) {
+            generateBtn.disabled = false;
+            generateBtn.removeAttribute('aria-busy');
+        }
     }
-    
-    // Update the full link (for those who want it)
-    const inviteLink = document.getElementById('invite-link');
-    if (inviteLink) {
-        inviteLink.value = result.code ? `${window.location.origin}/invite/${result.code}` : '';
-    }
-    
-    // Generate QR code for the invite
-    generateInviteQRCode(result.code);
-    
-    // Setup invite modal tabs
-    setupInviteModalTabs(serverId);
-    
-    // Load friends for the invite friends tab
-    loadFriendsForInvite(serverId);
-    
-    window.openModal('create-invite-modal');
 }
 
 function setupInviteModalTabs(serverId) {
