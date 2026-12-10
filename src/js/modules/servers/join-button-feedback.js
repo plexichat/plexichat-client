@@ -28,12 +28,44 @@ export const JOIN_BUTTON_LABELS = Object.freeze({
 export const JOIN_NETWORK_ERROR_MESSAGE = INVITE_ERROR_MESSAGES.network;
 
 /**
+ * The code joinServer() actually sends for a field value: it strips any
+ * .../invite/ prefix and trims (see joinServer in server-membership.js /
+ * server-actions.js). The join modal accepts either form -- the hint in
+ * app.html offers a bare code or a full /invite/ link -- so a parked dead
+ * invite must be compared in this normalized form. Comparing the raw
+ * field strings treated the link form of the refused code as a fresh
+ * code: editing bare `dead1` to `https://.../invite/dead1` (or back)
+ * revived the button and let Enter/click spend another redeem attempt
+ * on the same dead invite.
+ *
+ * @param {unknown} value - a bare code or an invite link
+ * @returns {string} the invite code joinServer() would send
+ */
+export function normalizeInviteCode(value) {
+  return String(value ?? '').replace(/.*\/invite\//, '').trim();
+}
+
+/**
+ * True when two field values name the same invite, in bare-code or
+ * /invite/ link form. Empty values never match.
+ *
+ * @param {unknown} left
+ * @param {unknown} right
+ * @returns {boolean}
+ */
+export function isSameInviteCode(left, right) {
+  const normalized = normalizeInviteCode(left);
+  return normalized !== '' && normalized === normalizeInviteCode(right);
+}
+
+/**
  * Revive a submit button parked as "Invite unavailable" (see the
  * join-server modal in listeners-composer.js) once the user edits the
  * code away from the definitively refused one. The in-message buttons
  * from runJoinRequest carry an immutable code, so they stay terminal;
  * the modal's code field is editable, so a *different* code must make
- * the button retryable again while the same (trimmed) code must not.
+ * the button retryable again while the same invite -- bare code or
+ * /invite/ link form of it -- must not.
  *
  * @param {{textContent: string, disabled: boolean}|null} button
  * @param {string|null} unavailableCode - the code that was refused
@@ -42,7 +74,7 @@ export const JOIN_NETWORK_ERROR_MESSAGE = INVITE_ERROR_MESSAGES.network;
  */
 export function reviveJoinSubmitButton(button, unavailableCode, currentCode) {
   if (!button || !unavailableCode) return false;
-  if (String(currentCode ?? '').trim() === String(unavailableCode).trim()) {
+  if (isSameInviteCode(currentCode, unavailableCode)) {
     return false;
   }
   button.disabled = false;

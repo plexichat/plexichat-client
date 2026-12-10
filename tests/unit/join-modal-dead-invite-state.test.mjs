@@ -16,6 +16,8 @@ import { fileURLToPath } from 'node:url';
 import {
     reviveJoinSubmitButton,
     JOIN_BUTTON_LABELS,
+    isSameInviteCode,
+    normalizeInviteCode,
 } from '../../src/js/modules/servers/join-button-feedback.js';
 
 const COMPOSER_JS = fs.readFileSync(
@@ -55,6 +57,54 @@ test('keeping the refused code leaves the button parked and disabled', () => {
     assert.equal(reviveJoinSubmitButton(btn, 'deadCode1', '  deadCode1  '), false);
     assert.equal(btn.disabled, true);
     assert.equal(btn.textContent, JOIN_BUTTON_LABELS.unavailable);
+});
+
+test('normalizeInviteCode mirrors the code joinServer() sends', () => {
+    assert.equal(normalizeInviteCode('deadCode1'), 'deadCode1');
+    assert.equal(normalizeInviteCode('  deadCode1  '), 'deadCode1');
+    assert.equal(normalizeInviteCode('https://plexichat.app/invite/deadCode1'), 'deadCode1');
+    assert.equal(normalizeInviteCode('  https://plexichat.app/invite/deadCode1  '), 'deadCode1');
+    assert.equal(normalizeInviteCode(null), '');
+    assert.equal(normalizeInviteCode(undefined), '');
+});
+
+test('the /invite/ link form of the parked code does not revive the button', () => {
+    // The modal hint offers both forms, and joinServer() strips the
+    // /invite/ prefix, so the link form is the same dead invite: it must
+    // stay parked in either direction, or re-pasting the link (or the
+    // bare code) would re-enable a submit guaranteed to be refused.
+    const fromBare = parkedButton();
+    assert.equal(
+        reviveJoinSubmitButton(fromBare, 'deadCode1', 'https://plexichat.app/invite/deadCode1'),
+        false,
+    );
+    assert.equal(fromBare.disabled, true);
+    assert.equal(fromBare.textContent, JOIN_BUTTON_LABELS.unavailable);
+    const fromLink = parkedButton();
+    assert.equal(
+        reviveJoinSubmitButton(fromLink, 'https://plexichat.app/invite/deadCode1', 'deadCode1'),
+        false,
+    );
+    assert.equal(fromLink.disabled, true);
+    assert.equal(fromLink.textContent, JOIN_BUTTON_LABELS.unavailable);
+});
+
+test('the /invite/ link form of a different code still revives the button', () => {
+    const btn = parkedButton();
+    assert.equal(
+        reviveJoinSubmitButton(btn, 'deadCode1', 'https://plexichat.app/invite/freshCode2'),
+        true,
+    );
+    assert.equal(btn.disabled, false);
+    assert.equal(btn.textContent, JOIN_BUTTON_LABELS.idle);
+});
+
+test('isSameInviteCode compares invites, not raw field strings', () => {
+    assert.equal(isSameInviteCode('deadCode1', 'https://plexichat.app/invite/deadCode1'), true);
+    assert.equal(isSameInviteCode('https://plexichat.app/invite/deadCode1', ' deadCode1 '), true);
+    assert.equal(isSameInviteCode('deadCode1', 'https://plexichat.app/invite/other99'), false);
+    assert.equal(isSameInviteCode('', ''), false, 'empty values are not an invite');
+    assert.equal(isSameInviteCode(null, 'deadCode1'), false);
 });
 
 test('with nothing parked, revive is a no-op', () => {
@@ -99,7 +149,7 @@ test('the finally block keeps a definitively refused submit disabled as unavaila
 });
 
 test('Enter-key resubmission of the parked code never reaches joinServer', () => {
-    const guardAt = region.indexOf('code === deadJoin.code');
+    const guardAt = region.indexOf('isSameInviteCode(code, deadJoin.code)');
     const redeemAt = region.indexOf('await window.joinServer(code)');
     assert.ok(guardAt >= 0, 'the parked-code guard is present');
     assert.ok(redeemAt > guardAt, 'the guard runs before the redeem request');

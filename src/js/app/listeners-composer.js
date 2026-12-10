@@ -21,7 +21,7 @@ import {
 import { wireInviteCopy } from './invite-copy.js';
 import { saveDraft, clearDraft } from './composer-drafts.js';
 import { describeInviteError, isDefinitiveInviteRefusal, takeJoinError } from '../modules/servers/invite-error.js';
-import { JOIN_BUTTON_LABELS, reviveJoinSubmitButton } from '../modules/servers/join-button-feedback.js';
+import { JOIN_BUTTON_LABELS, isSameInviteCode, reviveJoinSubmitButton } from '../modules/servers/join-button-feedback.js';
 import { flagFieldError, clearFieldError } from './form-field-errors.js';
 import {
   initCreateChannelAnnouncer,
@@ -264,8 +264,10 @@ export function setupComposerListeners() {
 
       // Enter-key implicit submission can bypass a disabled submit
       // button, so refuse the parked dead code here too rather than
-      // spending another redeem attempt on it.
-      if (deadJoin && code === deadJoin.code) {
+      // spending another redeem attempt on it. Compare normalized
+      // invites, not raw field strings: the field may hold the bare
+      // code or the full /invite/ link form of the same dead invite.
+      if (deadJoin && isSameInviteCode(code, deadJoin.code)) {
         error.textContent = "Invite is invalid, expired, revoked, or has already been used";
         flagFieldError("invite-code", "join-server-error", describeInviteError(deadJoin.error));
         return;
