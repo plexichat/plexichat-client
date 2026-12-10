@@ -129,7 +129,13 @@ function notificationFeedOwner() {
 export function syncNotificationFeedOwner() {
     const owner = notificationFeedOwner();
     if (owner === _feedOwner) return owner;
-    const hadOwner = _feedOwner !== undefined;
+    // 'anonymous' is not an account: the boot render runs before the session's
+    // user is known, and treating that as a previous owner meant the first real
+    // identity switch wiped the feed the boot load had just merged (the
+    // dropdown emptied itself between opening the bell and the first click).
+    // Signing OUT still reconciles, because the owner then changes away from a
+    // recorded account.
+    const hadOwner = _feedOwner !== undefined && _feedOwner !== 'anonymous';
     _feedOwner = owner;
     // First observation of an identity: the in-memory feed is empty at module
     // load, so there is nothing to reconcile yet. Only a *change* of owner
@@ -353,7 +359,17 @@ var NotificationManager = window.NotificationManager || {
             await this._loading;
         }
         this._loading = (async () => {
-            this._loadLocal();
+            // Only seed from storage when there is nothing in memory.
+            // `_loadLocal()` REPLACES the feed, and the storage key is
+            // user-scoped: a load that ran before the session's user was known
+            // wrote under the anonymous key, so re-reading here wiped the feed
+            // that had just been merged and persisted under the account key --
+            // the dropdown emptied itself between the bell opening and the
+            // first click. An identity change already empties the feed in
+            // syncNotificationFeedOwner(), so a cold start still loads.
+            if (this.notifications.length === 0) {
+                this._loadLocal();
+            }
 
             let feedResult = null;
             if (typeof PlexiAPI !== 'undefined' && PlexiAPI.baseUrl) {
@@ -392,6 +408,12 @@ var NotificationManager = window.NotificationManager || {
             }
 
             this._pruneToNewest();
+            // Persist what the merge just added. `_loadLocal()` REPLACES the
+            // feed from storage at the top of every load, so a page that was
+            // only ever merged in memory disappeared on the next load -- the
+            // dropdown emptied itself the moment anything re-ran it (opening
+            // the bell, a refresh) until the fetch resolved again.
+            this._saveLocal();
 
             // Badge parity with the server: only the newest page is fetched,
             // so recounting entries here undercounts whenever older unread
@@ -663,6 +685,28 @@ var NotificationManager = window.NotificationManager || {
                 };
                 item.addEventListener('click', open);
                 item.addEventListener('keydown', (e) => {
+                    // The bell advertises a menu-like popup (aria-haspopup),
+                    // so rows answer the standard menu keys too: arrows step
+                    // between rows and Home/End jump to the edges. Without
+                    // this, reaching a later notification meant tabbing
+                    // through every row in between. Clamp at the edges
+                    // instead of wrapping: the feed can hold 30 rows in a
+                    // scroll viewport, so wrapping would jump focus across
+                    // the whole list.
+                    if (e.key === 'ArrowDown' || e.key === 'ArrowUp'
+                        || e.key === 'Home' || e.key === 'End') {
+                        e.preventDefault();
+                        const items = Array.from(list.querySelectorAll('.notification-item'));
+                        const index = items.indexOf(item);
+                        if (index < 0) return;
+                        let next;
+                        if (e.key === 'ArrowDown') next = Math.min(items.length - 1, index + 1);
+                        else if (e.key === 'ArrowUp') next = Math.max(0, index - 1);
+                        else if (e.key === 'Home') next = 0;
+                        else next = items.length - 1;
+                        if (next !== index) items[next].focus();
+                        return;
+                    }
                     if (e.key !== 'Enter' && e.key !== ' ') return;
                     e.preventDefault();
                     open();

@@ -158,12 +158,15 @@ test.describe('Message edit and delete', () => {
 
         // Refuse the PATCH. The composer must stay in edit mode with the
         // revised text, so the edit can be retried instead of being lost.
+        // A plain server failure, NOT a conflict: the composer has a dedicated
+        // recovery toast for a conflict (409 / "...changed while you were
+        // editing"), and this test is about the generic refusal path.
         await page.route('**/api/v1/channels/channel-1/messages/msg-own', async route => {
             if (route.request().method() !== 'PATCH') return route.fallback();
             await route.fulfill({
                 status: 500,
                 contentType: 'application/json',
-                body: JSON.stringify({ error: { code: 500, message: 'edit conflict' } }),
+                body: JSON.stringify({ error: { code: 500, message: 'internal error' } }),
             });
         });
 

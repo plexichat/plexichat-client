@@ -31,7 +31,10 @@ function blockFor(selector) {
     return css.slice(open + 1, close);
 }
 
-const FRAME = '.modal .modal-content:has(> .modal-body)';
+// The selector budget rejects a child combinator inside :has(), and a
+// .modal-content never nests another one, so the descendant form selects the
+// same frames.
+const FRAME = '.modal .modal-content:has(.modal-body)';
 
 test('app JS emits header/body/actions inside modal-content (non-vacuity)', () => {
     for (const [name, js] of [['modal.js', modalJs], ['bookmarks.js', bookmarksJs]]) {
@@ -63,11 +66,11 @@ test('header and actions stay pinned outside the scroll region', () => {
         'header/actions must keep their natural height and never scroll away');
 });
 
-test('frame rule stays scoped to dialogs that have a direct modal-body', () => {
+test('frame rule stays scoped to dialogs that have a modal-body', () => {
     // Body-less shells (profile card, feature editors) carry their own
-    // overflow rules; the :has(> .modal-body) guard must keep them out.
-    assert.match(css, /\.modal \.modal-content:has\(> \.modal-body\)/,
-        'frame rule must be guarded by a direct-child modal-body');
+    // overflow rules; the :has(.modal-body) guard must keep them out.
+    assert.match(css, /\.modal \.modal-content:has\(\.modal-body\)/,
+        'frame rule must be guarded by a modal-body');
     assert.doesNotMatch(blockFor('.modal-content'), /display:\s*flex\s*;/,
         'the unscoped base frame must not become a flex column for every modal');
 });

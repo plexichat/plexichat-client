@@ -77,7 +77,7 @@ test('live password validation reuses cached field nodes across keystrokes', asy
   const hint = win.document.querySelector('#confirm-password-group .hint');
 
   for (let i = 0; i < 40; i += 1) {
-    const value = i % 2 === 0 ? 'Abcdef1!' : '';
+    const value = i % 2 === 0 ? 'Abcdef12345!' : '';
     password.value = value;
     password.dispatchEvent(new win.Event('input', { bubbles: true }));
     confirm.value = value;
@@ -99,9 +99,9 @@ test('live password validation reuses cached field nodes across keystrokes', asy
   assert.equal(rows.every((row) => row.querySelector('.req-icon').childElementCount === 0), true,
     'CSS ::before draws the icon; no <i> fragment may be re-parsed per keystroke');
 
-  password.value = 'Abcdef1!';
+  password.value = 'Abcdef12345!';
   password.dispatchEvent(new win.Event('input', { bubbles: true }));
-  confirm.value = 'Abcdef1!';
+  confirm.value = 'Abcdef12345!';
   confirm.dispatchEvent(new win.Event('input', { bubbles: true }));
   assert.equal(rows.every((row) => row.classList.contains('satisfied')), true,
     'strong password must satisfy every requirement');

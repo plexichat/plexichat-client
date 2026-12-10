@@ -55,7 +55,7 @@ test('tombstone caption fix introduces no hard-coded colours or ink changes', ()
 test('already-fixed tombstone and message surfaces remain intact', () => {
     assert.match(blockFor('.message-tombstone-text'), /color:\s*var\(--color-text-muted,\s*var\(--text-muted\)\)\s*;/, 'muted tombstone ink preserved');
     assert.match(blockFor('.message-tombstone-automod .message-tombstone-text'), /color:\s*var\(--warning\)\s*;/, 'automod warning ink preserved');
-    assert.match(blockFor('.automod-audit-link'), /color:\s*var\(--accent\)\s*;/, 'audit link accent preserved');
+    assert.match(blockFor('.automod-audit-link'), /color:\s*var\(--accent-ink\)\s*;/, 'audit link accent preserved');
     assert.match(blockFor('.message-edited'), /color:\s*var\(--text-muted\)\s*;/, 'edited marker preserved');
     assert.match(blockFor('.reply-preview.reply-not-loaded'), /font-style:\s*normal\s*;/, 'reply-not-loaded fix preserved');
 });

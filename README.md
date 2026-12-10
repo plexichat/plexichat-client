@@ -75,7 +75,7 @@ device management and the session-duration control under Settings → Sessions
    npm install
    ```
 
-The app version is `1.0.0a147`. See `plexichat-client/package.json:3`.
+The app version is `1.0.0a150`. See `plexichat-client/package.json:3`.
 
 ## Develop
 
@@ -249,12 +249,12 @@ plexichat-client/
 ## Releases
 
 A release is a tag, not a merge. Tag a commit on `dev` with the shared version
-scheme (`1.0.0a147`, `1.0.0b1`, …) and push the tag:
+scheme (`1.0.0a150`, `1.0.0b1`, …) and push the tag:
 
 ```bash
 git checkout dev && git pull
-git tag -a 1.0.0a147 -m "1.0.0a147"
-git push origin 1.0.0a147
+git tag -a 1.0.0a150 -m "1.0.0a150"
+git push origin 1.0.0a150
 ```
 
 That tag pipeline merges `dev` into `master` (`create_merge_request` requires the

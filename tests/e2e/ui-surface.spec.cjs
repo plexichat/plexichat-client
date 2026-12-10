@@ -134,6 +134,8 @@ test.describe('UI surface', () => {
             request.url().includes('/api/v1/reports/messages') && request.method() === 'POST'
         );
 
+        // The report dialog requires a category before it will submit.
+        await modal.locator('#report-msg-category').selectOption('spam');
         await modal.locator('#report-msg-reason').fill('Testing the report flow');
         await modal.locator('#submit-msg-report-btn').click();
 
@@ -142,6 +144,7 @@ test.describe('UI surface', () => {
             message_id: 'msg-ui-1',
             channel_id: 'channel-1',
             reason: 'Testing the report flow',
+            category: 'spam',
         });
         await expect(modal).toHaveClass(/hidden/);
     });

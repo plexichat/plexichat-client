@@ -37,5 +37,5 @@ test('unread divider keeps its label centred between two equal rules', () => {
     assert.match(after, /content:\s*''/, 'right rule has pseudo-element content');
     assert.match(after, /flex:\s*1\b/, 'right rule fills available space so the label is centred');
     assert.match(after, /height:\s*1px\b/, 'right rule matches the left rule thickness');
-    assert.match(after, /background:\s*var\(--accent\)/, 'right rule uses the same accent colour');
+    assert.match(after, /background:\s*var\(--accent-ink\)/, 'right rule uses the same accent colour');
 });

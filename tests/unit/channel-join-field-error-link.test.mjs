@@ -31,7 +31,8 @@ function fixture(win) {
       <input id="channel-name" type="text" value="">
       <select id="channel-type"><option value="text" selected>Text</option><option value="voice">Voice</option></select>
       <input id="channel-topic" type="text" value="">
-      <input id="channel-slowmode" type="number" value="0">
+      <select id="channel-slowmode"></select>
+      <input id="channel-slowmode-custom" type="number" value="">
       <input id="channel-receipts" type="checkbox" checked>
       <div id="channel-receipts-group"></div>
       <div id="create-channel-error" class="error-message"></div>
@@ -113,11 +114,14 @@ test('empty channel name is flagged, linked, announced and focused', async () =>
 test('invalid slowmode flags the slowmode field, not the name', async () => {
   const win = await mount();
   win.document.getElementById('channel-name').value = 'general';
-  win.document.getElementById('channel-slowmode').value = '99999';
+  // Out-of-range values can only arrive through the custom field, which is the
+  // one that must be flagged.
+  win.document.getElementById('channel-slowmode').value = 'custom';
+  win.document.getElementById('channel-slowmode-custom').value = '99999';
 
   await submit(win, 'create-channel-form');
 
-  const slow = state(win, 'channel-slowmode', 'create-channel-error');
+  const slow = state(win, 'channel-slowmode-custom', 'create-channel-error');
   const name = state(win, 'channel-name', 'create-channel-error');
   assert.equal(slow.text.length > 0, true, 'the specific slowmode reason is visible');
   assert.equal(slow.invalid, true, 'the slowmode field must be flagged');

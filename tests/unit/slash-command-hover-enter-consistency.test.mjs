@@ -97,7 +97,9 @@ test('hovering a slash row moves the active option (aria + class), not colour on
 
   type('/s');
   const rows = options();
-  assert.equal(rows.length, 2, '/s matches /spoiler and /shrug');
+  // `/s` also matches the later /snippets command; what matters here is that a
+  // non-first match can take the selection.
+  assert.ok(rows.length >= 2, '/s matches /spoiler and /shrug');
   assert.equal(input.getAttribute('aria-activedescendant'), rows[0].id,
     'keyboard selection starts on the first row');
 
@@ -120,9 +122,10 @@ test('Enter after hovering a slash row confirms that row, matching click', () =>
 
   type('/s');
   const rows = options();
-  assert.equal(rows.length, 2, '/s matches /spoiler and /shrug');
+  const shrug = rows.findIndex((row) => row.textContent.includes('/shrug'));
+  assert.ok(rows.length >= 2 && shrug > 0, '/s lists /shrug after another match');
 
-  rows[1].dispatchEvent(new window.MouseEvent('mouseenter', { bubbles: true }));
+  rows[shrug].dispatchEvent(new window.MouseEvent('mouseenter', { bubbles: true }));
   press('Enter');
 
   assert.equal(input.value, '/shrug ',

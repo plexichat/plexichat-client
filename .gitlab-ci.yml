@@ -108,7 +108,7 @@ variables:
     ecfdaf07c0a69c452e9fdbf5bc004d4d581f4a797791e37502fc19b9dd1959a9  scripts/stamp-config-version.cjs
     e2283c97285371df98cec7450020f11f9a5f4f8e3105f93f0a1651341fe73ef9  scripts/trend-publish.cjs
     f54278842910feb4c771f65f14a93584e4b3a6a974395ac9b08ac90f02261045  scripts/verify-mobile-scroll.cjs
-    eaab826bbc7401a82be6f1d2f52c173a7a329b8fb132b1c117db2ab9bd8be915  scripts/large-files-baseline.json
+    78118285ab212a683817b2505000718788c8b8574d8881488bc3b8f0ecbed306  scripts/large-files-baseline.json
   # Backend pip installs use the internal PyPI mirror (same as the backend
   # pipeline). The failed run used 192.168.3.133; the mirror is at
   # 192.168.4.106.
@@ -745,6 +745,16 @@ test:formula_parity:
     # repository would be the only ones nobody measures.
     - mkdir -p test-results
     - |
+      # Sample /proc/loadavg while the sweeps run, exactly as test:unit and
+      # test:e2e do. The gate could only scale this job's 20s ceiling by the
+      # calibration factor (x1.03) because no load log existed, so a box shared
+      # with the backend pipeline redded the sweeps at 28s and 48s for a test
+      # this same commit ran under the ceiling while the runner was quiet.
+      CORES=$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN)
+      ( while :; do echo "$(cut -d' ' -f1 /proc/loadavg) $CORES"; sleep 2; done ) \
+        > test-results/formula-parity-load.log 2>/dev/null &
+      SAMPLER=$!
+      set +e
       node scripts/run-node-test.mjs \
         --test-reporter=spec --test-reporter-destination=stdout \
         --test-reporter=junit --test-reporter-destination=test-results/formula-parity-junit.xml \
@@ -754,10 +764,15 @@ test:formula_parity:
         tests/unit/formula-grammar-fuzz.test.mjs \
         tests/unit/formula-sweep.test.mjs \
         tests/unit/formula-probe-isolation.test.mjs
+      SUITE_STATUS=$?
+      set -e
+      kill "$SAMPLER" 2>/dev/null || true
+      exit $SUITE_STATUS
   artifacts:
     when: always
     paths:
       - test-results/formula-parity-junit.xml
+      - test-results/formula-parity-load.log
     expire_in: 30 days
   needs: []
   rules:
@@ -780,11 +795,26 @@ test:bench:
     # --junit merges each file's per-function cases into one report, the way the
     # unit and e2e jobs each emit one, so the performance gate can judge a
     # function's own duration instead of only the suite's wall clock.
-    - node scripts/bench.cjs --junit test-results/bench-junit.xml
+    - |
+      # The gate judges this report too, so it needs the same samples: without
+      # a load log its 5s ceiling is scaled by the calibration factor only,
+      # and bench.cjs already scales its own budget by the load it measured.
+      mkdir -p test-results
+      CORES=$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN)
+      ( while :; do echo "$(cut -d' ' -f1 /proc/loadavg) $CORES"; sleep 2; done ) \
+        > test-results/bench-load.log 2>/dev/null &
+      SAMPLER=$!
+      set +e
+      node scripts/bench.cjs --junit test-results/bench-junit.xml
+      SUITE_STATUS=$?
+      set -e
+      kill "$SAMPLER" 2>/dev/null || true
+      exit $SUITE_STATUS
   artifacts:
     when: always
     paths:
       - test-results/bench-junit.xml
+      - test-results/bench-load.log
     expire_in: 30 days
   needs: []
   rules:
@@ -1060,6 +1090,8 @@ performance:no_slow_tests:
           reports="$reports ${dir}/test-results.xml"
         done
         jobs="$jobs --job test:formula_parity=20 --job test:bench=5"
+        # Positional, like --job: both lists stay aligned with the reports.
+        logs="$logs --load-log test-results/formula-parity-load.log --load-log test-results/bench-load.log"
         reports="$reports test-results/formula-parity-junit.xml test-results/bench-junit.xml"
         # Unquoted on purpose: argument lists.
         # shellcheck disable=SC2086

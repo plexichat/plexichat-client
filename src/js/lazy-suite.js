@@ -72,10 +72,20 @@ if (typeof window !== 'undefined') {
     // sure the chunk exists before that click so navigation is never dropped.
     if (typeof document !== 'undefined') {
         document.addEventListener('click', (event) => {
-            if (event.target && typeof event.target.closest === 'function'
-                && event.target.closest('#plexisuite-home-btn')) {
-                void loadSuite();
+            if (!(event.target && typeof event.target.closest === 'function'
+                && event.target.closest('#plexisuite-home-btn'))) {
+                return;
             }
+            // The button's own listener lives in the launcher chunk (see
+            // suite/launcher/router.js init), and a listener installed while
+            // this click is already dispatching never sees it: the first click
+            // fetched the chunk and then went nowhere. The chat shell's
+            // destination for this button is the standalone Suite page, so go
+            // there from here, where the click is being captured.
+            if (window.location.pathname !== '/suite') {
+                window.location.href = '/suite';
+            }
+            void loadSuite();
         }, true);
     }
 }
