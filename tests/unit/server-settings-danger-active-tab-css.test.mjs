@@ -28,6 +28,7 @@ const servers = read('src/css/features/servers.css');
 const vars = read('src/css/base/variables.css');
 const uiJs = read('src/js/modules/servers/parts/server-settings-ui.js');
 const tabsJs = read('src/js/modules/servers/parts/server-settings-tabs.js');
+const entryMain = read('src/css/entry-main.css');
 
 /** Declaration body for an exact selector prelude (brace-balanced). */
 function ruleFor(source, selector) {
@@ -119,6 +120,38 @@ test('forced-colors redraws the combined state with HighlightText', () => {
     assert.equal(selectorAt > blockStart, true, 'the selector sits inside that block area');
     assert.match(servers.slice(blockStart), /color:\s*HighlightText\s*;/,
         'the forced-colors block still paints HighlightText');
+});
+
+test('forced-colors redraws the hovered combined state with HighlightText', () => {
+    // The normal-theme hover companion (.danger.active:hover -> --error on
+    // the danger tint) carries one more pseudo-class than the plain
+    // combined selector listed in the forced-colors block, so it outranked
+    // HighlightText there: its --error ink was forced to CanvasText on the
+    // Highlight fill, the same unreadable pairing the plain-state listing
+    // was added to prevent. The hover selector must be listed explicitly;
+    // at equal specificity to the author hover rule it wins by import
+    // order (servers.css is imported after sidebar.css in entry-main.css).
+    const hoverSelector = `${DANGER_ACTIVE}:hover`;
+    assert.equal(
+        servers.includes(`${hoverSelector},`),
+        true,
+        'the forced-colors active-tab block lists the hovered danger+active selector',
+    );
+    const blockStart = servers.indexOf('@media (forced-colors: active)');
+    const blockEnd = servers.indexOf('\n}', blockStart);
+    const selectorAt = servers.indexOf(`${hoverSelector},`);
+    assert.equal(selectorAt > blockStart && selectorAt < blockEnd, true,
+        'the hover selector sits inside the forced-colors block');
+    assert.match(servers.slice(blockStart, blockEnd), /color:\s*HighlightText\s*;/,
+        'the forced-colors block paints HighlightText for the hovered state too');
+    assert.equal(
+        entryMain.indexOf(`@import './layout/sidebar.css';`) <
+            entryMain.indexOf(`@import './features/servers.css';`),
+        true,
+        'servers.css follows sidebar.css, so the equal-specificity listing wins',
+    );
+    assert.match(ruleFor(sidebar, hoverSelector), /color:\s*var\(--error\)\s*;/,
+        'the normal-theme hover companion itself is unchanged');
 });
 
 test('the on-accent ink token is the documented AA-safe label colour', () => {

@@ -688,10 +688,15 @@
    distinguishable, leaving the normal theme untouched. The sidebar rail's
    combined `.danger.active` tab is listed explicitly: its higher-specificity
    author ink would otherwise beat HighlightText here and be forced to
-   CanvasText on the Highlight fill. */
+   CanvasText on the Highlight fill. The hovered combined state is listed
+   too: the sidebar `.danger.active:hover` companion that restores error
+   ink on the danger tint outranks the plain combined selector (extra
+   pseudo-class), so without its own listing that error ink would be
+   forced to CanvasText on the Highlight fill here. */
 @media (forced-colors: active) {
     .server-settings-tabs button.active,
     .server-settings-nav .settings-tab.danger.active,
+    .server-settings-nav .settings-tab.danger.active:hover,
     .settings-tab.active,
     .server-join-tab.active {
         background: Highlight;
