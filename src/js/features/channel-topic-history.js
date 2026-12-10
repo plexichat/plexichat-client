@@ -166,21 +166,21 @@ function render() {
     if (!list) return;
     list.replaceChildren();
     list.setAttribute('aria-busy', 'false');
+    const fragment = document.createDocumentFragment();
     if (loadError) {
         const error = document.createElement('div');
         error.className = 'feature-empty';
         error.textContent = loadError;
-        list.appendChild(error);
-        return;
-    }
-    if (entries.length === 0) {
+        fragment.appendChild(error);
+    } else if (entries.length === 0) {
         const empty = document.createElement('div');
         empty.className = 'feature-empty';
         empty.textContent = 'No topic changes recorded yet.';
-        list.appendChild(empty);
-        return;
+        fragment.appendChild(empty);
+    } else {
+        for (const entry of entries) fragment.appendChild(renderEntry(entry));
     }
-    for (const entry of entries) list.appendChild(renderEntry(entry));
+    list.appendChild(fragment);
 }
 
 function renderLoading() {
@@ -191,7 +191,9 @@ function renderLoading() {
     const loading = document.createElement('div');
     loading.className = 'feature-empty';
     loading.textContent = 'Loading topic history…';
-    list.appendChild(loading);
+    const fragment = document.createDocumentFragment();
+    fragment.appendChild(loading);
+    list.appendChild(fragment);
 }
 
 function findEntry(entryId) {
