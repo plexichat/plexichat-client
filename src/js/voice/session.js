@@ -1,4 +1,5 @@
 import { stringifySnowflakeIds, normalizeIceServers, redactVoiceCredentialsForLog } from './ids.js';
+import { readStorage } from '../storage.js';
 // Voice state and the method groups merged onto VoiceManager by voice.js.
 // Signalling, speaking detection and reconnects.
 
@@ -376,6 +377,15 @@ _addRemoteAudio(peerId, stream) {
         // device. Apply the latest requested sink here; setOutputDevice
         // serialized switches do not cover elements born after they ran.
         // Fire-and-forget: this runs from ontrack, not the switch chain.
+        // Seed from the saved picker preference on the first element of a
+        // session that has seen no switch yet: _outputDeviceId is only
+        // recorded by setOutputDevice, so without this a reload left every
+        // joining peer (mesh and SFU alike) on the default sink while the
+        // picker named the saved device. An explicit switch to '' records
+        // a string, so the seed never resurrects it.
+        if (this._outputDeviceId === undefined) {
+            this._outputDeviceId = readStorage('plexichat-voice-speaker', '') || '';
+        }
         const outputDeviceId = this._outputDeviceId;
         if (outputDeviceId && typeof audioEl.setSinkId === 'function' &&
             audioEl.sinkId !== outputDeviceId) {
