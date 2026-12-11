@@ -8,6 +8,14 @@
 // replaced `window.escapeHtml` / `window.escapeAttribute` bridge cannot turn
 // that render into a stored-XSS sink.
 import { escapeHtml, escapeAttribute } from './ui/sanitize.js';
+// The notifications dropdown is a bell-toggled panel with the same
+// open/close shape as the artifacts pane / thread drawer, but it never
+// registered with the shared history-dismiss guard: with the dropdown
+// open, browser/Android Back replayed the channel entry underneath it
+// instead of closing the panel. Opening arms the guard and every close
+// path (bell re-click, outside click, Escape, Back, row navigation)
+// unregisters through the same key.
+import { registerHistoryDismiss, unregisterHistoryDismiss } from './ui/history-dismiss.js';
 
 // `renderNotifications()` is a hot path: every addNotification / markRead /
 // markAllRead / load rebuilds the whole dropdown. The stored feed is already
@@ -355,6 +363,10 @@ var NotificationManager = window.NotificationManager || {
             if (!dropdown || dropdown.classList.contains('hidden')) return;
             dropdown.classList.add('hidden');
             btn?.setAttribute('aria-expanded', 'false');
+            // Drop the Back guard on every UI close so its marker entry is
+            // popped without replaying navigation; on a Back dismissal the
+            // guard has already cleared the registry, so this is a no-op.
+            unregisterHistoryDismiss('notification-dropdown');
             if (restoreFocus) btn?.focus();
         };
 
@@ -362,6 +374,14 @@ var NotificationManager = window.NotificationManager || {
             e.stopPropagation();
             const hidden = dropdown?.classList.toggle('hidden');
             btn.setAttribute('aria-expanded', String(!hidden));
+            if (hidden) {
+                unregisterHistoryDismiss('notification-dropdown');
+            } else if (dropdown) {
+                // Arm the Back guard on reveal: Back closes the dropdown
+                // (restoring focus to the bell, like Escape) instead of
+                // replaying the channel entry underneath it.
+                registerHistoryDismiss('notification-dropdown', () => closeDropdown(true));
+            }
 
             // Request permission on first interaction if not yet decided
             if (this.browserEnabled && 'Notification' in window && Notification.permission === 'default') {
@@ -721,6 +741,12 @@ var NotificationManager = window.NotificationManager || {
                         if (dropdown) {
                             dropdown.classList.add('hidden');
                             document.getElementById('notifications-btn')?.setAttribute('aria-expanded', 'false');
+                            // This close path bypasses setupUI's
+                            // closeDropdown, so drop the Back guard here
+                            // too; the guard leaves the navigation entry
+                            // pushed by _navigateFromNotification above
+                            // untouched and skips its stale marker on Back.
+                            unregisterHistoryDismiss('notification-dropdown');
                         }
                     }
                     this.markRead(id);
