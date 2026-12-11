@@ -5,7 +5,12 @@
 // parked by one surface was re-redeemed by the others, and a definitive
 // refusal on those surfaces never parked for later buttons/scans/links.
 // Both surfaces must now consult the registry before redeeming and park
-// their own definitive refusals into it. Scalar assertions only.
+// their own definitive refusals into it. The in-message invite embed
+// (autoRenderInviteEmbed) was the same shape of gap for its probe: it
+// called getInvite on every re-render and never parked a definitive
+// probe refusal, so the dead code was re-probed here and re-redeemed by
+// the modal/deep link/scanners. It now checks the registry before
+// probing and parks definitive probe refusals. Scalar assertions only.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -102,3 +107,25 @@ for (const rel of [
         );
     });
 }
+
+test('the in-message invite embed consults the registry before probing and parks probe refusals', () => {
+    const src = readSrc('../../src/js/modules/messages/message-parser.js');
+    const handlerAt = src.indexOf('async autoRenderInviteEmbed(elementId, inviteCode)');
+    const regionEnd = src.indexOf('async loadSecureMedia', handlerAt);
+    assert.ok(handlerAt >= 0 && regionEnd > handlerAt, 'autoRenderInviteEmbed region found');
+    const region = src.slice(handlerAt, regionEnd);
+
+    const guardAt = region.indexOf('isDeadInviteParked(inviteCode)');
+    const probeAt = region.indexOf('window.PlexiAPI.getInvite(inviteCode)');
+    assert.ok(guardAt >= 0, 'the embed checks the shared parking registry');
+    assert.ok(probeAt > guardAt, 'a parked invite is not re-probed on re-render');
+
+    const classifyAt = region.indexOf('isDefinitiveInviteRefusal(invite.error)');
+    const parkAt = region.indexOf('parkDeadInvite(inviteCode, describeInviteError(invite.error))');
+    assert.ok(classifyAt >= 0, 'the embed classifies the probe refusal');
+    assert.ok(parkAt > classifyAt, 'a definitive probe refusal parks into the shared registry');
+    assert.ok(
+        region.includes('invite?.error && isDefinitiveInviteRefusal(invite.error)'),
+        'only a definitive probe refusal parks; unknown/network refusals never park',
+    );
+});

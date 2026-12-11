@@ -5,7 +5,8 @@
  */
 
 import { escapeHtml, sanitizeCssColor, setSafeInnerHtml, stripDangerousMarkup, sanitizeMessageHtml } from './message-sanitize.js';
-import { runJoinRequest, applyDeadInviteParking } from '../servers/join-button-feedback.js';
+import { runJoinRequest, applyDeadInviteParking, isDeadInviteParked, parkDeadInvite } from '../servers/join-button-feedback.js';
+import { describeInviteError, isDefinitiveInviteRefusal } from '../servers/invite-error.js';
 import { bindOpenServerButtons } from './server-invite-actions.js';
 import { pollOptionTabStop } from './poll-roving-tabindex.js';
 
@@ -308,8 +309,17 @@ const MessageParser = {
         const container = document.getElementById(elementId);
         if (!container || !window.PlexiAPI) return;
 
+        // An invite already parked as dead this session (join modal, deep
+        // link, QR scan, or an earlier embed probe) must not be re-probed
+        // on every re-render: leave the placeholder link, whose deep-link
+        // handler explains the parked reason.
+        if (isDeadInviteParked(inviteCode)) return;
+
         try {
             const invite = await window.PlexiAPI.getInvite(inviteCode);
+            if (invite?.error && isDefinitiveInviteRefusal(invite.error)) {
+                parkDeadInvite(inviteCode, describeInviteError(invite.error));
+            }
             if (invite && !invite.error) {
                 const embed = {
                     type: 'server_invite',
