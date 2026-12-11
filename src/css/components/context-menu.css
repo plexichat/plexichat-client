@@ -141,6 +141,17 @@
         outline: 2px solid CanvasText;
         outline-offset: 2px;
     }
+
+    /* The status-picker rows (app/user-panel.js showStatusMenu) all use the
+       same `circle-fill` glyph, so the dot's author `color` token is its
+       only state cue - and forced-colors collapses each token to CanvasText,
+       making online / idle / dnd / invisible dots read identically. Map each
+       state to the same distinct system inks the sibling presence indicators
+       (`.presence-dot`, `.profile-status`) use in forced-colors. */
+    .context-menu-item i.ph.status-icon.online { color: Highlight; }
+    .context-menu-item i.ph.status-icon.idle { color: LinkText; }
+    .context-menu-item i.ph.status-icon.dnd { color: ButtonText; }
+    .context-menu-item i.ph.status-icon.invisible { color: GrayText; }
 }
 
 /* Submenu parents (e.g. "Remind me") carry a trailing caret so the nested
