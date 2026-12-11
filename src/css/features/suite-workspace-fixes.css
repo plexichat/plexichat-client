@@ -298,7 +298,13 @@
 
 .psr-choice.is-active {
     background: var(--accent, #4a90e2);
-    color: var(--bg-primary, #fff);
+    /* Was var(--bg-primary, #fff): --bg-primary is near-white in the light
+       theme, so the 0.8rem Yours/Server/Both label sat at 1.75:1 on the
+       --accent fill (and the #fff fallback at 1.72:1-2.34:1 in every theme).
+       Bind the ink to the canonical on-accent token instead -- black,
+       >= 8.99:1 on every themed accent fill; the #000 fallback keeps that
+       guarantee if this sheet is ever loaded without variables.css. */
+    color: var(--color-primary-contrast, #000);
     box-shadow: inset 0 -2px 0 var(--accent, #4a90e2);
 }
 
