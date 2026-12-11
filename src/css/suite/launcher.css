@@ -874,6 +874,22 @@
     display: flex;
     gap: var(--space-sm);
     flex-shrink: 0;
+    /* Cap the group at the banner width, as `.bot-actions` /
+       `.request-actions` (features/servers.css) and
+       `.application-actions` (features/messages.css) do:
+       `flex-shrink: 0` sizes it to its max-content (Merge edits to
+       server + Review locally + Discard on one line), so without a
+       cap -- and without `flex-wrap` -- the parent's own wrap only
+       drops the whole group to its own line, where at banner widths
+       narrower than that triple the nowrap `.btn` labels paint past
+       the banner instead of stacking inside it. The cap is invisible
+       at wider widths, where max-content is below it, and
+       `justify-content: flex-end` (a no-op at max-content) keeps each
+       internally wrapped button at the right edge the group occupies
+       at wider widths under the parent's `space-between`. */
+    flex-wrap: wrap;
+    max-width: 100%;
+    justify-content: flex-end;
 }
 
 .plexisuite-stash-home.is-list {
