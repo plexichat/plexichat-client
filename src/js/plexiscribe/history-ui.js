@@ -139,37 +139,46 @@ export function createHistoryUi(ctx) {
     preview.setAttribute('aria-label', 'Version preview');
     panel.appendChild(preview);
 
-    function showPreview(version) {
-      preview.innerHTML = '';
+    function showPreview(version, summaryText) {
+      // Build into a detached fragment and mount once: the preview pane is
+      // live in the already-mounted panel, so appending each section to it
+      // forced repeated style/layout invalidations for nodes built detached
+      // anyway. Reuse the summary precomputed for the row (summaries array)
+      // instead of re-walking every op with summarizeVersion() per open.
+      const fragment = document.createDocumentFragment();
       const heading = document.createElement('div');
       heading.className = 'plexiscribe-history-preview-title';
       heading.textContent = version.label + ' · ' +
         (formatTimestamp(version.created_at) || 'unknown time') + ' · by ' + version.actor;
-      preview.appendChild(heading);
+      fragment.appendChild(heading);
 
       const summary = document.createElement('div');
       summary.className = 'plexiscribe-history-preview-summary';
-      summary.textContent = summarizeVersion(version);
-      preview.appendChild(summary);
+      summary.textContent = summaryText !== undefined ? summaryText : summarizeVersion(version);
+      fragment.appendChild(summary);
 
       if (version.snapshot) {
         const snippet = document.createElement('p');
         snippet.className = 'plexiscribe-history-preview-snippet';
         snippet.textContent = snapshotSnippet(version) || '(empty document)';
-        preview.appendChild(snippet);
+        fragment.appendChild(snippet);
       }
 
       const opsList = document.createElement('ul');
       opsList.className = 'plexiscribe-history-preview-ops';
-      version.ops.slice().reverse().forEach((entry) => {
+      const opsFragment = document.createDocumentFragment();
+      for (let i = version.ops.length - 1; i >= 0; i -= 1) {
+        const entry = version.ops[i];
         const op = entry.op || entry;
         const item = document.createElement('li');
         item.textContent = (op.op_type || 'edit') + ' · ' +
           (entry.actor_id != null ? 'user ' + entry.actor_id : '') + ' · ' +
           (formatTimestamp(entry.created_at) || 'recent');
-        opsList.appendChild(item);
-      });
-      preview.appendChild(opsList);
+        opsFragment.appendChild(item);
+      }
+      opsList.appendChild(opsFragment);
+      fragment.appendChild(opsList);
+      preview.replaceChildren(fragment);
       preview.classList.remove('hidden');
     }
 
@@ -233,7 +242,7 @@ export function createHistoryUi(ctx) {
         previewBtn.className = 'btn btn-secondary btn-sm';
         previewBtn.textContent = 'Preview';
         previewBtn.setAttribute('aria-label', 'Preview ' + displayLabel);
-        previewBtn.addEventListener('click', () => showPreview(version));
+        previewBtn.addEventListener('click', () => showPreview(version, summary));
         actions.appendChild(previewBtn);
 
         let restoreBtn = null;
