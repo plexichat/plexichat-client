@@ -424,21 +424,43 @@ async function sendInviteToFriend(userId, username, serverId) {
     }
 }
 
+// Module-scoped per-code in-flight set: joinServer redeems an invite and
+// is reached from the join modal form, the in-message Join buttons
+// (runJoinRequest disables only its own button), both QR scanners and
+// the deep-link handleInviteCode path, so a button-local guard misses
+// cross-entry duplicates -- Enter implicit submission can re-fire the
+// modal submit while the first redeem is in flight, and a QR scan can
+// race an embed click for the same code. A second redeem of the same
+// normalized code spent another attempt against the invite's uses /
+// guess budget and double-toasted / double-selected the server. Keyed
+// by the normalized code (bare and /invite/ link forms share one
+// entry); a different code may still redeem concurrently, mirroring
+// friendInviteSendsInFlight above. The duplicate resolves null
+// promptly (callers treat falsy as not-joined) while the first caller
+// owns the toast/selection; a transport rejection still propagates so
+// runJoinRequest and the QR scanners keep their network-error path.
+const joinServerInFlight = new Set();
+
 async function joinServer(inviteCode) {
     const code = inviteCode.replace(/.*\/invite\//, '').trim();
-    
-    const result = await PlexiAPI.joinServer(code);
-    if (result.error) {
-        setLastJoinError(result.error);
-        window.showToast('Failed to join server: ' + describeInviteError(result.error), 'error');
-        return null;
+    if (joinServerInFlight.has(code)) return null;
+    joinServerInFlight.add(code);
+    try {
+        const result = await PlexiAPI.joinServer(code);
+        if (result.error) {
+            setLastJoinError(result.error);
+            window.showToast('Failed to join server: ' + describeInviteError(result.error), 'error');
+            return null;
+        }
+
+        setLastJoinError(null);
+        window.showToast('Joined server!', 'success');
+        await window.loadServers();
+        if (result.server_id) window.selectServer(result.server_id);
+        return result;
+    } finally {
+        joinServerInFlight.delete(code);
     }
-    
-    setLastJoinError(null);
-    window.showToast('Joined server!', 'success');
-    await window.loadServers();
-    if (result.server_id) window.selectServer(result.server_id);
-    return result;
 }
 
 export {
