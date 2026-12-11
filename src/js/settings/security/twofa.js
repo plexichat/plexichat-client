@@ -41,7 +41,7 @@ function clearTwoFAFieldError(fieldId, errorId) {
     if (error) error.textContent = '';
 }
 
-function flagTwoFAFieldError(fieldId, errorId, message) {
+function flagTwoFAFieldError(fieldId, errorId, message, { focus = true } = {}) {
     const field = document.getElementById?.(fieldId);
     const error = document.getElementById?.(errorId);
     if (!field || !error) return;
@@ -55,7 +55,7 @@ function flagTwoFAFieldError(fieldId, errorId, message) {
         .filter((token) => token && token !== errorId);
     describedBy.push(errorId);
     field.setAttribute('aria-describedby', describedBy.join(' '));
-    field.focus();
+    if (focus) field.focus();
     const onCorrection = () => clearTwoFAFieldError(fieldId, errorId);
     field[TWOFA_FIELD_ERROR_HANDLER] = onCorrection;
     field.addEventListener('input', onCorrection);
@@ -345,7 +345,35 @@ export async function handleDisable2FA(e) {
         let errorMsg = result.error.message;
         if (result.error.code === 401) errorMsg = 'Invalid password or 2FA code';
         else if (result.error.code === 400) errorMsg = 'Invalid request';
-        error.textContent = errorMsg;
+        // A server rejection only wrote to the banner: focus stayed on the
+        // re-enabled submit button and neither credential was identified as
+        // the one to fix, unlike the empty-field paths above and the confirm
+        // form's server-rejection path (WCAG 3.3.1). The disable route's
+        // 401s are distinguishable -- "Invalid password" vs "Invalid 2FA
+        // code" -- so flag only the named field; a generic 401 that names
+        // neither (older servers) flags both, like login's 401, and focus
+        // lands on the first. A 400 (required / 2FA not enabled), 429
+        // (too many attempts -- a correct credential is not invalid) or
+        // 500 stays banner-only rather than marking a field that may be
+        // correct.
+        if (result.error.code === 401) {
+            const serverMessage = String(result.error.message || '');
+            const namesPassword = /invalid password/i.test(serverMessage);
+            const namesCode = /invalid (?:2fa )?code/i.test(serverMessage);
+            if (namesPassword && !namesCode) {
+                flagTwoFAFieldError('disable-2fa-password', 'disable-2fa-error', 'Invalid password');
+                errorMsg = 'Invalid password';
+            } else if (namesCode && !namesPassword) {
+                flagTwoFAFieldError('disable-2fa-code', 'disable-2fa-error', 'Invalid 2FA code');
+                errorMsg = 'Invalid 2FA code';
+            } else {
+                flagTwoFAFieldError('disable-2fa-password', 'disable-2fa-error', errorMsg, { focus: false });
+                flagTwoFAFieldError('disable-2fa-code', 'disable-2fa-error', errorMsg, { focus: false });
+                document.getElementById('disable-2fa-password')?.focus();
+            }
+        } else {
+            error.textContent = errorMsg;
+        }
         // The visible error element has no live region; mirror the same
         // localizable copy into the persistent assertive region so assistive tech
         // learns the async disable failed.
