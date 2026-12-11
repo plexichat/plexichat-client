@@ -823,7 +823,22 @@ window.MessageUI = window.MessageUI || (function () {
                     if (input.value.trim().length >= 2) updateResults();
                 }));
                 const renderSuggestions = (items) => {
-                    if (!items || items.length === 0) { setSearchSuggestionsExpanded(false); suggEl.innerHTML = ""; return; }
+                    // Rebuilding the strip replaces every option node, so an
+                    // option holding focus would be detached and keyboard
+                    // focus dumped on <body>. Capture the focused
+                    // suggestion's stable value first and restore it below;
+                    // focus outside the strip is never touched or stolen.
+                    const activeEl = document.activeElement;
+                    const focusedSugg = (activeEl && activeEl !== suggEl && suggEl.contains(activeEl))
+                        ? (activeEl.dataset?.sugg ?? null)
+                        : null;
+                    const hadStripFocus = focusedSugg !== null;
+                    if (!items || items.length === 0) {
+                        setSearchSuggestionsExpanded(false);
+                        suggEl.innerHTML = "";
+                        if (hadStripFocus) input.focus?.();
+                        return;
+                    }
                     const escAttr = typeof escapeAttribute === 'function' ? escapeAttribute : (typeof window.escapeAttribute === 'function' ? window.escapeAttribute : escapeHtml);
                     // Each hint is an option of the combobox's listbox with an
                     // explicit selected state, so a screen reader can enumerate
@@ -836,11 +851,28 @@ window.MessageUI = window.MessageUI || (function () {
                         // same way the search-result options expose their state.
                         b.setAttribute('aria-selected', 'false');
                         b.addEventListener("click", () => {
+                            // Picking collapses the strip around the clicked
+                            // option; if that option held focus, hand focus
+                            // back to the combobox search field that owns
+                            // the listbox instead of stranding it on the
+                            // now-hidden option. An unfocused pick (e.g. the
+                            // user was on a scope button) steals nothing.
+                            const hadFocus = document.activeElement === b;
                             input.value = b.dataset.sugg;
                             setSearchSuggestionsExpanded(false);
                             updateResults();
+                            if (hadFocus) input.focus?.();
                         });
                     });
+                    if (hadStripFocus) {
+                        const restored = [...suggEl.querySelectorAll(".sugg-item")]
+                            .find((b) => b.dataset.sugg === focusedSugg);
+                        if (restored) {
+                            restored.focus?.();
+                        } else {
+                            input.focus?.();
+                        }
+                    }
                 };
                 const updateSuggestions = async () => {
                     const q = input.value;
@@ -1218,7 +1250,15 @@ window.MessageUI = window.MessageUI || (function () {
                     clearBtn.addEventListener("click", clearSearch);
                     clearBtn.hidden = !input.value;
                 }
-                input.addEventListener("blur", () => setTimeout(() => setSearchSuggestionsExpanded(false), 200));
+                input.addEventListener("blur", () => setTimeout(() => {
+                    // Focus may have moved into the suggestion strip itself
+                    // (Tab/click onto an option); collapsing then would hide
+                    // the listbox around the focused option and strand
+                    // focus. Only collapse once focus has left the strip.
+                    if (!suggEl.contains(document.activeElement)) {
+                        setSearchSuggestionsExpanded(false);
+                    }
+                }, 200));
             }
             const searchResultsEl = modal.querySelector("#search-results");
             const searchInputEl = modal.querySelector("#search-input");
