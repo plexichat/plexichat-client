@@ -371,9 +371,12 @@
    sticker trash collapsed to its glyph -- a pointer target below the 24px
    WCAG 2.5.8 minimum -- and had no hover state at all; in both rows the
    destructive action was indistinguishable from a neutral one. Give the
-   shared class the themed error treatment already used by `.icon-btn.danger`,
+   shared class the themed danger treatment already used by `.icon-btn.danger`,
    a token-backed 24x24 hit box, an explicit hover tint and the shared focus
-   ring. The neutral Copy button and both row layouts are untouched. */
+   ring. The neutral Copy button and both row layouts are untouched. The ink
+   is --danger-hover, not --error: on this button's own 12% error hover tint
+   --error fell below AA in nord (~4.08:1 over --bg-hover), the same failure
+   .icon-btn.danger was fixed for; the tint itself stays on --error. */
 #server-emoji-list .delete-emoji-btn,
 #server-sticker-list .delete-emoji-btn {
     min-width: var(--space-6);
@@ -381,7 +384,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    color: var(--error);
+    color: var(--danger-hover);
     border-radius: var(--radius-sm);
     cursor: pointer;
 }
@@ -398,7 +401,7 @@
 #server-emoji-list .delete-emoji-btn:hover,
 #server-sticker-list .delete-emoji-btn:hover {
     background: color-mix(in srgb, var(--error) 12%, transparent);
-    color: var(--error);
+    color: var(--danger-hover);
 }
 
 #server-emoji-list .delete-emoji-btn:focus-visible,
