@@ -836,8 +836,17 @@ entry.tabIndex = users.indexOf(user) === 0 ? 0 : -1;
                     idBadge.textContent = String(user.id);
                     entry.append(avatarIcon, label, idBadge);
                     const pick = () => {
+                        // setSelected() clears the results list, detaching
+                        // a keyboard-focused option and dumping focus on
+                        // <body>; return it to the combobox search field
+                        // that owns the listbox. An unfocused pick (e.g.
+                        // the user was on the permission select) steals
+                        // nothing.
+                        const hadFocus = document.activeElement === entry
+                            || entry.contains(document.activeElement);
                         setSelected(user);
                         searchInput.value = '';
+                        if (hadFocus) searchInput.focus?.();
                     };
                     entry.addEventListener('click', pick);
                     entry.addEventListener('keydown', (event) => {
