@@ -2235,6 +2235,18 @@ body.compact-mode .message-avatar {
   display: flex;
   gap: 8px;
   flex-shrink: 0;
+  /* Cap the group at the card width, as `.bot-actions` /
+     `.request-actions` (servers.css) do: `flex-shrink: 0` sizes it to
+     its max-content (Edit + Token + Delete on one line), so without a
+     cap -- and without `flex-wrap` -- at card widths narrower than
+     that triple the nowrap `.btn` labels paint past the card instead
+     of stacking inside it. The cap is invisible at wider widths,
+     where max-content is below it, and `justify-content: flex-end`
+     (a no-op at max-content) keeps each internally wrapped button
+     right-aligned like the dropped line in settings.css. */
+  flex-wrap: wrap;
+  max-width: 100%;
+  justify-content: flex-end;
 }
 
 /* Bot profile form */

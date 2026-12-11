@@ -78,6 +78,21 @@ test('the wrapped action group stays right-aligned on its own line', () => {
     assert.match(actions, /margin-left:\s*auto\s*;/);
 });
 
+test('narrower rows cap the actions group so its buttons wrap inside it', () => {
+    // Past the drop-to-own-line width: `flex-shrink: 0` sizes the group
+    // to its max-content (Edit + Token + Delete on one line), so without
+    // an internal wrap at card widths narrower than that triple the
+    // nowrap `.btn` labels painted past the card. This is the same cap
+    // `.bot-actions` / `.request-actions` carry in servers.css.
+    // `justify-content: flex-end` (a no-op at max-content, where there
+    // is no free space inside) keeps each internally wrapped button
+    // right-aligned like the dropped mobile line.
+    const actions = ruleFor(messages, '.application-actions');
+    assert.match(actions, /flex-wrap:\s*wrap\s*;/, 'the action group wraps its buttons under the cap');
+    assert.match(actions, /max-width:\s*100%\s*;/, 'the action group can never exceed the card width');
+    assert.match(actions, /justify-content:\s*flex-end\s*;/, 'internally wrapped buttons stay right-aligned');
+});
+
 test('the reflow rules are mobile-scoped so wider viewports keep one row', () => {
     assert.doesNotMatch(ruleFor(messages, '.application-card'), /flex-wrap\s*:/);
     assert.equal(
