@@ -295,90 +295,133 @@ async function loadFriendsForInvite(serverId) {
         markInviteConfirmationLive(inviteBtn);
         inviteBtn.addEventListener('click', async (e) => {
             e.stopPropagation();
-            await sendInviteToFriend(friend.user_id, displayName, serverId);
-            e.target.textContent = 'Sent!';
-            e.target.disabled = true;
+            // Mirror the sibling save guards: disable synchronously before
+            // the first await so a double click cannot send a duplicate
+            // invite + DM, and only swap to "Sent!" on a real success --
+            // the old handler marked every outcome (refused, failed or
+            // thrown) as sent and left the button permanently disabled.
+            if (inviteBtn.disabled) return;
+            inviteBtn.disabled = true;
+            inviteBtn.setAttribute('aria-busy', 'true');
+            let sent = false;
+            try {
+                sent = await sendInviteToFriend(friend.user_id, displayName, serverId) === true;
+            } catch {
+                sent = false;
+            } finally {
+                inviteBtn.removeAttribute('aria-busy');
+                if (!sent) inviteBtn.disabled = false;
+            }
+            if (sent) inviteBtn.textContent = 'Sent!';
         });
 
         list.appendChild(item);
     });
 }
 
+// Module-scoped per-friend in-flight set: sendInviteToFriend creates a
+// single-use invite, opens a DM and posts to it, so a re-entrant call for
+// the same friend+server (double click before the button disables, or a
+// programmatic dispatch) must not duplicate any of those. Other friends
+// may still be invited concurrently. Mirrors _serverMutationsInFlight in
+// server-settings-data.js.
+const friendInviteSendsInFlight = new Set();
+
 async function sendInviteToFriend(userId, username, serverId) {
-    // Get server info
-    const server = AppState.servers.find(s => s.id === serverId);
-    const serverName = server?.name || 'a server';
-    const memberCount = server?.member_count || 0;
-    const description = server?.description || '';
-    
-    // Get a text channel to create invite for
-    const channels = AppState.channels[serverId] || [];
-    const textChannel = channels.find(c => c.channel_type === 'text');
-    
-    if (!textChannel) {
-        window.showToast('No text channel available for invite', 'error');
-        return;
+    const key = `${String(serverId)}:${String(userId)}`;
+    if (friendInviteSendsInFlight.has(key)) return false;
+    friendInviteSendsInFlight.add(key);
+    let sent = false;
+    try {
+        // Get server info
+        const server = AppState.servers.find(s => s.id === serverId);
+        const serverName = server?.name || 'a server';
+        const memberCount = server?.member_count || 0;
+        const description = server?.description || '';
+
+        // Get a text channel to create invite for
+        const channels = AppState.channels[serverId] || [];
+        const textChannel = channels.find(c => c.channel_type === 'text');
+
+        if (!textChannel) {
+            window.showToast('No text channel available for invite', 'error');
+            return false;
+        }
+
+        // Create a single-use invite specifically for this user (max_uses=1, expires in 7 days)
+        const inviteResult = await PlexiAPI.createInvite(textChannel.id, 604800, 1);
+        if (inviteResult.error) {
+            window.showToast('Failed to create invite: ' + inviteResult.error.message, 'error');
+            return false;
+        }
+        const inviteCode = inviteResult.code;
+
+        // Create or get DM channel
+        const dmResult = await PlexiAPI.createDM(userId);
+        if (dmResult.error) {
+            window.showToast('Failed to send invite: ' + dmResult.error.message, 'error');
+            return false;
+        }
+
+        // Build server icon URL for embed thumbnail
+        const serverIconUrl = typeof getServerIconUrl === 'function' ? getServerIconUrl(serverId) : null;
+
+        // Create a rich embed for the invite
+        const inviteEmbed = {
+            type: 'server_invite',
+            title: `You've been invited to join ${serverName}`,
+            description: description ? description.substring(0, 200) : 'Click the button below to join this server!',
+            color: 0x5865f2, // Discord-like blurple
+            fields: [
+                { name: 'Members', value: `${memberCount}`, inline: true }
+            ],
+            footer: { text: 'Server Invite' },
+            timestamp: new Date().toISOString(),
+            // Custom fields for invite handling
+            invite_code: inviteCode,
+            server_id: serverId,
+            server_name: serverName
+        };
+
+        // Add thumbnail if server has an icon
+        if (serverIconUrl) {
+            inviteEmbed.thumbnail = { url: serverIconUrl };
+        }
+
+        // Build invite link
+        const baseUrl = window.location.origin;
+        const inviteLink = `${baseUrl}/invite/${inviteCode}`;
+
+        // Send message with embed and a clickable link for fallback
+        const msgResult = await PlexiAPI.sendMessage(
+            dmResult.id,
+            `You've been invited to join **${serverName}**!\nClick here to join: ${inviteLink}`,
+            null, // no reply
+            null, // no attachments
+            [inviteEmbed]
+        );
+
+        if (msgResult.error) {
+            window.showToast('Failed to send invite message: ' + msgResult.error.message, 'error');
+            return false;
+        }
+
+        sent = true;
+        window.showToast(`Invite sent to ${username}!`, 'success');
+        return true;
+    } catch (err) {
+        // request() throws on a transport failure; without this the click
+        // handler rejected and the caller still flipped the button to
+        // "Sent!". Only report a failed send: a throw after the message
+        // landed (the success toast) is not a failed send.
+        if (!sent) {
+            const reason = typeof err?.message === 'string' ? err.message.trim() : '';
+            window.showToast('Failed to send invite: ' + (reason || 'request failed'), 'error');
+        }
+        return false;
+    } finally {
+        friendInviteSendsInFlight.delete(key);
     }
-    
-    // Create a single-use invite specifically for this user (max_uses=1, expires in 7 days)
-    const inviteResult = await PlexiAPI.createInvite(textChannel.id, 604800, 1);
-    if (inviteResult.error) {
-        window.showToast('Failed to create invite: ' + inviteResult.error.message, 'error');
-        return;
-    }
-    const inviteCode = inviteResult.code;
-    
-    // Create or get DM channel
-    const dmResult = await PlexiAPI.createDM(userId);
-    if (dmResult.error) {
-        window.showToast('Failed to send invite: ' + dmResult.error.message, 'error');
-        return;
-    }
-    
-    // Build server icon URL for embed thumbnail
-    const serverIconUrl = typeof getServerIconUrl === 'function' ? getServerIconUrl(serverId) : null;
-    
-    // Create a rich embed for the invite
-    const inviteEmbed = {
-        type: 'server_invite',
-        title: `You've been invited to join ${serverName}`,
-        description: description ? description.substring(0, 200) : 'Click the button below to join this server!',
-        color: 0x5865f2, // Discord-like blurple
-        fields: [
-            { name: 'Members', value: `${memberCount}`, inline: true }
-        ],
-        footer: { text: 'Server Invite' },
-        timestamp: new Date().toISOString(),
-        // Custom fields for invite handling
-        invite_code: inviteCode,
-        server_id: serverId,
-        server_name: serverName
-    };
-    
-    // Add thumbnail if server has an icon
-    if (serverIconUrl) {
-        inviteEmbed.thumbnail = { url: serverIconUrl };
-    }
-    
-    // Build invite link
-    const baseUrl = window.location.origin;
-    const inviteLink = `${baseUrl}/invite/${inviteCode}`;
-    
-    // Send message with embed and a clickable link for fallback
-    const msgResult = await PlexiAPI.sendMessage(
-        dmResult.id, 
-        `You've been invited to join **${serverName}**!\nClick here to join: ${inviteLink}`,
-        null, // no reply
-        null, // no attachments
-        [inviteEmbed]
-    );
-    
-    if (msgResult.error) {
-        window.showToast('Failed to send invite message: ' + msgResult.error.message, 'error');
-        return;
-    }
-    
-    window.showToast(`Invite sent to ${username}!`, 'success');
 }
 
 async function joinServer(inviteCode) {
