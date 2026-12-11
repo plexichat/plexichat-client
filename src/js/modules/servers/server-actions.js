@@ -4,7 +4,8 @@
  * Extracted from servers.js
  */
 
-import { describeInviteError, setLastJoinError } from './invite-error.js';
+import { describeInviteError, isDefinitiveInviteRefusal, setLastJoinError, takeJoinError } from './invite-error.js';
+import { deadInviteParkingMessage, isDeadInviteParked, parkDeadInvite } from './join-button-feedback.js';
 
 /** Server template definitions */
 const SERVER_TEMPLATES = {
@@ -186,11 +187,26 @@ async function handleInviteCode(code) {
 
     const inviteCode = code.replace(/.*\/invite\//, '').trim();
 
+    // An invite already parked as dead this session (message button, QR
+    // scan, join modal) must not be re-probed, re-confirmed, or re-redeemed
+    // via a deep link: explain the recorded reason and stop.
+    if (isDeadInviteParked(inviteCode)) {
+        window.showToast(
+            deadInviteParkingMessage(inviteCode) || 'This invite is unavailable. Ask the server owner for a new link.',
+            'error',
+        );
+        return;
+    }
+
     try {
         const invite = await PlexiAPI.getInvite(inviteCode);
 
         if (invite.error) {
-            window.showToast(describeInviteError(invite.error), 'error');
+            const message = describeInviteError(invite.error);
+            if (isDefinitiveInviteRefusal(invite.error)) {
+                parkDeadInvite(inviteCode, message);
+            }
+            window.showToast(message, 'error');
             return;
         }
 
@@ -203,7 +219,13 @@ async function handleInviteCode(code) {
 
         const confirmJoin = confirm(`Join "${invite.server_name || 'this server'}"?`);
         if (confirmJoin) {
-            await window.joinServer(inviteCode);
+            const result = await window.joinServer(inviteCode);
+            if (!result) {
+                const refusal = takeJoinError();
+                if (isDefinitiveInviteRefusal(refusal)) {
+                    parkDeadInvite(inviteCode, describeInviteError(refusal));
+                }
+            }
         }
     } catch (err) {
         console.error('Error handling invite:', err);
