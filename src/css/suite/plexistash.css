@@ -798,8 +798,15 @@
     font-size: 1rem;
 }
 
+/* Danger ink for the small Delete/card-menu icon buttons. --destructive
+   is a token no theme declares, so this always fell back to the hardcoded
+   #ef4444 -- below WCAG AA on the flat surfaces these buttons rest on in
+   most themes (~1.49:1 on --bg-hover in nord). Ink with --danger-hover
+   instead, the stronger danger tone every theme declares and the one
+   .icon-btn.danger uses: it clears AA on every flat surface in every
+   theme. */
 .plexistash-danger {
-    color: var(--destructive, #ef4444);
+    color: var(--danger-hover);
 }
 
 .plexistash-view-toggle {
