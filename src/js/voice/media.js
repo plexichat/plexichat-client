@@ -667,17 +667,47 @@ async updateInputDevice(deviceId) {
     },
 
 async setOutputDevice(deviceId) {
-        for (const [peerId] of this.remoteStreams) {
-            const safePeerId = this._sanitizePeerId(peerId);
-            const audioEl = document.getElementById(`voice-audio-${safePeerId}`);
-            if (audioEl && typeof audioEl.setSinkId === 'function') {
-                try {
-                    await audioEl.setSinkId(deviceId);
-                } catch (e) {
-                    console.warn('Failed to set output device:', e);
+        // Serialize switches (the updateInputDevice shape). The settings
+        // picker can fire again while an earlier switch's setSinkId is
+        // still pending on some peer element: two overlapping loops then
+        // interleave per element, so each element's final sink depends on
+        // which loop reached it last -- one peer stays on the old headset
+        // while another lands on the new speakers, even though storage
+        // and the picker both say the newest device. A queued switch
+        // applies to every element only after the earlier switch settles,
+        // so the newest request wins everywhere. Generation/channel are
+        // captured at call time (and rechecked per element), so a switch
+        // queued before a leave cannot retarget the elements of a
+        // rejoined session that reused the same peer ids.
+        const generationAtCall = this._sessionGeneration || 0;
+        const channelIdAtCall = this.currentChannelId;
+        const runSwitch = async () => {
+            if ((this._sessionGeneration || 0) !== generationAtCall ||
+                this.currentChannelId !== channelIdAtCall) return;
+            for (const [peerId] of this.remoteStreams) {
+                if ((this._sessionGeneration || 0) !== generationAtCall ||
+                    this.currentChannelId !== channelIdAtCall) return;
+                const safePeerId = this._sanitizePeerId(peerId);
+                const audioEl = document.getElementById(`voice-audio-${safePeerId}`);
+                if (audioEl && typeof audioEl.setSinkId === 'function') {
+                    try {
+                        await audioEl.setSinkId(deviceId);
+                    } catch (e) {
+                        console.warn('Failed to set output device:', e);
+                    }
                 }
             }
-        }
+        };
+        const previousSwitch = this._outputDeviceSwitchChain || null;
+        const switching = previousSwitch
+            ? previousSwitch.then(runSwitch, runSwitch)
+            : runSwitch();
+        const chain = switching.then(
+            () => { if (this._outputDeviceSwitchChain === chain) this._outputDeviceSwitchChain = null; },
+            () => { if (this._outputDeviceSwitchChain === chain) this._outputDeviceSwitchChain = null; },
+        );
+        this._outputDeviceSwitchChain = chain;
+        return switching;
     },
 
 setNoiseSuppression(enabled) {
