@@ -164,6 +164,22 @@
     margin-top: 20px;
 }
 
+/* AutoMod editor actions row: the editor section in
+   server-settings-ui.js puts Cancel/Save Rule in `.form-actions`, but the
+   global rule above sets only a top margin -- no display or gap. The two
+   inline-flex .btn buttons were therefore separated solely by the
+   collapsible whitespace between them in the JS template string (~4px),
+   unlike the sibling .modal-actions row (flex, var(--space-3) gap) and the
+   snippet/plexiscribe form-actions rows (flex with a gap). Scope a flex
+   row with the shared gap token to the editor's actions row only, so the
+   single-button .form-actions rows elsewhere stay untouched, and let the
+   pair wrap instead of overflowing at very narrow widths. */
+#automod-editor-section .form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-md);
+}
+
 /* ==================== Server Join Modal Tabs ==================== */
 .server-join-tabs {
     display: flex;
