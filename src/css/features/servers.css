@@ -180,6 +180,23 @@
     gap: var(--space-md);
 }
 
+/* Application editor actions row: settings.html puts the Create/Edit
+   Application form's Cancel/Save buttons in `.form-actions` inside
+   #app-form, but the global rule above sets only a top margin -- no
+   display or gap. The two inline-flex .btn buttons were therefore
+   separated solely by the collapsible whitespace between them in the
+   markup (~4px), unlike the sibling .modal-actions row (flex,
+   var(--space-3) gap), the AutoMod editor row scoped above, and the
+   scheduled-message form row. Scope a flex row with the shared gap
+   token to the application form's actions row only, so the
+   single-button .form-actions rows elsewhere stay untouched, and let
+   the pair wrap instead of overflowing at very narrow widths. */
+#app-form .form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-md);
+}
+
 /* ==================== Server Join Modal Tabs ==================== */
 .server-join-tabs {
     display: flex;
