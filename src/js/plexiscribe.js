@@ -486,10 +486,18 @@ var PlexiscribeManager = (function () {
     if (pl && pl.seq != null) baseSeq = Number(pl.seq) || 0;
     state.lastAppliedSeq = baseSeq;
 
-    if (typeof window.WebSocketManager !== "undefined" &&
-        typeof window.WebSocketManager.subscribeArtifact === "function") {
-      window.WebSocketManager.subscribeArtifact(state.artifactId, baseSeq);
-      state.subscribed = true;
+    // A throwing send (or a throwing WebSocketManager accessor) must
+    // not abort the open: the capability check stays inside the try,
+    // and `subscribed` only flips on a landed subscribe so close does
+    // not unsubscribe a subscription that never reached the server.
+    try {
+      if (typeof window.WebSocketManager !== "undefined" &&
+          typeof window.WebSocketManager.subscribeArtifact === "function") {
+        window.WebSocketManager.subscribeArtifact(state.artifactId, baseSeq);
+        state.subscribed = true;
+      }
+    } catch (error) {
+      console.warn("[Plexiscribe] subscribeArtifact failed:", error);
     }
   }
 
@@ -569,9 +577,16 @@ var PlexiscribeManager = (function () {
     }
 
     if (state.subscribed && state.artifactId) {
-      if (typeof window.WebSocketManager !== "undefined" &&
-          typeof window.WebSocketManager.unsubscribeArtifact === "function") {
-        window.WebSocketManager.unsubscribeArtifact(state.artifactId);
+      // A throwing unsubscribe send (or accessor) must not abort
+      // teardown: the flag clear below always runs, and the peer /
+      // panel cleanup that follows still proceeds.
+      try {
+        if (typeof window.WebSocketManager !== "undefined" &&
+            typeof window.WebSocketManager.unsubscribeArtifact === "function") {
+          window.WebSocketManager.unsubscribeArtifact(state.artifactId);
+        }
+      } catch (error) {
+        console.warn("[Plexiscribe] unsubscribeArtifact failed:", error);
       }
       state.subscribed = false;
     }

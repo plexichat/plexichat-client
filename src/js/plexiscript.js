@@ -505,10 +505,19 @@ var PlexiscriptManager = (function () {
 
     window.ArtifactPanel.openPanel(MODAL_ID);
 
-    if (typeof window.WebSocketManager !== "undefined" &&
-        typeof window.WebSocketManager.subscribeArtifact === "function") {
-      window.WebSocketManager.subscribeArtifact(state.artifactId);
-      state.subscribed = true;
+    // A throwing send (or a throwing WebSocketManager accessor) must
+    // not abort the open (the presence/snapshot timers still start):
+    // the capability check stays inside the try, and `subscribed`
+    // only flips on a landed subscribe so close does not unsubscribe
+    // a subscription that never reached the server.
+    try {
+      if (typeof window.WebSocketManager !== "undefined" &&
+          typeof window.WebSocketManager.subscribeArtifact === "function") {
+        window.WebSocketManager.subscribeArtifact(state.artifactId);
+        state.subscribed = true;
+      }
+    } catch (error) {
+      console.warn("[Plexiscript] subscribeArtifact failed:", error);
     }
 
     if (state.presenceTimer) clearInterval(state.presenceTimer);
@@ -588,9 +597,16 @@ var PlexiscriptManager = (function () {
     }
 
     if (state.subscribed && state.artifactId) {
-      if (typeof window.WebSocketManager !== "undefined" &&
-          typeof window.WebSocketManager.unsubscribeArtifact === "function") {
-        window.WebSocketManager.unsubscribeArtifact(state.artifactId);
+      // A throwing unsubscribe send (or accessor) must not abort
+      // teardown: the flag clear below always runs, and the debug
+      // worker stop / editor destruction that follows still proceed.
+      try {
+        if (typeof window.WebSocketManager !== "undefined" &&
+            typeof window.WebSocketManager.unsubscribeArtifact === "function") {
+          window.WebSocketManager.unsubscribeArtifact(state.artifactId);
+        }
+      } catch (error) {
+        console.warn("[Plexiscript] unsubscribeArtifact failed:", error);
       }
       state.subscribed = false;
     }
@@ -686,10 +702,19 @@ var PlexiscriptManager = (function () {
       startSnapshotTimer();
     }
 
-    if (typeof window.WebSocketManager !== "undefined" &&
-        typeof window.WebSocketManager.subscribeArtifact === "function") {
-      window.WebSocketManager.subscribeArtifact(state.artifactId);
-      state.subscribed = true;
+    // A throwing send (or a throwing WebSocketManager accessor) must
+    // not abort the open (the presence/snapshot timers still start):
+    // the capability check stays inside the try, and `subscribed`
+    // only flips on a landed subscribe so close does not unsubscribe
+    // a subscription that never reached the server.
+    try {
+      if (typeof window.WebSocketManager !== "undefined" &&
+          typeof window.WebSocketManager.subscribeArtifact === "function") {
+        window.WebSocketManager.subscribeArtifact(state.artifactId);
+        state.subscribed = true;
+      }
+    } catch (error) {
+      console.warn("[Plexiscript] subscribeArtifact failed:", error);
     }
 
     if (state.presenceTimer) clearInterval(state.presenceTimer);

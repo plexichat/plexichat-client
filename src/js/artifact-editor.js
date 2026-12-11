@@ -706,11 +706,19 @@ var ArtifactEditor = (function () {
         setEditorModalHidden(modal, false);
         restoreInert = inertDialogSiblings(modal);
 
-        // Subscribe to live ops for this artifact.
-        if (typeof window.WebSocketManager !== "undefined" &&
-            typeof window.WebSocketManager.subscribeArtifact === "function") {
-            window.WebSocketManager.subscribeArtifact(state.artifactId);
-            state.subscribed = true;
+        // Subscribe to live ops for this artifact. A throwing send (or a
+        // throwing WebSocketManager accessor) must not abort the open:
+        // the capability check stays inside the try, and `subscribed`
+        // only flips on a landed subscribe so close does not unsubscribe
+        // a subscription that never reached the server.
+        try {
+            if (typeof window.WebSocketManager !== "undefined" &&
+                typeof window.WebSocketManager.subscribeArtifact === "function") {
+                window.WebSocketManager.subscribeArtifact(state.artifactId);
+                state.subscribed = true;
+            }
+        } catch (error) {
+            console.warn("[ArtifactEditor] subscribeArtifact failed:", error);
         }
 
         // Focus the editor for editing.
@@ -732,9 +740,16 @@ var ArtifactEditor = (function () {
             }
         }
         if (state.subscribed && state.artifactId) {
-            if (typeof window.WebSocketManager !== "undefined" &&
-                typeof window.WebSocketManager.unsubscribeArtifact === "function") {
-                window.WebSocketManager.unsubscribeArtifact(state.artifactId);
+            // A throwing unsubscribe send (or accessor) must not abort
+            // teardown: the flag clear below always runs, and view
+            // destruction, modal hiding and inert restore proceed.
+            try {
+                if (typeof window.WebSocketManager !== "undefined" &&
+                    typeof window.WebSocketManager.unsubscribeArtifact === "function") {
+                    window.WebSocketManager.unsubscribeArtifact(state.artifactId);
+                }
+            } catch (error) {
+                console.warn("[ArtifactEditor] unsubscribeArtifact failed:", error);
             }
             state.subscribed = false;
         }

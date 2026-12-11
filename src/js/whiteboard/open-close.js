@@ -175,10 +175,19 @@ export function createOpenClose(ctx) {
     });
 
     // Join the live session and ask for any newer authoritative snapshot.
-    if (typeof window.WebSocketManager !== "undefined" &&
-        typeof window.WebSocketManager.subscribeArtifact === "function") {
-      window.WebSocketManager.subscribeArtifact(state.artifactId);
-      state.subscribed = true;
+    // A throwing send (or a throwing WebSocketManager accessor) must
+    // not abort the open (snapshot request + timers below still run):
+    // the capability check stays inside the try, and `subscribed`
+    // only flips on a landed subscribe so close does not unsubscribe
+    // a subscription that never reached the server.
+    try {
+      if (typeof window.WebSocketManager !== "undefined" &&
+          typeof window.WebSocketManager.subscribeArtifact === "function") {
+        window.WebSocketManager.subscribeArtifact(state.artifactId);
+        state.subscribed = true;
+      }
+    } catch (error) {
+      console.warn("[Whiteboard] subscribeArtifact failed:", error);
     }
     if (typeof window.WebSocketManager !== "undefined" &&
         typeof window.WebSocketManager.sendArtifactOp === "function") {
@@ -206,9 +215,16 @@ export function createOpenClose(ctx) {
     closeTemplates();
 
     if (state.subscribed && state.artifactId) {
-      if (typeof window.WebSocketManager !== "undefined" &&
-          typeof window.WebSocketManager.unsubscribeArtifact === "function") {
-        window.WebSocketManager.unsubscribeArtifact(state.artifactId);
+      // A throwing unsubscribe send (or accessor) must not abort
+      // teardown: the flag clear below always runs, and the peer /
+      // canvas / observer cleanup that follows still proceeds.
+      try {
+        if (typeof window.WebSocketManager !== "undefined" &&
+            typeof window.WebSocketManager.unsubscribeArtifact === "function") {
+          window.WebSocketManager.unsubscribeArtifact(state.artifactId);
+        }
+      } catch (error) {
+        console.warn("[Whiteboard] unsubscribeArtifact failed:", error);
       }
       state.subscribed = false;
     }
@@ -518,10 +534,19 @@ export function createOpenClose(ctx) {
       renderMinimap();
     });
 
-    if (typeof window.WebSocketManager !== "undefined" &&
-        typeof window.WebSocketManager.subscribeArtifact === "function") {
-      window.WebSocketManager.subscribeArtifact(state.artifactId);
-      state.subscribed = true;
+    // A throwing send (or a throwing WebSocketManager accessor) must
+    // not abort the open (snapshot request + timers below still run):
+    // the capability check stays inside the try, and `subscribed`
+    // only flips on a landed subscribe so close does not unsubscribe
+    // a subscription that never reached the server.
+    try {
+      if (typeof window.WebSocketManager !== "undefined" &&
+          typeof window.WebSocketManager.subscribeArtifact === "function") {
+        window.WebSocketManager.subscribeArtifact(state.artifactId);
+        state.subscribed = true;
+      }
+    } catch (error) {
+      console.warn("[Whiteboard] subscribeArtifact failed:", error);
     }
     if (typeof window.WebSocketManager !== "undefined" &&
         typeof window.WebSocketManager.sendArtifactOp === "function") {
