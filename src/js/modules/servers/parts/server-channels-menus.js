@@ -129,9 +129,24 @@ async function selectChannel(channelId) {
     // Dismiss both on a real channel change; their hide() also cancels any
     // pending debounced search / blur dismissal so nothing can reopen (or
     // close a freshly reopened popup) over the new channel's draft.
+    //
+    // The body-level emoji/sticker pickers and context menu need the same
+    // dismissal, mirroring the channel-deletion, server-switch and
+    // same-tab account-switch seams: they live outside the composer
+    // container, a picker callback still writes into the shared textarea
+    // just repainted with the incoming channel's draft, and context-menu
+    // handlers still act on the outgoing channel's messages. Programmatic
+    // switches (deep link, popstate, auto-select, notification/bookmark
+    // navigation) never fire the document-click dismissal these popups
+    // rely on, and a picker's hide() also cancels its pending lazy-chunk
+    // show so nothing resurrects it here. Each hide is isolated so a
+    // throwing popup cannot abort the switch.
     if (String(oldChannelId ?? '') !== String(channelId)) {
         window.MentionAutocomplete?.hide();
         window.SlashCommands?.hide();
+        try { window.EmojiPicker?.hide?.(); } catch { /* emoji picker unavailable */ }
+        try { window.StickerPicker?.hide?.(); } catch { /* sticker picker unavailable */ }
+        try { window.ContextMenu?.hide?.(); } catch { /* context menu unavailable */ }
     }
     document.querySelector('.edit-indicator')?.remove();
     document.getElementById('message-form')?.classList.remove('editing');
