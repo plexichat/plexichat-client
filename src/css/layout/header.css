@@ -93,7 +93,19 @@
        it is applied by JS at runtime, so cap the base box as well to keep
        a narrow viewport from pushing the dropdown off the left edge. */
     max-width: calc(100vw - 16px);
-    max-height: 400px;
+
+    /* Height cap mirrors the suite app-picker fix: the fixed 400px cap
+       let this header-anchored popover run past the bottom of short
+       viewports (split window, landscape, zoom), because its content
+       floor is the pinned header plus the list's 320px preferred cap
+       and the list could not shrink (no flex/min-height). Cap the used
+       height to the space below the header plus an 8px bottom gutter,
+       keeping 400px as the tall-viewport preference; .notification-list
+       below flexes with min-height: 0 so it stays the scrollport while
+       the header holds. The vh line is the fallback where dvh is
+       unsupported, as in components/context-menu.css. */
+    max-height: min(400px, calc(100vh - var(--header-height) - 8px));
+    max-height: min(400px, calc(100dvh - var(--header-height) - 8px));
     background: var(--bg-elevated);
     border: 1px solid var(--border);
     border-radius: var(--sq-lg);
@@ -156,6 +168,13 @@
 }
 
 .notification-list {
+    /* Scrolling middle of the capped dropdown flex column: flexes the
+       space under the pinned header and min-height: 0 drops the
+       automatic minimum so it, not the content, shrinks when the
+       viewport-height cap bites. The 320px preferred cap is unchanged
+       on tall viewports. */
+    flex: 1 1 auto;
+    min-height: 0;
     max-height: 320px;
     overflow-y: auto;
     padding: var(--space-2xs);
