@@ -196,13 +196,19 @@ export function createHistoryUi(ctx) {
       // empties the text rather than removing the region.
       syncHistoryEmptyStatus(emptyStatus, emptyMessage);
 
+      // Build into a detached fragment and mount once: renderList() runs on
+      // every filter keystroke against the already-mounted panel, so appending
+      // each row to the live list forced O(rows) style/layout invalidations
+      // per keystroke for rows that were built detached anyway.
+      const fragment = document.createDocumentFragment();
       if (!visible.length) {
         const empty = document.createElement('p');
         empty.className = 'plexiscribe-history-empty';
         // Visible mirror for sighted users only. Announcements belong to the
         // retained emptyStatus region, never to this per-render paragraph.
         empty.textContent = emptyMessage;
-        list.appendChild(empty);
+        fragment.appendChild(empty);
+        list.appendChild(fragment);
         return;
       }
       visible.forEach(({ version, summary }) => {
@@ -278,8 +284,9 @@ export function createHistoryUi(ctx) {
         });
         actions.appendChild(labelInput);
         row.appendChild(actions);
-        list.appendChild(row);
+        fragment.appendChild(row);
       });
+      list.appendChild(fragment);
     }
 
     filter.addEventListener('input', () => renderList(filter.value));
