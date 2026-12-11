@@ -407,6 +407,10 @@ export async function showBotToken(appId) {
  * @name setupApplicationHandlers
  */
 export function setupApplicationHandlers() {
+    // Paint the toggle's initial pressed/label state up front: the shipped
+    // markup (or a cached page) may omit aria-pressed, and no fetch/mask
+    // path runs before the panel can first be shown.
+    syncRevealTokenButton();
     document.getElementById('create-app-btn')?.addEventListener('click', function() {
         currentAppId = null;
         clearBotToken();
