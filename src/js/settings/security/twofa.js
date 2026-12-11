@@ -155,13 +155,16 @@ export async function startEnable2FA() {
 /**
  * Completes the 2FA enable process
  * @param {string} password - User's password
+ * @returns {Promise<{ok: boolean, code?: number, message?: string}>} Outcome for
+ *   the password-gate caller: `ok:true` on success; on failure the normalized
+ *   server code/message (401 = the gate password itself was rejected).
  * @async
  * @function
  * @export
  * @name doEnable2FA
  */
 export async function doEnable2FA(password) {
-    if (!password) return;
+    if (!password) return { ok: false, code: 400, message: 'Password is required' };
 
     // Drop credentials from any earlier attempt before rendering new ones.
     clear2FASetupCredentials();
@@ -180,15 +183,21 @@ export async function doEnable2FA(password) {
         if (error) error.textContent = message;
         announceTwoFAStatus(message);
         window.showToast(message, 'error');
-        return;
+        return { ok: false, code: 0, message };
     }
 
     if (result.error) {
         let errorMsg = result.error.message;
         if (result.error.code === 401) errorMsg = 'Invalid password';
         else if (result.error.code === 409) errorMsg = '2FA is already enabled';
+        // Like the disable/confirm server-rejection paths, mirror the copy
+        // into the persistent assertive region instead of leaving only a
+        // transient toast. The caller (the edit-modal gate) uses the returned
+        // code: a 401 is a field-level failure it reopens the password gate
+        // for, while 409/500 stay toast + announcement only.
+        announceTwoFAStatus(errorMsg || 'Failed to enable 2FA');
         window.showToast(errorMsg, 'error');
-        return;
+        return { ok: false, code: result.error.code, message: errorMsg };
     }
 
     document.getElementById('2fa-actions').classList.add('hidden');
@@ -220,6 +229,7 @@ export async function doEnable2FA(password) {
             backupList.innerHTML = result.backup_codes.map(code => `<code>${settingsEscapeHtml(code)}</code>`).join('');
         }
     }
+    return { ok: true };
 }
 
 /**

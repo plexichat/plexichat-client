@@ -165,7 +165,19 @@ export async function handleEditSubmit(e) {
     if (field === '2fa-password') {
         closeModal('edit-modal');
         clearEditError(input);
-        doEnable2FA(value);
+        const outcome = await doEnable2FA(value);
+        // A 401 rejects the gate password itself. Closing the modal first and
+        // fire-and-forgetting left that rejection toast-only: focus returned
+        // to the opener, no field was flagged, and the user had to reopen the
+        // gate blind. Reopen it and route the message through the same
+        // field-error contract as the other edit paths (flagged, linked,
+        // focused, cleared on correction). Other failures (409 already
+        // enabled, network, 500) are not the password field's fault and keep
+        // the toast + live-region announcement doEnable2FA already made.
+        if (outcome?.code === 401) {
+            showEditModal('2fa-password');
+            showEditError(input, outcome.message || 'Invalid password');
+        }
         return;
     }
 
