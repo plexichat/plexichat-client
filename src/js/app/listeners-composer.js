@@ -21,7 +21,7 @@ import {
 import { wireInviteCopy } from './invite-copy.js';
 import { saveDraft, clearDraft } from './composer-drafts.js';
 import { describeInviteError, isDefinitiveInviteRefusal, takeJoinError } from '../modules/servers/invite-error.js';
-import { JOIN_BUTTON_LABELS, applyDeadInviteParking, deadInviteParkingMessage, isDeadInviteParked, isSameInviteCode, parkDeadInvite, reviveJoinSubmitButton } from '../modules/servers/join-button-feedback.js';
+import { JOIN_BUTTON_LABELS, isSameInviteCode, reviveJoinSubmitButton } from '../modules/servers/join-button-feedback.js';
 import { flagFieldError, clearFieldError } from './form-field-errors.js';
 import {
   initCreateChannelAnnouncer,
@@ -272,23 +272,6 @@ export function setupComposerListeners() {
         flagFieldError("invite-code", "join-server-error", describeInviteError(deadJoin.error));
         return;
       }
-
-      // Another surface (in-message button, QR scan, invite deep link) may
-      // already have parked this invite as dead this session. The local
-      // deadJoin above only knows this form's own refusals, so without the
-      // shared registry a parked code typed/pasted here re-spent a redeem
-      // attempt. Refuse it here instead, and adopt the park locally so
-      // editing away (and back) keeps the terminal button state.
-      if (isDeadInviteParked(code)) {
-        const parkedMessage =
-          deadInviteParkingMessage(code) ||
-          "Invite is invalid, expired, revoked, or has already been used";
-        deadJoin = { code, error: { message: parkedMessage } };
-        error.textContent = "Invite is invalid, expired, revoked, or has already been used";
-        flagFieldError("invite-code", "join-server-error", parkedMessage);
-        applyDeadInviteParking(submitBtn, code);
-        return;
-      }
       let refusedDead = false;
 
       clearFieldError("invite-code", "join-server-error");
@@ -315,10 +298,6 @@ export function setupComposerListeners() {
           flagFieldError("invite-code", "join-server-error", describeInviteError(joinError));
           if (isDefinitiveInviteRefusal(joinError)) {
             deadJoin = { code, error: joinError };
-            // Park in the shared session registry too, so a re-rendered
-            // message button, a QR rescan, or an invite deep link for the
-            // same dead invite cannot revive it after this form refused it.
-            parkDeadInvite(code, describeInviteError(joinError));
             refusedDead = true;
           }
         }
