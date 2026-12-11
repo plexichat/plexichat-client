@@ -299,30 +299,68 @@ async function deleteChannel(channelId) {
     }
 }
 
+// Module-scoped in-flight flag: createChannelInvite is reached from the
+// channel context menu and from the invite modal's expiry/max-uses change
+// handlers, so a button-local guard alone would miss re-entrant calls from
+// the other entry points. Mirror createServerInvite in server-membership.js:
+// a double click / quick settings change must not start a second create
+// that leaves a duplicate (orphaned) invite behind.
+let channelInviteCreateInFlight = false;
+
 async function createChannelInvite(channelId) {
+    if (channelInviteCreateInFlight) return;
     const maxAge = parseInt(document.getElementById('invite-max-age')?.value || '86400');
     const maxUses = parseInt(document.getElementById('invite-max-uses')?.value || '0');
-    
-    const result = await PlexiAPI.createInvite(channelId, maxAge, maxUses);
-    if (result.error) {
-        window.showToast('Failed to create invite: ' + result.error.message, 'error');
-        return;
+
+    // Disable the Generate button synchronously before the first await so
+    // a re-entrant call sees the guard; release in finally on success,
+    // refusal and transport failure.
+    const generateBtn = document.getElementById('generate-new-invite-btn');
+    if (generateBtn?.disabled) return;
+    channelInviteCreateInFlight = true;
+    if (generateBtn) {
+        generateBtn.disabled = true;
+        generateBtn.setAttribute('aria-busy', 'true');
     }
-    
-    // The Invite modal is shared with the server-invite flow. Record this
-    // invite's own scope (and drop any earlier server scope) so changing
-    // Expires After / Max Uses regenerates the link shown here instead of a
-    // stale server invite.
-    AppState.currentInviteCode = result.code;
-    AppState.currentInviteServerId = null;
-    AppState.currentInviteChannelId = channelId;
-    
-    const inviteLink = document.getElementById('invite-link');
-    if (inviteLink) {
-        inviteLink.value = `${window.location.origin}/invite/${result.code}`;
+    let created = false;
+    try {
+        const result = await PlexiAPI.createInvite(channelId, maxAge, maxUses);
+        if (result.error) {
+            window.showToast('Failed to create invite: ' + result.error.message, 'error');
+            return;
+        }
+        created = true;
+
+        // The Invite modal is shared with the server-invite flow. Record this
+        // invite's own scope (and drop any earlier server scope) so changing
+        // Expires After / Max Uses regenerates the link shown here instead of a
+        // stale server invite.
+        AppState.currentInviteCode = result.code;
+        AppState.currentInviteServerId = null;
+        AppState.currentInviteChannelId = channelId;
+
+        const inviteLink = document.getElementById('invite-link');
+        if (inviteLink) {
+            inviteLink.value = `${window.location.origin}/invite/${result.code}`;
+        }
+
+        window.openModal('create-invite-modal');
+    } catch (err) {
+        // request() throws on a transport failure; the fire-and-forget
+        // callers dropped the rejection, so the user saw no feedback.
+        // Only report a failed create: a throw after the invite exists
+        // (display/modal setup) is not a failed create.
+        if (!created) {
+            const reason = typeof err?.message === 'string' ? err.message.trim() : '';
+            window.showToast('Failed to create invite: ' + (reason || 'request failed'), 'error');
+        }
+    } finally {
+        channelInviteCreateInFlight = false;
+        if (generateBtn) {
+            generateBtn.disabled = false;
+            generateBtn.removeAttribute('aria-busy');
+        }
     }
-    
-    window.openModal('create-invite-modal');
 }
 
 function openEditChannelModal(channel) {
