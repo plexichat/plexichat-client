@@ -371,6 +371,23 @@ _addRemoteAudio(peerId, stream) {
             document.body.appendChild(audioEl);
         }
         audioEl.srcObject = stream;
+        // A peer joining after a speaker switch would otherwise play on
+        // the default sink while every earlier peer uses the chosen
+        // device. Apply the latest requested sink here; setOutputDevice
+        // serialized switches do not cover elements born after they ran.
+        // Fire-and-forget: this runs from ontrack, not the switch chain.
+        const outputDeviceId = this._outputDeviceId;
+        if (outputDeviceId && typeof audioEl.setSinkId === 'function' &&
+            audioEl.sinkId !== outputDeviceId) {
+            try {
+                const applied = audioEl.setSinkId(outputDeviceId);
+                if (applied && typeof applied.catch === 'function') {
+                    applied.catch((e) => console.warn('Failed to set output device:', e));
+                }
+            } catch (e) {
+                console.warn('Failed to set output device:', e);
+            }
+        }
     },
 
 _removeRemoteStream(peerId) {

@@ -681,13 +681,38 @@ async setOutputDevice(deviceId) {
         // rejoined session that reused the same peer ids.
         const generationAtCall = this._sessionGeneration || 0;
         const channelIdAtCall = this.currentChannelId;
+        // Record the latest request so _addRemoteAudio can put elements
+        // created after this switch (a peer joining or rejoining the same
+        // session) straight on the chosen sink instead of the default.
+        this._outputDeviceId = deviceId;
+        const isStale = () => (this._sessionGeneration || 0) !== generationAtCall ||
+            this.currentChannelId !== channelIdAtCall;
         const runSwitch = async () => {
-            if ((this._sessionGeneration || 0) !== generationAtCall ||
-                this.currentChannelId !== channelIdAtCall) return;
+            if (isStale()) return;
+            const seen = new Set();
+            // Live Map iteration: a peer joining while a setSinkId is
+            // pending is visited before the loop ends. The SFU audio
+            // element is keyed in _sfuRemoteStreams, not here, so it is
+            // swept afterwards (deduped by element id).
             for (const [peerId] of this.remoteStreams) {
-                if ((this._sessionGeneration || 0) !== generationAtCall ||
-                    this.currentChannelId !== channelIdAtCall) return;
+                if (isStale()) return;
                 const safePeerId = this._sanitizePeerId(peerId);
+                seen.add(safePeerId);
+                const audioEl = document.getElementById(`voice-audio-${safePeerId}`);
+                if (audioEl && typeof audioEl.setSinkId === 'function') {
+                    try {
+                        await audioEl.setSinkId(deviceId);
+                    } catch (e) {
+                        console.warn('Failed to set output device:', e);
+                    }
+                }
+            }
+            if (isStale() || !this._sfuRemoteStreams) return;
+            for (const key of this._sfuRemoteStreams.keys()) {
+                if (isStale()) return;
+                if (key !== 'sfu-audio') continue;
+                const safePeerId = this._sanitizePeerId(key);
+                if (seen.has(safePeerId)) continue;
                 const audioEl = document.getElementById(`voice-audio-${safePeerId}`);
                 if (audioEl && typeof audioEl.setSinkId === 'function') {
                     try {
