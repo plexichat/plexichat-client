@@ -328,6 +328,28 @@
     color: #f04747;
 }
 
+/* Windows High Contrast / `forced-colors: active`: the Join panel status
+   pill paints its state only with author colours - a translucent wash plus
+   ink per state above, and the active state's 6px dot is a bare author
+   background on `.Join-status.active::before`. forced-colors collapses
+   every wash and ink to the system Canvas / CanvasText pair, so the pill
+   boundary disappears, all three states read with the same ink, and the
+   active dot vanishes against its own pill. Map each state to the same
+   distinct system inks the sibling presence indicators use in
+   forced-colors (`.profile-status`, `.status-indicator`), keep the active
+   dot on its state's ink, and give the pill a CanvasText edge. Normal
+   theming is untouched. */
+@media (forced-colors: active) {
+    .Join-status {
+        border: 1px solid CanvasText;
+    }
+
+    .Join-status.active { color: Highlight; }
+    .Join-status.active::before { background: Highlight; }
+    .Join-status.pending { color: LinkText; }
+    .Join-status.broken { color: ButtonText; }
+}
+
 .Join-actions {
     display: flex;
     gap: 8px;
