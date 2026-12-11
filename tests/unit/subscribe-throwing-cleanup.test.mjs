@@ -21,7 +21,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { Window } from 'happy-dom';
 
 const window = new Window();
@@ -223,6 +223,154 @@ test('whiteboard close completes teardown when the unsubscribe accessor throws',
     }
 });
 
+test('whiteboard successful subscribe flips the flag once and close unsubscribes exactly once', () => {
+    const { ctx, api } = whiteboardHarness();
+    const subs = [];
+    const unsubs = [];
+    window.ArtifactPanel = { openPanel: () => {}, closePanel: () => {} };
+    window.WebSocketManager = {
+        subscribeArtifact: (id) => { subs.push(id); },
+        unsubscribeArtifact: (id) => { unsubs.push(id); },
+        sendArtifactOp: () => {},
+    };
+    const { warns, restore } = captureWarns();
+    try {
+        assert.doesNotThrow(() => api.openWhiteboard(ARTIFACT, {}));
+        assert.equal(ctx.state.subscribed, true, 'a landed subscribe sets the flag');
+        assert.deepEqual(subs, [7]);
+        assert.doesNotThrow(() => api.closeWhiteboard());
+        assert.equal(ctx.state.subscribed, false);
+        assert.deepEqual(unsubs, [7], 'close unsubscribes the landed artifact id');
+        assert.doesNotThrow(() => api.closeWhiteboard());
+        assert.deepEqual(unsubs, [7], 'a second close does not unsubscribe again');
+        assert.equal(warns.length, 0);
+    } finally {
+        restore();
+        delete window.ArtifactPanel;
+        window.WebSocketManager = undefined;
+    }
+});
+
+test('whiteboard close after a failed subscribe does not unsubscribe a subscription that never landed', () => {
+    const { ctx, calls, api } = whiteboardHarness();
+    const unsubs = [];
+    window.ArtifactPanel = { openPanel: () => {}, closePanel: () => { calls.push('closePanel'); } };
+    window.WebSocketManager = {
+        subscribeArtifact: () => { throw new Error('socket closing at open'); },
+        sendArtifactOp: () => {},
+    };
+    const { warns, restore } = captureWarns();
+    try {
+        assert.doesNotThrow(() => api.openWhiteboard(ARTIFACT, {}));
+        assert.equal(ctx.state.subscribed, false);
+        window.WebSocketManager.unsubscribeArtifact = (id) => { unsubs.push(id); };
+        assert.doesNotThrow(() => api.closeWhiteboard());
+        assert.deepEqual(unsubs, [], 'no unsubscribe for a subscribe that never landed');
+        assert.equal(ctx.state.subscribed, false);
+        assert.equal(ctx.state.closed, true, 'teardown still completes');
+        assert.equal(calls.includes('closePanel'), true);
+        assert.equal(warns.length, 1, 'only the open-time subscribe failure warned');
+    } finally {
+        restore();
+        delete window.ArtifactPanel;
+        window.WebSocketManager = undefined;
+    }
+});
+
+test('whiteboard open runs without a subscribing WS manager (absent manager and missing method)', () => {
+    for (const mood of ['absent-manager', 'missing-method']) {
+        const { ctx, calls, api } = whiteboardHarness();
+        const sentOps = [];
+        if (mood === 'absent-manager') {
+            window.WebSocketManager = undefined;
+        } else {
+            window.WebSocketManager = { sendArtifactOp: (id, op) => { sentOps.push(op); } };
+        }
+        const { warns, restore } = captureWarns();
+        try {
+            assert.doesNotThrow(() => api.openWhiteboard(ARTIFACT, {}), mood);
+            assert.equal(ctx.state.subscribed, false, `${mood}: flag stays false`);
+            assert.equal(calls.includes('startSnapshotTimer'), true, `${mood}: timers still start`);
+            assert.equal(warns.length, 0, `${mood}: a plain capability miss is not a warning`);
+            if (mood === 'missing-method') {
+                assert.deepEqual(sentOps, ['snapshot_request'],
+                    'snapshot request still runs when only subscribe is missing');
+            }
+        } finally {
+            restore();
+            window.WebSocketManager = undefined;
+        }
+    }
+});
+
+test('whiteboard close when not subscribed never unsubscribes but still tears down', () => {
+    const { ctx, calls, api } = closedWhiteboardHarness();
+    ctx.state.subscribed = false;
+    const unsubs = [];
+    window.WebSocketManager = { unsubscribeArtifact: (id) => { unsubs.push(id); } };
+    const { warns, restore } = captureWarns();
+    try {
+        assert.doesNotThrow(() => api.closeWhiteboard());
+        assert.deepEqual(unsubs, []);
+        assert.equal(ctx.state.closed, true);
+        assert.equal(ctx.state.artifactId, null);
+        assert.equal(calls.includes('closePanel'), true);
+        assert.equal(calls.includes('stopStageResizeObserver'), true);
+        assert.equal(warns.length, 0);
+    } finally {
+        restore();
+        delete window.ArtifactPanel;
+        window.WebSocketManager = undefined;
+    }
+});
+
+test('whiteboard close clears the flag when the manager is absent or lacks unsubscribe', () => {
+    for (const mood of ['absent-manager', 'missing-method']) {
+        const { ctx, calls, api } = closedWhiteboardHarness();
+        window.WebSocketManager = mood === 'absent-manager' ? undefined : {};
+        const { warns, restore } = captureWarns();
+        try {
+            assert.doesNotThrow(() => api.closeWhiteboard(), mood);
+            assert.equal(ctx.state.subscribed, false, `${mood}: flag cleared`);
+            assert.equal(ctx.state.closed, true, `${mood}: teardown completes`);
+            assert.equal(ctx.state.artifactId, null);
+            assert.equal(ctx.state.peers.size, 0, `${mood}: peers cleared`);
+            assert.equal(calls.includes('closePanel'), true, `${mood}: panel closed`);
+            assert.equal(warns.length, 0, `${mood}: a plain capability miss is not a warning`);
+        } finally {
+            restore();
+            delete window.ArtifactPanel;
+            window.WebSocketManager = undefined;
+        }
+    }
+});
+
+test('whiteboard close completes teardown when the window.WebSocketManager accessor throws', () => {
+    const { ctx, calls, api } = closedWhiteboardHarness();
+    const boom = new Error('window accessor boom');
+    Object.defineProperty(window, 'WebSocketManager', {
+        configurable: true,
+        get() { throw boom; },
+    });
+    const { warns, restore } = captureWarns();
+    try {
+        assert.doesNotThrow(() => api.closeWhiteboard());
+        assert.equal(ctx.state.subscribed, false, 'flag cleared despite the throwing accessor');
+        assert.equal(ctx.state.closed, true);
+        assert.equal(ctx.state.artifactId, null);
+        assert.equal(calls.includes('closePanel'), true);
+        assert.equal(calls.includes('stopStageResizeObserver'), true);
+        assert.equal(warns.length, 1);
+        assert.equal(warns[0][1], boom);
+        assert.match(String(warns[0][0]), /unsubscribeArtifact failed/);
+    } finally {
+        restore();
+        delete window.ArtifactPanel;
+        delete window.WebSocketManager;
+        window.WebSocketManager = undefined;
+    }
+});
+
 // ── PlexiSum workspace realtime (behavioral via installRealtime) ───────────
 
 function sumHarness() {
@@ -285,6 +433,99 @@ test('workspace start/stop survive throwing SumRealtime subscribe/unsubscribe', 
         assert.equal(root.querySelector('.plexisum-stats-strip'), null,
             'stats strip removed by teardown');
         assert.equal(warns.length, 2, 'both hub failures warned, neither aborted');
+    } finally {
+        SumRealtime.subscribe = originalSubscribe;
+        SumRealtime.unsubscribe = originalUnsubscribe;
+        restore();
+        try { api.stopRealtimeSync(); } catch { /* harness cleanup only */ }
+        delete window.LiveUpdate;
+        window.WebSocketManager = undefined;
+    }
+});
+
+test('workspace start/stop survive throwing SumRealtime accessors and still clear timers', () => {
+    const { state, api, calls, live } = sumHarness();
+    const originalSubscribe = SumRealtime.subscribe;
+    const originalUnsubscribe = SumRealtime.unsubscribe;
+    const restoreProp = (key, value) => {
+        Object.defineProperty(SumRealtime, key, {
+            configurable: true, writable: true, enumerable: true, value,
+        });
+    };
+    api.refreshPresence = () => {}; // no REST in this harness
+    const clearedTimers = [];
+    const originalClearInterval = window.clearInterval;
+    window.clearInterval = function (id) {
+        clearedTimers.push(id);
+        return originalClearInterval.call(window, id);
+    };
+    const { warns, restore } = captureWarns();
+    try {
+        const subBoom = new Error('subscribe accessor boom');
+        Object.defineProperty(SumRealtime, 'subscribe', {
+            configurable: true,
+            get() { throw subBoom; },
+        });
+        assert.doesNotThrow(() => api.startRealtimeSync());
+        assert.ok(state.presenceTimer, 'presence timer installed despite the throwing accessor');
+        assert.ok(state.syncTimer, 'poll timer installed despite the throwing accessor');
+        assert.deepEqual(live.on, ['WORKBOOK_UPDATE'], 'LiveUpdate listener still registered');
+        assert.equal(warns.length, 1);
+        assert.match(String(warns[0][0]), /SumRealtime\.subscribe failed/);
+        assert.equal(warns[0][1], subBoom);
+        const presenceTimer = state.presenceTimer;
+        const syncTimer = state.syncTimer;
+        restoreProp('subscribe', originalSubscribe);
+
+        const unsubBoom = new Error('unsubscribe accessor boom');
+        Object.defineProperty(SumRealtime, 'unsubscribe', {
+            configurable: true,
+            get() { throw unsubBoom; },
+        });
+        assert.doesNotThrow(() => api.stopRealtimeSync());
+        assert.equal(state.disposed, true);
+        assert.deepEqual(live.off, ['WORKBOOK_UPDATE'],
+            'LiveUpdate listener released despite the throwing accessor');
+        assert.equal(clearedTimers.includes(presenceTimer), true,
+            'presence timer cleared despite the throwing accessor');
+        assert.equal(clearedTimers.includes(syncTimer), true,
+            'poll timer cleared despite the throwing accessor');
+        assert.equal(calls.includes('disposeShortcuts'), true, 'shortcuts disposed');
+        assert.equal(calls.includes('unmountUniver'), true,
+            'Univer still unmounted — teardown reached the end');
+        assert.equal(warns.length, 2);
+        assert.match(String(warns[1][0]), /SumRealtime\.unsubscribe failed/);
+        assert.equal(warns[1][1], unsubBoom);
+    } finally {
+        restoreProp('subscribe', originalSubscribe);
+        restoreProp('unsubscribe', originalUnsubscribe);
+        restore();
+        window.clearInterval = originalClearInterval;
+        try { api.stopRealtimeSync(); } catch { /* harness cleanup only */ }
+        delete window.LiveUpdate;
+        window.WebSocketManager = undefined;
+    }
+});
+
+test('workspace start/stop run without hub methods (missing subscribe/unsubscribe)', () => {
+    const { state, api, calls, live } = sumHarness();
+    const originalSubscribe = SumRealtime.subscribe;
+    const originalUnsubscribe = SumRealtime.unsubscribe;
+    api.refreshPresence = () => {}; // no REST in this harness
+    const { warns, restore } = captureWarns();
+    try {
+        SumRealtime.subscribe = undefined;
+        assert.doesNotThrow(() => api.startRealtimeSync());
+        assert.ok(state.presenceTimer, 'presence timer installed with no hub subscribe');
+        assert.ok(state.syncTimer, 'poll timer installed with no hub subscribe');
+        assert.deepEqual(live.on, ['WORKBOOK_UPDATE']);
+
+        SumRealtime.unsubscribe = undefined;
+        assert.doesNotThrow(() => api.stopRealtimeSync());
+        assert.equal(state.disposed, true);
+        assert.deepEqual(live.off, ['WORKBOOK_UPDATE']);
+        assert.equal(calls.includes('unmountUniver'), true, 'teardown reached the end');
+        assert.equal(warns.length, 0, 'a plain capability miss is not a warning');
     } finally {
         SumRealtime.subscribe = originalSubscribe;
         SumRealtime.unsubscribe = originalUnsubscribe;
@@ -386,4 +627,148 @@ test('plexiscript guards both subscribe sites and teardown against throwing WS s
     assertGuardedSites(text, { subscribeCount: 2, label: 'plexiscript' });
     assert.equal((text.match(/\] subscribeArtifact failed/g) || []).length, 2);
     assert.equal((text.match(/\] unsubscribeArtifact failed/g) || []).length, 1);
+});
+
+// ── Structural extensions: capability inside the try + teardown continuation ──
+
+const ARTIFACT_CALLERS = [
+    { rel: 'src/js/artifact-editor.js', label: 'artifact-editor', warnLabel: 'ArtifactEditor', subs: 1 },
+    { rel: 'src/js/plexiscribe.js', label: 'plexiscribe', warnLabel: 'Plexiscribe', subs: 1 },
+    { rel: 'src/js/plexiscript.js', label: 'plexiscript', warnLabel: 'Plexiscript', subs: 2 },
+    { rel: 'src/js/whiteboard/open-close.js', label: 'whiteboard', warnLabel: 'Whiteboard', subs: 2 },
+];
+
+function assertCapabilityInsideTry(text, method, label) {
+    const calls = [...text.matchAll(new RegExp(`window\\.WebSocketManager\\.${method}\\(` , 'g'))];
+    assert.ok(calls.length >= 1, `${label}: at least one ${method} call`);
+    for (const m of calls) {
+        const tryAt = text.lastIndexOf('try {', m.index);
+        assert.ok(tryAt !== -1 && m.index - tryAt < 500,
+            `${label}: ${method} sits in the nearest preceding try`);
+        const segment = text.slice(tryAt, m.index);
+        assert.equal(segment.includes(`typeof window.WebSocketManager.${method} === "function"`), true,
+            `${label}: capability check for ${method} is inside the try`);
+        assert.equal(segment.slice(segment.indexOf('{') + 1).includes('} catch'), false,
+            `${label}: no catch intervenes between the try and the ${method} call`);
+    }
+}
+
+test('every artifact caller keeps the subscribe/unsubscribe capability check inside its try', () => {
+    for (const { rel, label, warnLabel, subs } of ARTIFACT_CALLERS) {
+        const text = src(rel);
+        assertCapabilityInsideTry(text, 'subscribeArtifact', label);
+        assertCapabilityInsideTry(text, 'unsubscribeArtifact', label);
+        const subWarn = new RegExp(`\\[${warnLabel}\\] subscribeArtifact failed`, 'g');
+        const unsubWarn = new RegExp(`\\[${warnLabel}\\] unsubscribeArtifact failed`, 'g');
+        assert.equal((text.match(subWarn) || []).length, subs,
+            `${label}: one labelled warn per subscribe site`);
+        assert.equal((text.match(unsubWarn) || []).length, 1,
+            `${label}: one labelled warn for the unsubscribe site`);
+    }
+});
+
+test('artifact subscriber inventory across src/js is exactly the guarded callers', () => {
+    const root = new URL('../../src/js/', import.meta.url);
+    const files = [];
+    const walk = (dir) => {
+        for (const entry of readdirSync(dir, { withFileTypes: true })) {
+            const full = new URL(entry.name + (entry.isDirectory() ? '/' : ''), dir);
+            if (entry.isDirectory()) walk(full);
+            else if (entry.name.endsWith('.js')) files.push(full);
+        }
+    };
+    walk(root);
+    const subFiles = [];
+    const unsubFiles = [];
+    let subTotal = 0;
+    let unsubTotal = 0;
+    for (const file of files) {
+        const text = readFileSync(file, 'utf8');
+        const subs = (text.match(/window\.WebSocketManager\.subscribeArtifact\(/g) || []).length;
+        const unsubs = (text.match(/window\.WebSocketManager\.unsubscribeArtifact\(/g) || []).length;
+        const rel = decodeURIComponent(file.pathname).split('/src/js/')[1];
+        if (subs > 0) { subFiles.push(`${rel}:${subs}`); subTotal += subs; }
+        if (unsubs > 0) { unsubFiles.push(`${rel}:${unsubs}`); unsubTotal += unsubs; }
+    }
+    subFiles.sort();
+    unsubFiles.sort();
+    assert.deepEqual(subFiles, [
+        'artifact-editor.js:1',
+        'plexiscribe.js:1',
+        'plexiscript.js:2',
+        'whiteboard/open-close.js:2',
+    ], 'no new unguarded subscribeArtifact caller may appear outside the pinned set');
+    assert.deepEqual(unsubFiles, [
+        'artifact-editor.js:1',
+        'plexiscribe.js:1',
+        'plexiscript.js:1',
+        'whiteboard/open-close.js:1',
+    ], 'no new unguarded unsubscribeArtifact caller may appear outside the pinned set');
+    assert.equal(subTotal, 6);
+    assert.equal(unsubTotal, 4);
+});
+
+const TEARDOWN_CONTINUATIONS = [
+    {
+        rel: 'src/js/artifact-editor.js', label: 'artifact-editor',
+        tokens: ['state.view.destroy();', 'setEditorModalHidden(modal, true)', 'document.removeEventListener("keydown", onKeydown)'],
+    },
+    {
+        rel: 'src/js/plexiscribe.js', label: 'plexiscribe',
+        tokens: ['state.peers = new Map();', 'window.ArtifactPanel.closePanel(MODAL_ID)'],
+    },
+    {
+        rel: 'src/js/plexiscript.js', label: 'plexiscript',
+        tokens: ['state.debugWorker.terminate();', 'destroyEditorModule();', 'window.ArtifactPanel.closePanel(MODAL_ID)'],
+    },
+    {
+        rel: 'src/js/whiteboard/open-close.js', label: 'whiteboard',
+        tokens: ['state.peers = new Map();', 'stopStageResizeObserver();', 'window.ArtifactPanel.closePanel(MODAL_ID)'],
+    },
+];
+
+test('every artifact close continues past the flag clear into its remaining teardown', () => {
+    for (const { rel, label, tokens } of TEARDOWN_CONTINUATIONS) {
+        const text = src(rel);
+        const unsubAt = text.indexOf('unsubscribeArtifact failed');
+        assert.ok(unsubAt !== -1, `${label}: unsubscribe warn present`);
+        const flagAt = text.indexOf('state.subscribed = false', unsubAt);
+        assert.ok(flagAt !== -1 && flagAt > unsubAt,
+            `${label}: flag clear follows the unsubscribe catch`);
+        let cursor = flagAt;
+        for (const token of tokens) {
+            const at = text.indexOf(token, cursor);
+            assert.ok(at !== -1 && at - flagAt < 2000,
+                `${label}: "${token}" still runs after the flag clear`);
+            cursor = at + token.length;
+        }
+    }
+});
+
+test('plexisum hub guards keep the capability check in the try and teardown after the catch', () => {
+    const text = src('src/js/suite/apps/plexisum/workspace/realtime.js');
+    for (const method of ['subscribe', 'unsubscribe']) {
+        const callAt = text.indexOf(`SumRealtime.${method}(`);
+        assert.ok(callAt !== -1, `SumRealtime.${method} call present`);
+        const tryAt = text.lastIndexOf('try {', callAt);
+        assert.ok(tryAt !== -1 && callAt - tryAt < 500,
+            `${method}: call sits in the nearest preceding try`);
+        const segment = text.slice(tryAt, callAt);
+        assert.equal(segment.includes(`typeof SumRealtime?.${method} === 'function'`), true,
+            `${method}: capability check is inside the try`);
+        assert.equal(segment.slice(segment.indexOf('{') + 1).includes('} catch'), false,
+            `${method}: no catch intervenes between the try and the call`);
+    }
+    const unsubWarnAt = text.indexOf('[PlexiSum] SumRealtime.unsubscribe failed:');
+    assert.ok(unsubWarnAt !== -1, 'unsubscribe warn present');
+    const clearAt = text.indexOf('window.clearInterval(state.presenceTimer)', unsubWarnAt);
+    const unmountAt = text.indexOf('api.unmountUniver();', unsubWarnAt);
+    assert.ok(clearAt !== -1 && clearAt > unsubWarnAt,
+        'timers are cleared after the unsubscribe catch');
+    assert.ok(unmountAt !== -1 && unmountAt > clearAt,
+        'teardown continues to unmount after the timer clears');
+    const subWarnAt = text.indexOf('[PlexiSum] SumRealtime.subscribe failed:');
+    const timerAt = text.indexOf('state.presenceTimer = window.setInterval', subWarnAt);
+    assert.ok(subWarnAt !== -1 && timerAt !== -1 && timerAt > subWarnAt,
+        'presence timer installs after the subscribe catch');
 });
