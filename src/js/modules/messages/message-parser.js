@@ -5,7 +5,7 @@
  */
 
 import { escapeHtml, sanitizeCssColor, setSafeInnerHtml, stripDangerousMarkup, sanitizeMessageHtml } from './message-sanitize.js';
-import { runJoinRequest } from '../servers/join-button-feedback.js';
+import { runJoinRequest, applyDeadInviteParking } from '../servers/join-button-feedback.js';
 import { bindOpenServerButtons } from './server-invite-actions.js';
 import { pollOptionTabStop } from './poll-roving-tabindex.js';
 
@@ -328,6 +328,7 @@ const MessageParser = {
 
                 const btn = container.querySelector('.join-server-btn');
                 if (btn) {
+                    applyDeadInviteParking(btn, inviteCode);
                     btn.addEventListener('click', async (e) => {
                         e.stopPropagation();
                         if (typeof window.joinServer === 'function') {
@@ -335,6 +336,7 @@ const MessageParser = {
                                 btn,
                                 () => window.joinServer(inviteCode),
                                 (message) => window.showToast(message, 'error'),
+                                inviteCode,
                             );
                             if (outcome === 'joined') btn.classList.add('success');
                         }

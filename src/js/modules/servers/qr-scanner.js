@@ -5,6 +5,17 @@
  */
 
 import { redactInviteCodeForLog } from './parts/invite-qr-log.js';
+import {
+    JOIN_NETWORK_ERROR_MESSAGE,
+    deadInviteParkingMessage,
+    isDeadInviteParked,
+    parkDeadInvite,
+} from './join-button-feedback.js';
+import {
+    describeInviteError,
+    isDefinitiveInviteRefusal,
+    takeJoinError,
+} from './invite-error.js';
 
 const ServerQRScanner = {
     stream: null,
@@ -135,6 +146,18 @@ const ServerQRScanner = {
         if (inviteMatch) {
             const inviteCode = inviteMatch[1];
 
+            // Mirror of parts/server-join-ui.js: rescanning an invite
+            // already parked as dead this session spends no redeem attempt.
+            if (isDeadInviteParked(inviteCode)) {
+                this.stop();
+                errorEl.textContent = deadInviteParkingMessage(inviteCode)
+                    || 'This invite is unavailable. Ask the server owner for a new link.';
+                statusEl.innerHTML = '<span class="status-text">Invite unavailable</span>';
+                statusEl.classList.remove('success');
+                statusEl.classList.add('error');
+                return;
+            }
+
             statusEl.innerHTML = '<span class="status-text"><i class="ph ph-check"></i> QR Code detected! Joining server...</span>';
             statusEl.classList.add('success');
 
@@ -146,7 +169,22 @@ const ServerQRScanner = {
                         if (typeof closeModal === 'function') {
                             window.closeModal('join-server-modal');
                         }
+                        return;
                     }
+                    const refusal = takeJoinError();
+                    if (isDefinitiveInviteRefusal(refusal)) {
+                        const message = describeInviteError(refusal);
+                        parkDeadInvite(inviteCode, message);
+                        errorEl.textContent = message;
+                        statusEl.innerHTML = '<span class="status-text">Invite unavailable</span>';
+                        statusEl.classList.remove('success');
+                        statusEl.classList.add('error');
+                    }
+                }).catch(() => {
+                    errorEl.textContent = JOIN_NETWORK_ERROR_MESSAGE;
+                    statusEl.innerHTML = '<span class="status-text">Could not join server</span>';
+                    statusEl.classList.remove('success');
+                    statusEl.classList.add('error');
                 });
             }
         } else {

@@ -12,6 +12,7 @@
 
 import {
   INVITE_ERROR_MESSAGES,
+  describeInviteError,
   isDefinitiveInviteRefusal,
   takeJoinError,
 } from './invite-error.js';
@@ -58,6 +59,73 @@ export function isSameInviteCode(left, right) {
   return normalized !== '' && normalized === normalizeInviteCode(right);
 }
 
+// Session-scoped parking for invites a redeem definitively refused
+// (expired / revoked / use-capped). Parking used to live only on the one
+// button node runJoinRequest had disabled: re-rendering the message list
+// (scroll, channel revisit, reconnect) minted a fresh enabled "Join
+// Server" button for the same dead invite, and the QR scanner form called
+// joinServer() directly with no parking at all, so every re-render and
+// every rescan re-spent a redeem attempt on a code that can never succeed.
+// Keyed by normalized code so the bare and /invite/ link forms of one
+// invite share a park; unknown and network refusals never park.
+const deadInviteParking = new Map();
+
+/**
+ * Park an invite for this session after a definitive refusal.
+ * @param {unknown} code - bare code or /invite/ link form
+ * @param {string} [message] - user-facing reason shown by later forms
+ * @returns {boolean} true when a code was parked
+ */
+export function parkDeadInvite(code, message) {
+  const normalized = normalizeInviteCode(code);
+  if (!normalized) return false;
+  deadInviteParking.set(normalized, message ? String(message) : null);
+  return true;
+}
+
+/**
+ * True when this session already definitively refused this invite, in
+ * bare-code or /invite/ link form. Empty values never match.
+ * @param {unknown} code
+ * @returns {boolean}
+ */
+export function isDeadInviteParked(code) {
+  const normalized = normalizeInviteCode(code);
+  return normalized !== '' && deadInviteParking.has(normalized);
+}
+
+/**
+ * The reason recorded when an invite was parked, or null when it was not
+ * parked (or parked without a reason).
+ * @param {unknown} code
+ * @returns {string|null}
+ */
+export function deadInviteParkingMessage(code) {
+  const normalized = normalizeInviteCode(code);
+  return normalized ? deadInviteParking.get(normalized) ?? null : null;
+}
+
+/** Drop every park (tests, account switches); parking is session-scoped. */
+export function resetDeadInviteParking() {
+  deadInviteParking.clear();
+}
+
+/**
+ * Park a freshly bound join button whose invite this session already
+ * refused, so a re-rendered embed never resurrects an enabled button for
+ * a dead invite. A different code leaves the button untouched.
+ *
+ * @param {{textContent: string, disabled: boolean}|null} button
+ * @param {unknown} code - the button's invite, bare or /invite/ link form
+ * @returns {boolean} true when the button was parked
+ */
+export function applyDeadInviteParking(button, code) {
+  if (!button || !isDeadInviteParked(code)) return false;
+  button.disabled = true;
+  button.textContent = JOIN_BUTTON_LABELS.unavailable;
+  return true;
+}
+
 /**
  * Revive a submit button parked as "Invite unavailable" (see the
  * join-server modal in listeners-composer.js) once the user edits the
@@ -88,9 +156,18 @@ export function reviveJoinSubmitButton(button, unavailableCode, currentCode) {
  * @param {{textContent: string, disabled: boolean}} button
  * @param {() => Promise<*>} join - the redeem request (window.joinServer)
  * @param {(message: string) => void} [reportError] - announced error sink
+ * @param {unknown} [inviteCode] - the invite being redeemed, bare or
+ *   /invite/ link form; when this session already parked it as dead the
+ *   button is parked again without calling join(), and a definitive
+ *   refusal from join() parks it for every later form in the session
  * @returns {Promise<'joined'|'failed'|'network-error'>}
  */
-export async function runJoinRequest(button, join, reportError) {
+export async function runJoinRequest(button, join, reportError, inviteCode) {
+  // A re-rendered (or click-revived) button for an invite already parked
+  // as dead must not spend another redeem attempt.
+  if (applyDeadInviteParking(button, inviteCode)) {
+    return 'failed';
+  }
   // Immediate, visible busy state: a second click cannot start a duplicate
   // redeem while the first one is in flight.
   button.disabled = true;
@@ -113,7 +190,13 @@ export async function runJoinRequest(button, join, reportError) {
     // joinServer() already toasted the specific reason; takeJoinError()
     // is the one-shot record of it. Unknown refusals restore the idle
     // button so a transient failure stays retryable.
-    if (isDefinitiveInviteRefusal(takeJoinError())) {
+    const refusal = takeJoinError();
+    if (isDefinitiveInviteRefusal(refusal)) {
+      // Park the code for the session, not just this button node, so a
+      // re-rendered embed (or a QR scan of the same invite) cannot revive
+      // it. Without a code the park is a no-op and only this button ends
+      // terminal, as before.
+      parkDeadInvite(inviteCode, describeInviteError(refusal));
       button.textContent = JOIN_BUTTON_LABELS.unavailable;
       return 'failed';
     }

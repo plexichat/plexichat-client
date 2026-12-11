@@ -5,7 +5,7 @@
 
 import { escapeHtml } from './ui/sanitize.js';
 import { bindMediaTranscriptButtons } from './ui/media-transcript.js';
-import { runJoinRequest } from './modules/servers/join-button-feedback.js';
+import { runJoinRequest, applyDeadInviteParking } from './modules/servers/join-button-feedback.js';
 import { bindOpenServerButtons } from './modules/messages/server-invite-actions.js';
 import { applyPollOptionTabindex } from './modules/messages/poll-roving-tabindex.js';
 import { stampCompactGroupLastRow } from './modules/messages/message-grouping.js';
@@ -253,17 +253,23 @@ import { stampCompactGroupLastRow } from './modules/messages/message-grouping.js
         // at click time so a switch never leaves a stale id bound.
         bindMediaTranscriptButtons(element, () => message.channel_id || window.AppState?.currentChannel?.id);
 
-        element.querySelectorAll(".join-server-btn").forEach(btn => btn.addEventListener("click", async (e) => {
-            e.stopPropagation();
-            if (typeof window.joinServer === 'function') {
-                const outcome = await runJoinRequest(
-                    btn,
-                    () => window.joinServer(btn.dataset.inviteCode),
-                    (message) => window.showToast(message, 'error'),
-                );
-                if (outcome === 'joined') btn.classList.add('success');
-            }
-        }));
+        element.querySelectorAll(".join-server-btn").forEach(btn => {
+            // A re-rendered embed must not resurrect an enabled button for
+            // an invite already parked as dead this session.
+            applyDeadInviteParking(btn, btn.dataset.inviteCode);
+            btn.addEventListener("click", async (e) => {
+                e.stopPropagation();
+                if (typeof window.joinServer === 'function') {
+                    const outcome = await runJoinRequest(
+                        btn,
+                        () => window.joinServer(btn.dataset.inviteCode),
+                        (message) => window.showToast(message, 'error'),
+                        btn.dataset.inviteCode,
+                    );
+                    if (outcome === 'joined') btn.classList.add('success');
+                }
+            });
+        });
 
         // "Already Joined" is an action, not a status badge: it must take the
         // member to the server. The handler was lost in the renderer
