@@ -126,11 +126,17 @@ function renderList() {
     const list = document.getElementById(MODAL_ID)?.querySelector('#snippets-list');
     if (!list) return;
     list.replaceChildren();
+    // Build into a detached fragment and mount once: renderList() runs
+    // against the already-open manager dialog on every open/save/delete
+    // refresh, so appending each row to the live list forced O(rows)
+    // style/layout invalidations per refresh for rows built detached anyway.
+    const fragment = document.createDocumentFragment();
     if (snippets.length === 0) {
         const empty = document.createElement('div');
         empty.className = 'feature-empty';
         empty.textContent = 'No snippets yet. Save one from a message or with the form below.';
-        list.appendChild(empty);
+        fragment.appendChild(empty);
+        list.appendChild(fragment);
         return;
     }
     for (const snippet of snippets) {
@@ -177,8 +183,9 @@ function renderList() {
         }
 
         row.append(icon, body, actions);
-        list.appendChild(row);
+        fragment.appendChild(row);
     }
+    list.appendChild(fragment);
 }
 
 async function refreshList() {
