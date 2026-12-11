@@ -5,6 +5,14 @@
 import { renderMenuLoading } from './loading.js';
 import { getAuthenticatedMediaUrl } from './media.js';
 import { escapeAttribute, escapeHtml, sanitizeUrl } from './sanitize.js';
+// The emoji/sticker pickers are trigger-toggled popovers with the same
+// open/close shape as the notifications dropdown and the user-tools menu,
+// but they never registered with the shared history-dismiss guard: with a
+// picker open, browser/Android Back replayed the channel entry underneath
+// it instead of closing the picker. Opening arms the guard and every close
+// path (Escape, selection, outside click, channel switch) funnels through
+// hide(), which unregisters through the same key.
+import { registerHistoryDismiss, unregisterHistoryDismiss } from './history-dismiss.js';
 
 // Emoji/sticker names, ids and URLs are server-controlled. Escape and URL-gate
 // them with the statically imported helpers, never through the mutable
@@ -448,6 +456,10 @@ export const EmojiPicker = {
         const active = typeof document !== 'undefined' ? document.activeElement : null;
         this._returnFocus = active && (!this.element.contains || !this.element.contains(active)) ? active : null;
         setPickerTriggerExpanded(this._returnFocus, true, this.element?.id);
+        // Arm the Back guard on reveal: Back closes the picker (restoring
+        // focus to the opener, like Escape) instead of replaying the
+        // channel entry underneath it.
+        registerHistoryDismiss('emoji-picker', () => this.hide());
 
         // Load server emojis if server changed
         if (serverId) {
@@ -530,6 +542,10 @@ export const EmojiPicker = {
         this._showFrame = null;
         if (this.element) this.element.classList.add('hidden');
         this.callback = null;
+        // Drop the Back guard on every UI close so its marker entry is
+        // popped without replaying navigation; on a Back dismissal the
+        // guard has already cleared the registry, so this is a no-op.
+        unregisterHistoryDismiss('emoji-picker');
         this._restoreFocus();
     },
 
@@ -835,6 +851,8 @@ export const StickerPicker = {
         const active = typeof document !== 'undefined' ? document.activeElement : null;
         this._returnFocus = active && (!this.element.contains || !this.element.contains(active)) ? active : null;
         setPickerTriggerExpanded(this._returnFocus, true, this.element?.id);
+        // Arm the Back guard on reveal (see EmojiPicker.show).
+        registerHistoryDismiss('sticker-picker', () => this.hide());
 
         if (serverId) {
             this.loadServerStickers(serverId);
@@ -892,6 +910,8 @@ export const StickerPicker = {
         this._showFrame = null;
         if (this.element) this.element.classList.add('hidden');
         this.callback = null;
+        // Drop the Back guard on every UI close (see EmojiPicker.hide).
+        unregisterHistoryDismiss('sticker-picker');
         this._restoreFocus();
     }
 };
