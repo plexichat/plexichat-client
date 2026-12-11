@@ -127,6 +127,32 @@
   font-weight: 700;
 }
 
+/* Windows High Contrast / `forced-colors: active`: every ribbon tab
+   carries a real 2px bottom border - transparent when idle, accent when
+   active. Only background-color keeps its alpha channel under
+   forced-colors (transparent backgrounds remain transparent); border
+   colours have no such exemption, so the idle transparent edge is forced
+   to an opaque CanvasText underline on every tab, and the active tab's
+   accent edge collapses to the same colour, leaving only its 700 weight
+   to mark the open ribbon panel. Hide the idle edge with the Canvas
+   system colour (system colours are not re-forced, and Canvas matches
+   the Canvas-forced tab strip, preserving the 2px geometry) and redraw
+   the active tab with the Highlight / HighlightText pair plus a real
+   2px CanvasText bottom border, leaving the normal theme untouched.
+   This is the PlexiScribe sibling of the plexisum sheet-tab and Univer
+   sheet-tab fixes. */
+@media (forced-colors: active) {
+  .plexiscribe-ribbon-tab {
+    border-bottom-color: Canvas;
+  }
+
+  .plexiscribe-ribbon-tab.active {
+    background: Highlight;
+    color: HighlightText;
+    border-bottom: 2px solid CanvasText;
+  }
+}
+
 .plexiscribe-ribbon-panels {
   padding: 4px 8px;
   min-height: 72px;
