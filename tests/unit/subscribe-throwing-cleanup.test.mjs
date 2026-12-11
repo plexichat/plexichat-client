@@ -13,10 +13,10 @@
  * `subscribed` flips only on a landed subscribe, and the flag clear on
  * close always runs.
  *
- * Whiteboard (factory) and the PlexiSum workspace (installRealtime) are
- * driven behaviorally with a throwing WS manager; the three IIFE editors
- * (artifact-editor, plexiscribe, plexiscript) have no factory harness, so
- * their sites are pinned structurally (try placement + flag ordering).
+ * Whiteboard (factory), the PlexiSum workspace (installRealtime) and the
+ * three IIFE editors (artifact-editor, plexiscribe, plexiscript) are
+ * driven behaviorally with a throwing WS manager; the IIFE sites are
+ * additionally pinned structurally (try placement + flag ordering).
  * Scalar assertions only.
  */
 import test from 'node:test';
@@ -33,6 +33,29 @@ window.showToast = () => {};
 const { createOpenClose } = await import('../../src/js/whiteboard/open-close.js');
 const { installRealtime } = await import('../../src/js/suite/apps/plexisum/workspace/realtime.js');
 const { SumRealtime } = await import('../../src/js/suite/shared/sum-realtime.js');
+
+// The three IIFE editors are driven behaviorally at the end of this file.
+// Their open paths read bare DOM globals (CodeMirror's MutationObserver,
+// the plexiscribe toolbar's Node, ...) at open time, so mirror the
+// happy-dom window's onto globalThis before importing them. `navigator`
+// is getter-only in Node 24 and is skipped.
+for (const key of [
+    'Node', 'MutationObserver', 'HTMLElement', 'Element', 'Event',
+    'CustomEvent', 'KeyboardEvent', 'MouseEvent', 'InputEvent',
+    'FocusEvent', 'PointerEvent', 'getComputedStyle',
+    'ResizeObserver', 'IntersectionObserver', 'DOMParser', 'XMLSerializer',
+    'Text', 'Comment', 'DocumentFragment', 'SVGElement', 'Range',
+    'Selection', 'Image', 'CSS',
+]) {
+    try {
+        if (!(key in globalThis) && window[key] !== undefined) {
+            globalThis[key] = window[key];
+        }
+    } catch { /* mirror is best-effort; opens below fail loudly if missing */ }
+}
+const { ArtifactEditor } = await import('../../src/js/artifact-editor.js');
+await import('../../src/js/plexiscribe.js'); // no named export; registers window.PlexiscribeManager
+const { PlexiscriptManager } = await import('../../src/js/plexiscript.js');
 
 function captureWarns() {
     const warns = [];
@@ -771,4 +794,255 @@ test('plexisum hub guards keep the capability check in the try and teardown afte
     const timerAt = text.indexOf('state.presenceTimer = window.setInterval', subWarnAt);
     assert.ok(subWarnAt !== -1 && timerAt !== -1 && timerAt > subWarnAt,
         'presence timer installs after the subscribe catch');
+});
+
+// ── IIFE editors (behavioral: open/close driven through the public API) ────
+//
+// The structural pins above cannot observe the flag. These drive each
+// editor's real open/close with a stub ArtifactPanel (createPanel builds
+// the modal node the way the real panel does, openPanel fires onOpen) and
+// a recording WS manager. No AppState currentUser is installed, so every
+// editor opens read-only: no snapshot timers or persist-on-close writes,
+// and the subscribe/unsubscribe guard is the only WS traffic.
+
+const editorPanels = new Map();
+
+function installEditorPanelStub(closedPanels) {
+    window.ArtifactPanel = {
+        createPanel({ modalId, contentHtml, onOpen }) {
+            let el = document.getElementById(modalId);
+            if (!el) {
+                el = document.createElement('div');
+                el.id = modalId;
+                el.innerHTML = contentHtml;
+                document.body.appendChild(el);
+            }
+            editorPanels.set(modalId, { onOpen });
+        },
+        openPanel(id) {
+            const panel = editorPanels.get(id);
+            if (panel && panel.onOpen) panel.onOpen();
+        },
+        closePanel(id) { closedPanels.push(id); },
+    };
+}
+
+const IIFE_EDITORS = [
+    {
+        label: 'artifact-editor', warnLabel: 'ArtifactEditor', modalId: 'artifact-editor-modal',
+        manager: () => ArtifactEditor,
+        artifact: { id: 21, title: 'note.txt', artifact_type: 'file', payload: { content: 'hi', filename: 'note.txt' } },
+        tornDown: () => {
+            const modal = document.getElementById('artifact-editor-modal');
+            return Boolean(modal && modal.classList.contains('hidden')
+                && modal.getAttribute('aria-hidden') === 'true');
+        },
+    },
+    {
+        label: 'plexiscribe', warnLabel: 'Plexiscribe', modalId: 'plexiscribe-modal',
+        manager: () => window.PlexiscribeManager,
+        artifact: { id: 22, title: 'Doc', artifact_type: 'plexiscribe', payload: { seq: 5 } },
+        tornDown: () => window.PlexiscribeManager.getArtifactId() === null,
+    },
+    {
+        label: 'plexiscript', warnLabel: 'Plexiscript', modalId: 'plexiscript-modal',
+        manager: () => PlexiscriptManager,
+        artifact: { id: 23, title: 'probe.txt', artifact_type: 'plexiscript', payload: { content: 'hi' } },
+        tornDown: () => {
+            const s = PlexiscriptManager.getContext().state;
+            return s.closed === true && s.artifactId === null && s.subscribed === false;
+        },
+    },
+];
+
+function editorCleanup(manager) {
+    try { manager.close(); } catch { /* harness cleanup only */ }
+    delete window.__STANDALONE__;
+    window.WebSocketManager = undefined;
+    delete window.ArtifactPanel;
+    editorPanels.clear();
+    document.body.innerHTML = '';
+}
+
+for (const ed of IIFE_EDITORS) {
+    test(`${ed.label} successful subscribe unsubscribes exactly once on close`, () => {
+        document.body.innerHTML = '';
+        editorPanels.clear();
+        const closedPanels = [];
+        installEditorPanelStub(closedPanels);
+        const subs = [];
+        const unsubs = [];
+        window.WebSocketManager = {
+            subscribeArtifact: (...args) => { subs.push(args); },
+            unsubscribeArtifact: (id) => { unsubs.push(id); },
+            sendArtifactOp: () => {},
+        };
+        const { warns, restore } = captureWarns();
+        try {
+            assert.doesNotThrow(() => ed.manager().open(ed.artifact));
+            assert.equal(subs.length, 1, 'exactly one subscribe on open');
+            assert.equal(subs[0][0], ed.artifact.id);
+            if (ed.label === 'plexiscribe') {
+                assert.equal(subs[0][1], 5, 'plexiscribe resumes replay from payload.seq');
+            }
+            assert.doesNotThrow(() => ed.manager().close());
+            assert.deepEqual(unsubs, [ed.artifact.id], 'close unsubscribes the landed id once');
+            assert.equal(ed.tornDown(), true, 'teardown completed');
+            assert.doesNotThrow(() => ed.manager().close());
+            assert.deepEqual(unsubs, [ed.artifact.id], 'a second close does not unsubscribe again');
+            assert.equal(warns.length, 0);
+        } finally {
+            restore();
+            editorCleanup(ed.manager());
+        }
+    });
+
+    test(`${ed.label} close after a failed subscribe never unsubscribes`, () => {
+        document.body.innerHTML = '';
+        editorPanels.clear();
+        installEditorPanelStub([]);
+        const boom = new Error('socket closing at open');
+        const subs = [];
+        window.WebSocketManager = {
+            subscribeArtifact: (...args) => { subs.push(args); throw boom; },
+            sendArtifactOp: () => {},
+        };
+        const { warns, restore } = captureWarns();
+        try {
+            assert.doesNotThrow(() => ed.manager().open(ed.artifact));
+            assert.equal(subs.length, 1, 'the subscribe was attempted');
+            assert.equal(subs[0][0], ed.artifact.id);
+            assert.equal(warns.length, 1);
+            assert.match(String(warns[0][0]), new RegExp(`\\[${ed.warnLabel}\\] subscribeArtifact failed`));
+            assert.equal(warns[0][1], boom);
+            const unsubs = [];
+            window.WebSocketManager.unsubscribeArtifact = (id) => { unsubs.push(id); };
+            assert.doesNotThrow(() => ed.manager().close());
+            assert.deepEqual(unsubs, [], 'no unsubscribe for a subscribe that never landed');
+            assert.equal(ed.tornDown(), true, 'teardown still completes');
+            assert.equal(warns.length, 1, 'only the open-time failure warned');
+        } finally {
+            restore();
+            editorCleanup(ed.manager());
+        }
+    });
+
+    test(`${ed.label} close completes teardown when unsubscribeArtifact throws`, () => {
+        document.body.innerHTML = '';
+        editorPanels.clear();
+        installEditorPanelStub([]);
+        const subs = [];
+        window.WebSocketManager = {
+            subscribeArtifact: (...args) => { subs.push(args); },
+            sendArtifactOp: () => {},
+        };
+        const { warns, restore } = captureWarns();
+        try {
+            assert.doesNotThrow(() => ed.manager().open(ed.artifact));
+            assert.equal(subs.length, 1);
+            const boom = new Error('unsubscribe send failed');
+            window.WebSocketManager.unsubscribeArtifact = () => { throw boom; };
+            assert.doesNotThrow(() => ed.manager().close());
+            assert.equal(ed.tornDown(), true, 'teardown completes past the throwing unsubscribe');
+            assert.equal(warns.length, 1);
+            assert.match(String(warns[0][0]), new RegExp(`\\[${ed.warnLabel}\\] unsubscribeArtifact failed`));
+            assert.equal(warns[0][1], boom);
+            assert.doesNotThrow(() => ed.manager().close());
+            assert.equal(warns.length, 1, 'a second close is a no-op');
+        } finally {
+            restore();
+            editorCleanup(ed.manager());
+        }
+    });
+
+    test(`${ed.label} close completes teardown when the window.WebSocketManager accessor throws`, () => {
+        document.body.innerHTML = '';
+        editorPanels.clear();
+        installEditorPanelStub([]);
+        window.WebSocketManager = {
+            subscribeArtifact: () => {},
+            sendArtifactOp: () => {},
+        };
+        const { warns, restore } = captureWarns();
+        try {
+            assert.doesNotThrow(() => ed.manager().open(ed.artifact));
+            const boom = new Error('window accessor boom');
+            Object.defineProperty(window, 'WebSocketManager', {
+                configurable: true,
+                get() { throw boom; },
+            });
+            assert.doesNotThrow(() => ed.manager().close());
+            assert.equal(ed.tornDown(), true, 'flag clear and teardown run despite the throwing accessor');
+            assert.equal(warns.length, 1);
+            assert.match(String(warns[0][0]), new RegExp(`\\[${ed.warnLabel}\\] unsubscribeArtifact failed`));
+            assert.equal(warns[0][1], boom);
+            delete window.WebSocketManager;
+            window.WebSocketManager = undefined;
+        } finally {
+            restore();
+            delete window.WebSocketManager;
+            window.WebSocketManager = undefined;
+            editorCleanup(ed.manager());
+        }
+    });
+
+    test(`${ed.label} open/close run without a subscribing WS manager (absent and missing-method)`, () => {
+        for (const mood of ['absent-manager', 'missing-method', 'manager-gone-at-close']) {
+            document.body.innerHTML = '';
+            editorPanels.clear();
+            installEditorPanelStub([]);
+            if (mood === 'absent-manager') window.WebSocketManager = undefined;
+            else if (mood === 'missing-method') window.WebSocketManager = { sendArtifactOp: () => {} };
+            else window.WebSocketManager = { subscribeArtifact: () => {}, sendArtifactOp: () => {} };
+            const { warns, restore } = captureWarns();
+            try {
+                assert.doesNotThrow(() => ed.manager().open(ed.artifact), mood);
+                if (mood === 'manager-gone-at-close') {
+                    window.WebSocketManager = undefined;
+                }
+                assert.doesNotThrow(() => ed.manager().close(), mood);
+                assert.equal(ed.tornDown(), true, `${mood}: teardown completes`);
+                assert.equal(warns.length, 0, `${mood}: a plain capability miss is not a warning`);
+            } finally {
+                restore();
+                editorCleanup(ed.manager());
+            }
+        }
+    });
+}
+
+test('plexiscript standalone open survives a throwing subscribe and still installs the presence timer', () => {
+    document.body.innerHTML = '';
+    editorPanels.clear();
+    installEditorPanelStub([]);
+    window.__STANDALONE__ = true;
+    const boom = new Error('standalone socket gone');
+    const subs = [];
+    window.WebSocketManager = {
+        subscribeArtifact: (...args) => { subs.push(args); throw boom; },
+        sendArtifactOp: () => {},
+    };
+    const { warns, restore } = captureWarns();
+    const state = () => PlexiscriptManager.getContext().state;
+    try {
+        assert.doesNotThrow(() => PlexiscriptManager.open(
+            { id: 24, title: 'solo.txt', artifact_type: 'plexiscript', payload: { content: 'hi' } },
+        ));
+        assert.equal(subs.length, 1, 'the standalone subscribe was attempted');
+        assert.equal(subs[0][0], 24);
+        assert.equal(state().subscribed, false, 'a subscribe that never landed must not set the flag');
+        assert.ok(state().presenceTimer, 'presence timer installs after the subscribe catch');
+        assert.equal(warns.length, 1);
+        assert.match(String(warns[0][0]), /\[Plexiscript\] subscribeArtifact failed/);
+        assert.equal(warns[0][1], boom);
+        const unsubs = [];
+        window.WebSocketManager.unsubscribeArtifact = (id) => { unsubs.push(id); };
+        assert.doesNotThrow(() => PlexiscriptManager.close());
+        assert.deepEqual(unsubs, [], 'no unsubscribe for a subscribe that never landed');
+        assert.equal(state().closed, true);
+        assert.equal(state().presenceTimer, null, 'presence timer cleared on close');
+    } finally {
+        restore();
+        editorCleanup(PlexiscriptManager);
+    }
 });
