@@ -194,6 +194,25 @@
     background: rgb(255, 85, 85, 0.12);
 }
 
+/* Windows High Contrast / `forced-colors: active`: the whiteboard status
+   pill paints its state only with author colours - a translucent wash plus
+   ink per state above (live / readonly), with no border on the base pill.
+   forced-colors collapses every wash and ink to the system Canvas /
+   CanvasText pair, so the pill boundary disappears against the toolbar and
+   both states read with the same ink. Map each state to the same distinct
+   system inks the sibling status pills use in forced-colors
+   (`.Join-status`, `.profile-status`: active/live -> Highlight,
+   broken/dnd/readonly -> ButtonText), and give the pill a CanvasText edge.
+   Normal theming is untouched. */
+@media (forced-colors: active) {
+    .whiteboard-status {
+        border: 1px solid CanvasText;
+    }
+
+    .whiteboard-status.live { color: Highlight; }
+    .whiteboard-status.readonly { color: ButtonText; }
+}
+
 .whiteboard-zoom-level {
     min-width: 42px;
     text-align: center;
