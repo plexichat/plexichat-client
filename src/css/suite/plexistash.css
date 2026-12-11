@@ -464,6 +464,25 @@
     font-weight: 600;
 }
 
+/* Windows High Contrast / `forced-colors: active`: the active tab is
+   marked only by its `--accent-soft` fill, `--accent-ink` ink and a 600
+   weight bump, while its border is repainted transparent - every tab
+   keeps the same real 1px border from the shared base rule.
+   forced-colors collapses author backgrounds to the system Canvas colour
+   and forces ink/border colours to CanvasText, so the active tab then
+   looks identical to its siblings apart from the weight (and the loss of
+   its border) and the selection disappears. Redraw it with the
+   Highlight / HighlightText system colours plus a real 1px CanvasText
+   border (the same 1px edge every tab carries, restored around the
+   highlighted pill), leaving the normal theme untouched. */
+@media (forced-colors: active) {
+    .plexistash-tab.is-active {
+        background: Highlight;
+        color: HighlightText;
+        border: 1px solid CanvasText;
+    }
+}
+
 .plexistash-dashboard-body {
     display: flex;
     gap: var(--space-lg);
