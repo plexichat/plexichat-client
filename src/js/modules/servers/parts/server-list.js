@@ -428,7 +428,28 @@ async function _selectServer(serverId, autoSelectDefault = true) {
     
     // Clear all typing state when switching servers
     window.MessageState?.clearAllTypingState?.();
-    
+
+    // Body-level popups opened under the outgoing server must not survive
+    // into the next one: the emoji/sticker pickers, the context menu and
+    // the @mention / slash suggestion popups live outside the composer
+    // container this switch hides, and their callbacks/handlers captured
+    // the old server's channel, messages and members (a picker callback
+    // still inserting into the shared composer, mention results still
+    // naming the old server's members). Mirrors the channel-deletion and
+    // same-tab account-switch seams. The already-Home second click below
+    // also closes the open DM chat, so it counts as a switch too.
+    const previousServerId = AppState.currentServer?.id ?? null;
+    const nextServerId = serverId === 'home' ? null : serverId;
+    const closesOpenChat =
+        serverId === 'home' && AppState.currentServer === null && !autoSelectDefault;
+    if (String(previousServerId ?? '') !== String(nextServerId ?? '') || closesOpenChat) {
+        try { window.EmojiPicker?.hide?.(); } catch { /* emoji picker unavailable */ }
+        try { window.StickerPicker?.hide?.(); } catch { /* sticker picker unavailable */ }
+        try { window.ContextMenu?.hide?.(); } catch { /* context menu unavailable */ }
+        try { window.MentionAutocomplete?.hide?.(); } catch { /* mention popup unavailable */ }
+        try { window.SlashCommands?.hide?.(); } catch { /* slash popup unavailable */ }
+    }
+
     if (serverId === 'home') {
         // If we are already on the home screen, a second click should
         // close any open chat and return to the welcome/home page rather
