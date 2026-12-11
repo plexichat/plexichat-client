@@ -745,6 +745,27 @@
     color: var(--text-primary);
 }
 
+/* Keyboard focus for the column-header buttons. Their grouped
+   :focus-visible rule above sets only background/ink, so the ring came
+   from the global reset outline (2px wide at a 2px offset, reaching
+   4px out) - but .plexisum-column-headers packs them at a 2px gap
+   with only 3px of vertical padding inside an overflow-x:auto strip:
+   the next button paints over a focused button's entire right outline
+   arm (its band spans 2-4px out, exactly where the sibling begins),
+   and the top/bottom arms run past the 3px padding into the
+   scrollport's clipped edge. Draw the same 2px --ring marker as an
+   inset shadow inside the button instead (the ribbon / message
+   hover-toolbar treatment for the same clipped geometry):
+   layout-neutral, it cannot be covered or clipped, and the global
+   forced-colors outline (!important) still wins once shadows are
+   stripped. No col-header state carries a box-shadow (hover is
+   background/ink, .is-filtered is background/border/ink), so the
+   inset ring clobbers nothing. */
+.plexisum-col-header:focus-visible {
+    outline: none;
+    box-shadow: inset 0 0 0 2px var(--ring, var(--accent));
+}
+
 .plexisum-col-header.is-filtered {
     color: var(--accent-ink);
     border-color: var(--accent);
