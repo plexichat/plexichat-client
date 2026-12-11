@@ -589,6 +589,29 @@
   font-family: system-ui, sans-serif;
 }
 
+/* The IntelliSense overlays mounted through intellisense-ux.js
+   (completions, signature help and hover docs) are placed by
+   positionNearCaret(), which clamps using the panel's measured
+   offsetHeight - but none of the three carried a max-height, so a
+   panel taller than the viewport minus its 8px margins could not be
+   fitted at all: resolveNearCaretPosition() floors the top at the
+   margin and the bottom still ran past the fold with no scrollport,
+   leaving the last completion rows (and the detail strip) unreachable.
+   The completion list alone is 20 rows plus the detail strip inside
+   24px of vertical padding, several hundred pixels on a short
+   viewport. Cap the three overlays to the viewport minus 16px
+   gutters (vh fallback first, as in components/context-menu.css) so
+   the measured height positionNearCaret() clamps is itself capped
+   and the overlay scrolls internally. The other .plexiscript-overlay
+   panels keep their own 60vh/70vh caps and are not in this group. */
+.plexiscript-ux-completions,
+.plexiscript-ux-signature,
+.plexiscript-ux-hover {
+  max-height: calc(100vh - 16px);
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+}
+
 .plexiscript-commit-panel {
   top: 80px;
   right: 20px;
