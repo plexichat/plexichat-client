@@ -813,6 +813,22 @@ body.compact-mode .message-avatar {
   gap: 2px;
 }
 
+/* Keyboard focus for the hover-toolbar buttons (Add Reaction, Reply,
+   Edit, Delete). They had no component-level rule, so they relied on the
+   global reset outline (2px wide at a 2px offset, reaching 4px out) -
+   but the toolbar packs them at a 2px gap with only 4px of padding:
+   the next button paints over a focused button's right arm (its band
+   spans 2-4px out, exactly where the sibling begins), and the top and
+   bottom arms just touch the toolbar border. Draw the same 2px --ring
+   marker as an inset shadow inside the button instead (the emoji-tab /
+   emoji-item treatment for the same clipped geometry): layout-neutral,
+   it cannot be covered or clipped, and the global forced-colors
+   outline (!important) still wins once shadows are stripped. */
+.message-actions .icon-btn:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--ring, var(--accent));
+}
+
 /* ==================== Reactions ====================
    Chips wrap under the message body. Each chip is a real <button>
    (message-renderer.js) so it is reachable with the keyboard and can report
