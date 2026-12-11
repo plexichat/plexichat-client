@@ -3,6 +3,14 @@
  * @module features/voice/controls
  */
 import { createVoiceSelfStateAnnouncer, VOICE_SELF_STATE_LIVE_REGION_ID } from '../../voice/self-state-announcer.js';
+// The user-tools menu (#tools-btn -> #user-tools-menu) is a menu-button
+// popover with the same open/close shape as the notifications dropdown, but
+// it never registered with the shared history-dismiss guard: with the menu
+// open, browser/Android Back replayed the channel entry underneath it
+// instead of closing the menu. Opening arms the guard and every close path
+// (trigger re-click, outside click, Tab, Escape, item activation) funnels
+// through closeMenu, which unregisters through the same key.
+import { registerHistoryDismiss, unregisterHistoryDismiss } from '../../ui/history-dismiss.js';
 
 let _selfStateAnnouncer = null;
 let _selfStateRegion = null;
@@ -91,12 +99,20 @@ export function wireVoiceControls() {
             if (toolsMenu.classList.contains('hidden')) return;
             toolsMenu.classList.add('hidden');
             toolsBtn.setAttribute('aria-expanded', 'false');
+            // Drop the Back guard on every UI close so its marker entry is
+            // popped without replaying navigation; on a Back dismissal the
+            // guard has already cleared the registry, so this is a no-op.
+            unregisterHistoryDismiss('user-tools-menu');
             if (restoreFocus) toolsBtn.focus();
         };
 
         const openMenu = () => {
             toolsMenu.classList.remove('hidden');
             toolsBtn.setAttribute('aria-expanded', 'true');
+            // Arm the Back guard on reveal: Back closes the menu (restoring
+            // focus to the trigger, like Escape) instead of replaying the
+            // channel entry underneath it.
+            registerHistoryDismiss('user-tools-menu', () => closeMenu(true));
             // Move focus into the menu so arrow keys have a starting point.
             const items = menuItems();
             if (items.length > 0) items[0].focus();
