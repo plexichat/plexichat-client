@@ -203,6 +203,10 @@ async function initLoginPage() {
       btn.querySelector(".eye-icon")?.classList.toggle("hidden", isPassword);
       btn.querySelector(".eye-off-icon")?.classList.toggle("hidden", !isPassword);
       btn.setAttribute("aria-label", isPassword ? "Hide password" : "Show password");
+      // Pressed state must track visibility too, as the bot-token
+      // Reveal toggle does: aria-pressed is the machine-readable cue
+      // that the secret is currently on screen.
+      btn.setAttribute("aria-pressed", String(isPassword));
       btn.focus();
     });
   });

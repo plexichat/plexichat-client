@@ -293,11 +293,13 @@ function resolveServerAddress() {
                     // as login.js/register.js do: without this the toggle
                     // kept announcing "Show password" while revealed.
                     btn.setAttribute("aria-label", "Hide password");
+                    btn.setAttribute("aria-pressed", "true");
                 } else {
                     input.type = "password";
                     if (eyeIcon) eyeIcon.classList.remove("hidden");
                     if (eyeOffIcon) eyeOffIcon.classList.add("hidden");
                     btn.setAttribute("aria-label", "Show password");
+                    btn.setAttribute("aria-pressed", "false");
                 }
                 // Keep focus on the toggle, as login.js does: some browsers
                 // drop focus to <body> when an input's type changes, leaving
