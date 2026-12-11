@@ -351,7 +351,26 @@
 .plexisum-context-menu {
     position: fixed;
     z-index: var(--z-overlay);
-    min-width: 170px;
+
+    /* openContextMenu() in editing.js places this fixed menu with
+       clampContextMenuToViewport(), which clamps left/top against the
+       measured offsetWidth/offsetHeight but cannot shrink the box:
+       maxTop floors at its 8px inset, so a menu taller than the
+       viewport minus both insets still ran past the bottom fold with
+       no scrollport, leaving the last cell actions (Clear contents,
+       Format cells…) unreachable. The nine-item cell menu alone floors
+       at 287px (9 rows at the inherited 21px line box + 8px row
+       padding, 8x2px gaps, 8px menu padding, 2px borders), past a
+       280px-tall viewport's 264px between the insets. Cap the used
+       width and height to the viewport minus both 8px gutters (the
+       min-width floor capped too, so it cannot win below 186px) and
+       scroll vertically, so the measured size the clamp reads is
+       itself capped - the components/context-menu.css treatment. */
+    min-width: min(170px, calc(100vw - 16px));
+    max-width: calc(100vw - 16px);
+    max-height: calc(100vh - 16px);
+    max-height: calc(100dvh - 16px);
+    overflow-y: auto;
     padding: var(--space-xs);
     background: var(--bg-elevated);
     border: 1px solid var(--border);
