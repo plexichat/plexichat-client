@@ -21,7 +21,7 @@ import {
 import { wireInviteCopy } from './invite-copy.js';
 import { saveDraft, clearDraft } from './composer-drafts.js';
 import { describeInviteError, isDefinitiveInviteRefusal, takeJoinError } from '../modules/servers/invite-error.js';
-import { JOIN_BUTTON_LABELS, isSameInviteCode, reviveJoinSubmitButton } from '../modules/servers/join-button-feedback.js';
+import { JOIN_BUTTON_LABELS, applyDeadInviteParking, deadInviteParkingMessage, isDeadInviteParked, isSameInviteCode, parkDeadInvite, reviveJoinSubmitButton } from '../modules/servers/join-button-feedback.js';
 import { flagFieldError, clearFieldError } from './form-field-errors.js';
 import {
   initCreateChannelAnnouncer,
@@ -272,6 +272,23 @@ export function setupComposerListeners() {
         flagFieldError("invite-code", "join-server-error", describeInviteError(deadJoin.error));
         return;
       }
+
+      // Another surface (in-message button, QR scan, invite deep link) may
+      // already have parked this invite as dead this session. The local
+      // deadJoin above only knows this form's own refusals, so without the
+      // shared registry a parked code typed/pasted here re-spent a redeem
+      // attempt. Refuse it here instead, and adopt the park locally so
+      // editing away (and back) keeps the terminal button state.
+      if (isDeadInviteParked(code)) {
+        const parkedMessage =
+          deadInviteParkingMessage(code) ||
+          "Invite is invalid, expired, revoked, or has already been used";
+        deadJoin = { code, error: { message: parkedMessage } };
+        error.textContent = "Invite is invalid, expired, revoked, or has already been used";
+        flagFieldError("invite-code", "join-server-error", parkedMessage);
+        applyDeadInviteParking(submitBtn, code);
+        return;
+      }
       let refusedDead = false;
 
       clearFieldError("invite-code", "join-server-error");
@@ -298,6 +315,10 @@ export function setupComposerListeners() {
           flagFieldError("invite-code", "join-server-error", describeInviteError(joinError));
           if (isDefinitiveInviteRefusal(joinError)) {
             deadJoin = { code, error: joinError };
+            // Park in the shared session registry too, so a re-rendered
+            // message button, a QR rescan, or an invite deep link for the
+            // same dead invite cannot revive it after this form refused it.
+            parkDeadInvite(code, describeInviteError(joinError));
             refusedDead = true;
           }
         }
@@ -1110,9 +1131,12 @@ this.resultTotal = 0;
   // the incoming channel, where Enter could confirm an outgoing suggestion.
   window.SlashCommands = SlashCommands;
 
-  // Add slash command menu CSS
+  // Add slash command menu CSS. The selected row paints --accent with the
+  // canonical on-accent ink (--color-primary-contrast): literal white sat
+  // at 1.71:1-2.76:1 on that fill across themes, below AA for the .95em
+  // command name. The bar fallback is #000 for the same reason.
   var style = document.createElement('style');
-  style.textContent = '.slash-command-menu { position: absolute; bottom: 100%; left: 0; right: 0; background: var(--surface-2); border: 1px solid var(--border-color); border-radius: 8px; max-height: 240px; overflow-y: auto; z-index: 100; margin-bottom: 4px; } .slash-command-menu .autocomplete-item { display: flex; flex-direction: column; padding: 8px 12px; cursor: pointer; border-bottom: 1px solid var(--border-color); } .slash-command-menu .autocomplete-item:last-child { border: none; } .slash-command-menu .autocomplete-item.selected { background: var(--accent); color: white; box-shadow: inset 3px 0 0 var(--color-primary-contrast, #fff); } .slash-command-menu .slash-command-name { font-weight: 600; font-size: .95em; } .slash-command-menu .slash-command-desc { font-size: .8em; opacity: .7; } .slash-command-menu .slash-command-empty { padding: 12px 16px; color: var(--text-muted); font-size: .8125rem; text-align: center; }';
+  style.textContent = '.slash-command-menu { position: absolute; bottom: 100%; left: 0; right: 0; background: var(--surface-2); border: 1px solid var(--border-color); border-radius: 8px; max-height: 240px; overflow-y: auto; z-index: 100; margin-bottom: 4px; } .slash-command-menu .autocomplete-item { display: flex; flex-direction: column; padding: 8px 12px; cursor: pointer; border-bottom: 1px solid var(--border-color); } .slash-command-menu .autocomplete-item:last-child { border: none; } .slash-command-menu .autocomplete-item.selected { background: var(--accent); color: var(--color-primary-contrast); box-shadow: inset 3px 0 0 var(--color-primary-contrast, #000); } .slash-command-menu .slash-command-name { font-weight: 600; font-size: .95em; } .slash-command-menu .slash-command-desc { font-size: .8em; opacity: .7; } .slash-command-menu .slash-command-empty { padding: 12px 16px; color: var(--text-muted); font-size: .8125rem; text-align: center; }';
   document.head.appendChild(style);
 
   messageInput?.addEventListener("keydown", (e) => {
