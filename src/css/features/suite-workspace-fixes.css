@@ -298,6 +298,7 @@
 
 .psr-choice.is-active {
     background: var(--accent, #4a90e2);
+
     /* Was var(--bg-primary, #fff): --bg-primary is near-white in the light
        theme, so the 0.8rem Yours/Server/Both label sat at 1.75:1 on the
        --accent fill (and the #fff fallback at 1.72:1-2.34:1 in every theme).

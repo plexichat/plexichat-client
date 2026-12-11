@@ -57,6 +57,7 @@
     align-items: center;
     gap: 6px;
     flex-shrink: 0;
+
     /* Cap the group at the row width, as `.bot-actions` /
        `.request-actions` (features/servers.css),
        `.application-actions` (features/messages.css) and

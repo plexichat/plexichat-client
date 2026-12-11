@@ -2251,6 +2251,7 @@ body.compact-mode .message-avatar {
   display: flex;
   gap: 8px;
   flex-shrink: 0;
+
   /* Cap the group at the card width, as `.bot-actions` /
      `.request-actions` (servers.css) do: `flex-shrink: 0` sizes it to
      its max-content (Edit + Token + Delete on one line), so without a
