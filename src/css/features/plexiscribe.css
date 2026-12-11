@@ -208,6 +208,24 @@
   color: var(--accent-ink);
 }
 
+/* Keyboard focus for the ribbon tool buttons. They had no component-level
+   rule, so they relied on the global reset outline (2px wide at a 2px
+   offset, reaching 4px out) - but .ribbon-group-content packs them at a
+   2px gap (1px at <=768px) inside groups with only 4px of vertical
+   padding: the next button paints over a focused button's right arm (its
+   band spans 2-4px out, exactly where the sibling begins), and the top
+   and bottom arms just touch the group edge. Draw the same 2px --ring
+   marker as an inset shadow inside the button instead (the message
+   hover-toolbar / emoji-tab treatment for the same clipped geometry):
+   layout-neutral, it cannot be covered or clipped, and the global
+   forced-colors outline (!important) still wins once shadows are
+   stripped. Scoped to group content so ribbon-btns in dialogs and
+   popovers keep the outward ring their looser containers afford. */
+.ribbon-group-content .ribbon-btn:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--ring, var(--accent));
+}
+
 .ribbon-btn i {
   font-size: var(--text-base);
   line-height: 1;
