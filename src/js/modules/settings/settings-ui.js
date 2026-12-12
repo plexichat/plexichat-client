@@ -262,7 +262,11 @@ function setupDeleteAccount() {
                 }, 2000);
             }
         } catch {
-            flagFieldError('delete-password', 'delete-account-error', 'Failed to schedule deletion.');
+            // A network failure never reached credential validation, so the
+            // password may be correct: stay banner-only like the
+            // settings/account/delete.js copy instead of flagging (and
+            // focusing) #delete-password for a transport failure.
+            if (error) error.textContent = 'Failed to schedule deletion. Please try again.';
             submitBtn.disabled = false;
             submitBtn.removeAttribute('aria-busy');
             submitBtn.textContent = 'Confirm Deletion';
@@ -601,7 +605,17 @@ async function setupDataExport() {
                 let msg = result.error.message || 'Failed to submit request';
                 if (result.error.code === 429) msg = 'You can only request one export every 24 hours. Please try again later.';
                 else if (result.error.code === 403) msg = 'Incorrect password. Please try again.';
-                flagFieldError('data-export-password', 'data-export-error', msg);
+                // Only a 403 names the password field. A 429 (rate limit),
+                // 400 or 500 may follow a correct password, so flagging
+                // #data-export-password for every rejection sent the user
+                // to fix the wrong field (WCAG 3.3.1) -- the
+                // settings/account/data-export.js copy already stays
+                // banner-only for those; mirror it here.
+                if (result.error.code === 403) {
+                    flagFieldError('data-export-password', 'data-export-error', msg);
+                } else if (error) {
+                    error.textContent = msg;
+                }
                 submitBtn.disabled = false;
                 submitBtn.removeAttribute('aria-busy');
                 modal?.removeAttribute?.('aria-busy');
@@ -612,7 +626,9 @@ async function setupDataExport() {
             modal.classList.add('hidden');
             await refreshList();
         } catch {
-            flagFieldError('data-export-password', 'data-export-error', 'Failed to submit request');
+            // A transport failure says nothing about the password: stay
+            // banner-only like the settings/account/data-export.js copy.
+            if (error) error.textContent = 'Failed to submit request';
             submitBtn.disabled = false;
             submitBtn.removeAttribute('aria-busy');
             modal?.removeAttribute?.('aria-busy');
