@@ -16,7 +16,7 @@
         <script src="/js/config-bootstrap.js"></script>
 
         <div class="settings-container">
-            <aside class="settings-sidebar" aria-label="Settings sidebar" tabindex="0">
+            <aside class="settings-sidebar" id="settings-sidebar" aria-label="Settings sidebar" tabindex="0">
                 <div class="settings-header">
                     <a href="/app" class="back-btn">
                         <i class="ph ph-arrow-left"></i>
@@ -82,7 +82,7 @@
 
             <main class="settings-main" id="settings-main" tabindex="-1">
                 <div class="settings-mobile-header">
-                    <button id="settings-mobile-menu-btn" class="icon-btn" aria-label="Open settings navigation">
+                    <button id="settings-mobile-menu-btn" class="icon-btn" type="button" aria-label="Open settings navigation" aria-expanded="false" aria-controls="settings-sidebar">
                         <i class="ph ph-list"></i>
                     </button>
                     <p class="settings-mobile-title">Settings</p>
