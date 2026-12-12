@@ -8,6 +8,7 @@ import { setContainerLoading } from './ui.js';
 import { cancelSearchDebounce } from './ui.js';
 import { elements } from './ui.js';
 import { resolveSwitcherFocusTarget } from './switcher-focus.js';
+import { unregisterHistoryDismiss } from '../../ui/history-dismiss.js';
 import { filterArtifactDomainItems } from './filters.js';
 // Suite shell chrome: hash updates, workspace mode, the switcher popover,
 // closing the shell, and restoring chat context behind it.
@@ -183,6 +184,11 @@ export function closeSwitcher(restoreFocus = true) {
     const wasOpen = switcher && !switcher.classList.contains('hidden');
     switcher?.classList.add('hidden');
     switcherButton?.setAttribute('aria-expanded', 'false');
+    // Drop the Back guard on every close path (Escape, toggle, item pick,
+    // route change): its marker entry is popped without replaying
+    // navigation. On a Back dismissal the guard has already cleared the
+    // registry, so this is a no-op there.
+    unregisterHistoryDismiss('suite-switcher');
     const previous = state.switcherPreviousFocus;
     state.switcherPreviousFocus = null;
     if (restoreFocus && wasOpen) {

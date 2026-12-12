@@ -3,6 +3,7 @@ import { resetEmbeddedArtifactHash } from './shell.js';
 import { isStandaloneSuitePage } from './shell.js';
 import { handleSwitcherKeydown } from './shell.js';
 import { closeSwitcher } from './shell.js';
+import { handleHistoryPop, registerHistoryDismiss } from '../../ui/history-dismiss.js';
 import { renderArtifactDomainView } from './domain-items.js';
 import { renderDomainItems } from './domain-items.js';
 import { renderRecent } from './home-view.js';
@@ -243,6 +244,10 @@ export function renderSwitcher() {
     }
     switcher.classList.remove('hidden');
     switcherButton?.setAttribute('aria-expanded', 'true');
+    // Arm the Back guard on reveal: Back closes the switcher (restoring
+    // focus like Escape, via closeSwitcher) instead of replaying the suite
+    // hash route underneath it. closeSwitcher unregisters on every close.
+    registerHistoryDismiss('suite-switcher', () => closeSwitcher());
     switcher.querySelector('.plexisuite-switcher-item:not([disabled])')?.focus();
 }
 
@@ -345,7 +350,29 @@ export async function handleSearch(event) {
     }
 }
 
-export function handleHashChange() {
+// Landing href of the last popstate the history guard consumed, so its
+// paired hashchange (fired by some engines even when the fragment did not
+// change, and not at all by others) can be suppressed exactly once.
+let guardedPopHref = null;
+
+export function handleHashChange(event) {
+    // A guarded marker pop belongs to the switcher, not to suite routing:
+    // consume it here (the standalone page has no other popstate listener;
+    // on the embedded chat page the shell listener dedupes via the shared
+    // guard). Popstate only -- a hashchange is a real route traversal (the
+    // marker copies the current URL, so dismissing it changes no fragment)
+    // and must keep routing, which closes the switcher through
+    // openSuiteHome. The one exception is the hashchange paired with a
+    // consumed popstate at the same href, suppressed below.
+    if (event?.type === 'popstate' && handleHistoryPop(event)) {
+        guardedPopHref = window.location.href;
+        return;
+    }
+    if (event?.type === 'hashchange') {
+        const paired = guardedPopHref !== null && window.location.href === guardedPopHref;
+        guardedPopHref = null;
+        if (paired) return;
+    }
     window.PLEXISUITE_INITIAL_HASH_CONSUMED = true;
     const route = parseSuiteHash();
     if (!route) {
