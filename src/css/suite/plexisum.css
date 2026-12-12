@@ -457,6 +457,28 @@
     box-shadow: inset 0 -2px 0 currentcolor;
 }
 
+/* Windows High Contrast / `forced-colors: active`: the pressed formatting
+   toggle (Bold / Italic / Underline and the alignment buttons, synced with
+   aria-pressed in workspace/format-aria.js) is marked only with an author
+   wash, an accent border-color and ink, plus the inset bottom bar above.
+   The idle button carries `border: 1px solid transparent`, and border
+   colours have no alpha exemption under forced-colors, so that transparent
+   edge is forced to an opaque CanvasText box on every button; the active
+   wash collapses to Canvas, its ink/border to CanvasText, and the inset
+   box-shadow bar is stripped, so the pressed toggle looks identical to
+   idle. Redraw it with Highlight / HighlightText plus a real 1px CanvasText
+   border (the same 1px edge every button already carries, so the geometry
+   is unchanged). The normal theme is untouched. This is the formatting-
+   toolbar sibling of the PlexiScribe ribbon-button fix and of the sheet-tab
+   fix above in this file. */
+@media (forced-colors: active) {
+    .plexisum-format-btn.is-active {
+        background: Highlight;
+        color: HighlightText;
+        border: 1px solid CanvasText;
+    }
+}
+
 .plexisum-format-select {
     height: 30px;
     border: 1px solid var(--border);
