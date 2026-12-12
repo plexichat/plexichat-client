@@ -28,6 +28,10 @@ const js = fs.readFileSync(
     new URL('../../src/js/artifacts.js', import.meta.url),
     'utf8',
 );
+const positioning = fs.readFileSync(
+    new URL('../../src/js/ui/menu-viewport-clamp.js', import.meta.url),
+    'utf8',
+);
 
 /** Declaration block for an exact selector. */
 function blockFor(selector) {
@@ -50,9 +54,19 @@ test('the create dropdown is still a fixed menu with a 200px floor', () => {
 
 test('the create dropdown is right-anchored by the positioning module', () => {
     assert.match(
+        positioning,
+        /menu\.style\.right\s*=\s*Math\.max\(gutter,\s*window\.innerWidth\s*-\s*rect\.right\)/,
+        'expected an 8px-floored right-edge anchor in the shared clamp',
+    );
+    assert.match(
+        positioning,
+        /menu\.style\.top\s*=\s*Math\.max\(gutter,\s*top\)/,
+        'expected the top edge floored to the same gutter',
+    );
+    assert.match(
         js,
-        /menu\.style\.right\s*=\s*Math\.max\(8,\s*window\.innerWidth\s*-\s*rect\.right\)/,
-        'expected an 8px-floored right-edge anchor for #artifacts-create-menu',
+        /placeMenuInViewport\(menu,\s*anchorBtn\)/,
+        '#artifacts-create-menu must be placed through the shared clamp',
     );
 });
 

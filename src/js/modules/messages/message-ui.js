@@ -23,7 +23,8 @@ import { getReaderNames, getReaderSignature } from './reader-signature.js';
 import { announceSearchResults, clearSearchResultsStatus, syncSearchResultsOwner } from './search-live-status.js';
 // Search results form a composite widget: one tab stop, arrow keys to move
 // between rows. Reuse the suite chrome's shared roving-focus helper.
-import { createRovingFocus, setRovingTabindex } from '../../suite/shared/roving-tabindex.js';
+import { createRovingFocus } from '../../suite/shared/roving-tabindex.js';
+import { captureResultFocus, parkFocusOnField, restoreResultFocus } from './search-focus-retention.js';
 // The PDF preview dialog belongs to the shared modal stack like the other
 // feature dialogs: openModal/closeModal own focus restore, topmost-only
 // Escape, the Tab trap and background inert state.
@@ -36,7 +37,7 @@ import { setScopePressed } from './search-scope-aria.js';
 import { applyScopeRovingTabindex } from './search-scope-tabindex.js';
 // Typing announcement policy (stable polite-region semantics + per-frame dedupe)
 // is a dependency-free helper so it is verifiable with plain object stubs.
-import { TYPING_LIVE_REGION_ID, typingStatusText, ensureTypingLiveRegionSemantics, needsTypingAnnouncement } from './typing-live-region.js';
+import { typingStatusText, ensureTypingLiveRegion, needsTypingAnnouncement } from './typing-live-region.js';
 
 /**
  * Hard ceiling on how many search-result rows a single render may mount.
@@ -87,39 +88,6 @@ function currentSearchAccountId() {
     const id = globalThis.window?.AppState?.currentUser?.id
         ?? globalThis.window?.AppState?.currentUser?.user_id;
     return id == null ? '' : String(id);
-}
-
-/**
- * Dedicated polite live region for typing status.
- *
- * The visible `.typing-indicator` is created and removed (and its text swapped)
- * silently, so assistive tech is never told that someone started or stopped
- * typing. This persistent, visually hidden region mirrors the same localizable
- * copy through one predictable channel. Keeping it empty whenever nobody is
- * typing preserves account-switch isolation: a previous account's or channel's
- * typist label can never be read out after a switch.
- */
-
-/** Find or create the single, persistent visually-hidden typing live region. */
-function ensureTypingLiveRegion() {
-    if (typeof document === 'undefined') return null;
-    let region = document.getElementById(TYPING_LIVE_REGION_ID);
-    if (region) {
-        // A stale or clobbered node with this id is reused rather than replaced.
-        // Re-assert the polite semantics so typing status is never written into
-        // an element that assistive tech will not announce.
-        ensureTypingLiveRegionSemantics(region);
-        return region;
-    }
-    const inputContainer = document.getElementById('message-input-container');
-    if (!inputContainer || !inputContainer.parentNode) return null;
-    region = document.createElement('div');
-    region.id = TYPING_LIVE_REGION_ID;
-    region.textContent = '';
-    // Existing sr-only utility: visually hidden, no layout/style changes.
-    ensureTypingLiveRegionSemantics(region);
-    inputContainer.parentNode.insertBefore(region, inputContainer);
-    return region;
 }
 
 window.MessageUI = window.MessageUI || (function () {
@@ -894,27 +862,10 @@ window.MessageUI = window.MessageUI || (function () {
                     const gen = ++searchGeneration;
                     const account = searchAccount();
                     const isCurrent = () => gen === searchGeneration && account === searchAccount();
-                    // Every branch below wipes the result rows before
-                    // renderSearchResults can capture a focused one (the
-                    // loading spinner replaces the container contents the
-                    // moment a search starts), so a row Tabbed into during
-                    // the debounce window would be detached and focus
-                    // dumped on <body> -- and renderSearchResults would
-                    // then find nothing left to restore. Capture the
-                    // focused row's stable message id and index here,
-                    // park focus on the owning search field while the
-                    // rows are gone, and restore it when fresh results
-                    // land. Focus outside the list is never touched.
-                    const activeBeforeSearch = document.activeElement;
-                    const focusedRowBeforeSearch = (activeBeforeSearch
-                        && activeBeforeSearch.classList?.contains("search-result")
-                        && container.contains(activeBeforeSearch))
-                        ? activeBeforeSearch : null;
-                    const focusedSearchId = focusedRowBeforeSearch?.dataset?.messageId || null;
-                    const focusedSearchIndex = focusedRowBeforeSearch
-                        ? [...container.querySelectorAll(".search-result")].indexOf(focusedRowBeforeSearch)
-                        : -1;
-                    if (focusedRowBeforeSearch) input.focus?.();
+                    // The spinner wipe below detaches a focused row, so capture
+                    // it and park focus on the field that owns the listbox.
+                    const focusBeforeSearch = captureResultFocus(container);
+                    if (focusBeforeSearch) parkFocusOnField(input);
                     if (query.length < 2) {
                         hideElementLoading(container);
                         // The longer query may have left both a result count in
@@ -943,24 +894,10 @@ window.MessageUI = window.MessageUI || (function () {
                         hideElementLoading(container);
                         container.setAttribute('aria-busy', 'false');
                         this.renderSearchResults(results);
-                        // Restore focus captured before the spinner wipe,
-                        // but only while it is still parked on the search
-                        // field: focus the user moved elsewhere during
-                        // the flight is theirs and is never stolen back.
-                        // The empty-results landing already left it on
-                        // the search field, which owns this listbox.
-                        if (focusedRowBeforeSearch && document.activeElement === input) {
-                            const rebuiltRows = [...container.querySelectorAll(".search-result")];
-                            const sameRowIndex = focusedSearchId
-                                ? rebuiltRows.findIndex((el) => (el.dataset?.messageId || null) === focusedSearchId)
-                                : -1;
-                            const restoreIndex = sameRowIndex >= 0
-                                ? sameRowIndex
-                                : Math.min(Math.max(focusedSearchIndex, 0), rebuiltRows.length - 1);
-                            if (restoreIndex >= 0) {
-                                setRovingTabindex(rebuiltRows, restoreIndex);
-                                rebuiltRows[restoreIndex]?.focus?.();
-                            }
+                        // Only while focus is still parked on the field: focus
+                        // the user moved elsewhere during the flight is theirs.
+                        if (focusBeforeSearch && document.activeElement === input) {
+                            restoreResultFocus(container, focusBeforeSearch);
                         }
                         setSearchSuggestionsExpanded(false);
                     } catch {
@@ -1398,22 +1335,9 @@ window.MessageUI = window.MessageUI || (function () {
         renderSearchResults(messages) {
             const container = document.getElementById("search-results");
             if (!container) return;
-            // Every render below replaces the row nodes (the empty branch
-            // wipes them outright), so a result row holding focus would be
-            // detached and keyboard focus dumped on <body> -- the same
-            // rebuild loss renderSuggestions guards against for the
-            // suggestion strip, reachable here when a debounced search
-            // lands after the user Tabbed into the results. Capture the
-            // focused row's stable message id and index first; focus
-            // outside the list is never touched or stolen.
-            const activeBeforeRender = document.activeElement;
-            const focusedRowBefore = (activeBeforeRender && activeBeforeRender.classList?.contains("search-result") && container.contains(activeBeforeRender))
-                ? activeBeforeRender
-                : null;
-            const focusedMessageId = focusedRowBefore?.dataset?.messageId || null;
-            const focusedRowIndex = focusedRowBefore
-                ? [...container.querySelectorAll(".search-result")].indexOf(focusedRowBefore)
-                : -1;
+            // Every render below replaces the row nodes, so a focused row would
+            // be detached and focus dumped on <body>; capture it first.
+            const focusBeforeRender = captureResultFocus(container);
             // Observe the owner at point of use so a same-tab account switch
             // clears a prior account's count even without the shared hook, then
             // mirror the count into the persistent polite live region.
@@ -1423,9 +1347,8 @@ window.MessageUI = window.MessageUI || (function () {
                 container.removeAttribute("role");
                 container.removeAttribute("aria-label");
                 container.innerHTML = '<div class="empty-state"><p>No messages found.</p></div>';
-                // The focused row is gone with the wipe; hand focus to the
-                // search field that owns this listbox instead of <body>.
-                if (focusedRowBefore) document.getElementById("search-input")?.focus?.();
+                // The focused row went with the wipe; hand focus to the owner.
+                if (focusBeforeRender) parkFocusOnField(document.getElementById("search-input"));
                 return;
             }
             // Bound the DOM this server-controlled response can create. The
@@ -1553,20 +1476,9 @@ window.MessageUI = window.MessageUI || (function () {
                     syncSelected();
                 });
             });
-            if (focusedRowBefore) {
-                // Restore through the roving controller so the rebuilt row
-                // also takes the tab stop (and aria-selected via the focus
-                // sync) and arrow/Enter handling resumes from it, not from
-                // the first row: same message id if it survived, else the
-                // row clamped into the removed row's place.
-                const sameRowIndex = focusedMessageId
-                    ? rows.findIndex((el) => (el.dataset?.messageId || null) === focusedMessageId)
-                    : -1;
-                const restoreIndex = sameRowIndex >= 0
-                    ? sameRowIndex
-                    : Math.min(Math.max(focusedRowIndex, 0), rows.length - 1);
-                if (restoreIndex >= 0) roving.focusAt(restoreIndex);
-            }
+            // Restore through the roving controller so the rebuilt row also takes
+            // the tab stop and arrow/Enter handling resumes from it, not row 0.
+            restoreResultFocus(container, focusBeforeRender, (index) => roving.focusAt(index));
         },
 
         updateTypingIndicator() {
