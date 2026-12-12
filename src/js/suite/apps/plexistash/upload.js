@@ -452,7 +452,12 @@ export function addQueueRow(filename, size) {
             row.classList.add('is-error');
             icon.className = 'ph ph-warning-circle';
             setUploadState(message);
-            bar.style.background = 'var(--danger-color, #e5484d)';
+            // --danger-color is a token no theme declares, so the old
+            // hardcoded #e5484d fallback always painted the failed bar --
+            // below the 3:1 non-text minimum on the queue panel in nord
+            // (~2.56:1 on --bg-elevated). --danger-hover, the stronger
+            // danger tone every theme declares, clears AA there.
+            bar.style.background = 'var(--danger-hover)';
             row.setAttribute('aria-busy', 'false');
             cancel.hidden = true;
             retry.hidden = false;
