@@ -14,6 +14,13 @@
  * AppState.currentServer/currentChannel, but left all five popups open
  * over the new server (or floating over Welcome after switching Home).
  *
+ * The thread drawer/pane close fix covered selectChannel and channel
+ * deletion, but not this seam: the per-channel thread overlays are also
+ * body-level, still target the outgoing channel's thread, and the Home
+ * paths here return to Welcome without ever calling selectChannel, so
+ * they survived a server switch / Home / DM close exactly like the
+ * popups above.
+ *
  * Functional: drives the real selectServer with hide() spies installed on
  * window. Scalar assertions only.
  */
@@ -54,12 +61,15 @@ const SERVER_B = '2002';
 const POPUPS = ['EmojiPicker', 'StickerPicker', 'ContextMenu', 'MentionAutocomplete', 'SlashCommands'];
 
 let hides = null;
+let threadPanelCloses = 0;
 function installHideSpies() {
   hides = {};
+  threadPanelCloses = 0;
   for (const name of POPUPS) {
     hides[name] = 0;
     window[name] = { hide() { hides[name] += 1; } };
   }
+  window.closeThreadPanels = () => { threadPanelCloses += 1; };
 }
 
 function mount() {
@@ -106,12 +116,14 @@ function assertAllHiddenOnce(context) {
   for (const name of POPUPS) {
     assert.equal(hides[name], 1, `${context}: ${name} hidden exactly once`);
   }
+  assert.equal(threadPanelCloses, 1, `${context}: thread panels closed exactly once`);
 }
 
 function assertNoneHidden(context) {
   for (const name of POPUPS) {
     assert.equal(hides[name], 0, `${context}: ${name} left alone`);
   }
+  assert.equal(threadPanelCloses, 0, `${context}: thread panels left alone`);
 }
 
 test('switching servers dismisses pickers, context menu and suggestion popups', async () => {
@@ -156,6 +168,18 @@ test('closing the open DM via a second Home click dismisses the popups', async (
 
   assert.equal(AppState.currentChannel, null, 'the open DM is closed');
   assertAllHiddenOnce('home close-chat');
+});
+
+test('a throwing closeThreadPanels does not block the switch or the other hides', async () => {
+  mount();
+  installHideSpies();
+  window.closeThreadPanels = () => { threadPanelCloses += 1; throw new Error('boom'); };
+  setupState({ id: SERVER_B, name: 'Server B' }, { id: 'old-channel' });
+
+  await selectServer('home', false);
+
+  assert.equal(AppState.currentServer, null, 'Home switch completed despite the throwing thread close');
+  assertAllHiddenOnce('throwing closeThreadPanels');
 });
 
 test('a popup whose hide() throws does not block the switch or the other hides', async () => {

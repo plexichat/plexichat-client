@@ -448,6 +448,12 @@ async function _selectServer(serverId, autoSelectDefault = true) {
         try { window.ContextMenu?.hide?.(); } catch { /* context menu unavailable */ }
         try { window.MentionAutocomplete?.hide?.(); } catch { /* mention popup unavailable */ }
         try { window.SlashCommands?.hide?.(); } catch { /* slash popup unavailable */ }
+        // The per-channel thread drawer/pane are the same shape: body-level
+        // overlays bound to the outgoing channel's thread. The Home paths
+        // below return to Welcome without ever calling selectChannel (the
+        // seam that closes them there), so close them here too; a later
+        // selectChannel on a server switch re-calling this is a no-op.
+        try { window.closeThreadPanels?.(); } catch { /* thread panels unavailable */ }
     }
 
     if (serverId === 'home') {
