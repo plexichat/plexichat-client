@@ -31,12 +31,18 @@
     font-size: var(--text-lg);
 }
 
+/* Danger ink below used var(--danger-color, #e5484d). --danger-color is
+   a token no theme declares, so the hardcoded #e5484d fallback always
+   applied -- below WCAG AA on the dialog's --bg-secondary surface in
+   nord (~2.72:1). Ink with --danger-hover instead, the stronger danger
+   tone every theme declares and the one .plexistash-danger uses: it
+   clears AA on every flat surface in every theme. */
 .plexistash-inline-rename-input[aria-invalid='true'] {
-    border-color: var(--danger-color, #e5484d);
+    border-color: var(--danger-hover);
 }
 
 .plexistash-inline-rename-hint {
-    color: var(--danger-color, #e5484d);
+    color: var(--danger-hover);
     font-size: var(--text-xs, 0.75rem);
 }
 
@@ -72,7 +78,7 @@
 }
 
 .plexistash-dialog-head-icon {
-    color: var(--danger-color, #e5484d);
+    color: var(--danger-hover);
     font-size: var(--text-xl, 1.25rem);
 }
 
