@@ -416,12 +416,27 @@
     corner-shape: var(--corner-smoothing);
     box-shadow: var(--shadow-menu);
     padding: 6px;
-    min-width: 180px;
 
-    /* voice/ui.js places this fixed menu at the cursor with an 8px gutter
-       clamp. Cap the box to the viewport minus both gutters so a narrow
-       viewport cannot force the menu wider than the screen. */
+    /* voice/ui.js measures this fixed menu after mounting and clamps its
+       position to an 8px gutter on both axes, but clamping an offset
+       cannot shrink the box. The bare 180px min-width defeated the
+       max-width below a 196px viewport (min-width wins over max-width),
+       forcing the menu a full viewport wide, and there was no height cap
+       or scrollport at all: the three rows (Mute, volume slider, View
+       Profile) floor at 120.5px (13px text at the inherited 1.5 line box
+       plus 8px row padding top and bottom = 35.5px a row, plus 6px menu
+       padding and 1px borders), past the 104px a 120px-tall viewport
+       offers between the 8px insets, so the last row sat below the fold
+       unreachable. Cap the used width and height to the viewport minus
+       both 8px gutters (vh fallback first, then dvh; the 180px floor
+       capped with min() so it cannot win on narrow viewports) and scroll
+       vertically - the components/context-menu.css treatment the
+       PlexiScribe table menu also follows. */
+    min-width: min(180px, calc(100vw - 16px));
     max-width: calc(100vw - 16px);
+    max-height: calc(100vh - 16px);
+    max-height: calc(100dvh - 16px);
+    overflow-y: auto;
 }
 
 .voice-context-menu-item {
