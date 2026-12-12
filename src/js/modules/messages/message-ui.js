@@ -23,7 +23,7 @@ import { getReaderNames, getReaderSignature } from './reader-signature.js';
 import { announceSearchResults, clearSearchResultsStatus, syncSearchResultsOwner } from './search-live-status.js';
 // Search results form a composite widget: one tab stop, arrow keys to move
 // between rows. Reuse the suite chrome's shared roving-focus helper.
-import { createRovingFocus } from '../../suite/shared/roving-tabindex.js';
+import { createRovingFocus, setRovingTabindex } from '../../suite/shared/roving-tabindex.js';
 // The PDF preview dialog belongs to the shared modal stack like the other
 // feature dialogs: openModal/closeModal own focus restore, topmost-only
 // Escape, the Tab trap and background inert state.
@@ -894,6 +894,27 @@ window.MessageUI = window.MessageUI || (function () {
                     const gen = ++searchGeneration;
                     const account = searchAccount();
                     const isCurrent = () => gen === searchGeneration && account === searchAccount();
+                    // Every branch below wipes the result rows before
+                    // renderSearchResults can capture a focused one (the
+                    // loading spinner replaces the container contents the
+                    // moment a search starts), so a row Tabbed into during
+                    // the debounce window would be detached and focus
+                    // dumped on <body> -- and renderSearchResults would
+                    // then find nothing left to restore. Capture the
+                    // focused row's stable message id and index here,
+                    // park focus on the owning search field while the
+                    // rows are gone, and restore it when fresh results
+                    // land. Focus outside the list is never touched.
+                    const activeBeforeSearch = document.activeElement;
+                    const focusedRowBeforeSearch = (activeBeforeSearch
+                        && activeBeforeSearch.classList?.contains("search-result")
+                        && container.contains(activeBeforeSearch))
+                        ? activeBeforeSearch : null;
+                    const focusedSearchId = focusedRowBeforeSearch?.dataset?.messageId || null;
+                    const focusedSearchIndex = focusedRowBeforeSearch
+                        ? [...container.querySelectorAll(".search-result")].indexOf(focusedRowBeforeSearch)
+                        : -1;
+                    if (focusedRowBeforeSearch) input.focus?.();
                     if (query.length < 2) {
                         hideElementLoading(container);
                         // The longer query may have left both a result count in
@@ -922,6 +943,25 @@ window.MessageUI = window.MessageUI || (function () {
                         hideElementLoading(container);
                         container.setAttribute('aria-busy', 'false');
                         this.renderSearchResults(results);
+                        // Restore focus captured before the spinner wipe,
+                        // but only while it is still parked on the search
+                        // field: focus the user moved elsewhere during
+                        // the flight is theirs and is never stolen back.
+                        // The empty-results landing already left it on
+                        // the search field, which owns this listbox.
+                        if (focusedRowBeforeSearch && document.activeElement === input) {
+                            const rebuiltRows = [...container.querySelectorAll(".search-result")];
+                            const sameRowIndex = focusedSearchId
+                                ? rebuiltRows.findIndex((el) => (el.dataset?.messageId || null) === focusedSearchId)
+                                : -1;
+                            const restoreIndex = sameRowIndex >= 0
+                                ? sameRowIndex
+                                : Math.min(Math.max(focusedSearchIndex, 0), rebuiltRows.length - 1);
+                            if (restoreIndex >= 0) {
+                                setRovingTabindex(rebuiltRows, restoreIndex);
+                                rebuiltRows[restoreIndex]?.focus?.();
+                            }
+                        }
                         setSearchSuggestionsExpanded(false);
                     } catch {
                         if (!isCurrent()) return;
