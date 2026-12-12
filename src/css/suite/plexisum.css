@@ -1218,6 +1218,30 @@
     color: var(--success);
 }
 
+/* Windows High Contrast / `forced-colors: active`: the chart-wizard step
+   chips mark the current step only with an accent border-color/ink plus a
+   600 weight bump, and completed steps only with a success
+   border-color/ink. forced-colors collapses every author border and ink
+   colour to CanvasText, so a completed step becomes indistinguishable
+   from an upcoming one and the current step reads apart from its
+   siblings only by weight. Redraw the current step with the
+   Highlight / HighlightText pair plus the real 1px CanvasText edge every
+   chip already carries (the sheet-tab and format-button treatment in
+   this file), and give completed steps the Highlight ink the sibling
+   suite status pills use for their good/done tone. Normal theming is
+   untouched. */
+@media (forced-colors: active) {
+    .plexisum-wizard-step-chip.is-active {
+        background: Highlight;
+        color: HighlightText;
+        border: 1px solid CanvasText;
+    }
+
+    .plexisum-wizard-step-chip.is-done {
+        color: Highlight;
+    }
+}
+
 .plexisum-wizard-step {
     display: flex;
     flex-wrap: wrap;
