@@ -244,6 +244,39 @@
   color: var(--accent-ink);
 }
 
+/* Windows High Contrast / `forced-colors: active`: the pressed ribbon
+   tool button (the aria-pressed toggles synced in toolbar/a11y.js, plus
+   the track-changes toggle) is marked only with a translucent accent
+   wash, an alpha accent border and --accent-ink. The idle button carries
+   `border: 1px solid transparent`, and border colours have no alpha
+   exemption under forced-colors, so that transparent edge is forced to
+   an opaque CanvasText box on every button; the active wash keeps only
+   its 0.15 alpha over Canvas while its ink/border collapse to
+   CanvasText, so the pressed state looks identical to idle. Redraw with
+   Highlight / HighlightText plus a real 1px CanvasText border (the same
+   1px edge every button carries, so the geometry is unchanged), and
+   repaint the label span, whose --text-muted ink would otherwise be
+   forced to CanvasText on the Highlight fill. The track-changes
+   selector is spelled out one class stronger: its author rule later in
+   this file sets its own wash/ink at (0,3,0), and the grouped
+   `.plexiscribe-ribbon .ribbon-btn[data-action="track-changes"].active`
+   selector at (0,4,0) beats it regardless of order. The normal theme is
+   untouched. This is the ribbon-button sibling of the find-option
+   pressed-state fix below and of the ribbon-tab fix above. */
+@media (forced-colors: active) {
+  .ribbon-btn.active,
+  .plexiscribe-ribbon .ribbon-btn[data-action="track-changes"].active {
+    background: Highlight;
+    color: HighlightText;
+    border: 1px solid CanvasText;
+  }
+
+  .ribbon-btn.active span,
+  .plexiscribe-ribbon .ribbon-btn[data-action="track-changes"].active span {
+    color: HighlightText;
+  }
+}
+
 /* Keyboard focus for the ribbon tool buttons. They had no component-level
    rule, so they relied on the global reset outline (2px wide at a 2px
    offset, reaching 4px out) - but .ribbon-group-content packs them at a
