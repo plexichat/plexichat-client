@@ -4,12 +4,11 @@
 // scalar/attribute assertions -- no happy-dom DOM deep-diff.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import {
   sheetTabTabIndex,
   applySheetTabTabindex,
 } from '../../src/js/suite/apps/plexisum/workspace/sheet-tab-roving-tabindex.js';
+import { workspaceGridSource } from './helpers/workspace-grid-source.mjs';
 
 const tabs = (n) => Array.from({ length: n }, () => ({ tabIndex: 7 }));
 const tabStops = (list) => list.reduce((n, tab) => n + (tab.tabIndex === 0 ? 1 : 0), 0);
@@ -44,8 +43,7 @@ test('selection path: tab stop re-derived when the active sheet changes', () => 
 });
 
 test('grid.js derives tabIndex on both render and selection paths', () => {
-  const src = readFileSync(fileURLToPath(new URL(
-    '../../src/js/suite/apps/plexisum/workspace/grid.js', import.meta.url)), 'utf8');
+  const src = workspaceGridSource();
   assert.equal(src.includes(
     "import { sheetTabTabIndex, applySheetTabTabindex } from './sheet-tab-roving-tabindex.js';"), true);
   assert.equal(src.includes('tab.tabIndex = sheetTabTabIndex(isActive);'), true);

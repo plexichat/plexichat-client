@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { Window } from 'happy-dom';
+import { workspaceGridSource } from './helpers/workspace-grid-source.mjs';
 
 const window = new Window();
 globalThis.window = window;
@@ -97,7 +98,7 @@ test('dragging a row grip changes the height and repaints the engine', () => {
 });
 
 test('resize handlers are wired in the grid and chrome', () => {
-    const grid = fs.readFileSync(new URL('../../src/js/suite/apps/plexisum/workspace/grid.js', import.meta.url), 'utf8');
+    const grid = workspaceGridSource();
     const surface = fs.readFileSync(new URL('../../src/js/suite/apps/plexisum/workspace/surface.js', import.meta.url), 'utf8');
     assert.match(grid, /function beginColumnResize\(/);
     assert.match(grid, /function beginRowResize\(/);

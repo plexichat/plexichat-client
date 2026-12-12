@@ -33,6 +33,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { workspaceGridSource } from './helpers/workspace-grid-source.mjs';
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
@@ -40,7 +41,7 @@ const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
 const plexisum = strip(read('../../src/css/suite/plexisum.css'));
 const reset = strip(read('../../src/css/base/reset.css'));
 const variables = strip(read('../../src/css/base/variables.css'));
-const grid = read('../../src/js/suite/apps/plexisum/workspace/grid.js');
+const grid = workspaceGridSource();
 const surface = read('../../src/js/suite/apps/plexisum/workspace/surface.js');
 
 /** Declaration body of a standalone (non-grouped) `selector { ... }`. */

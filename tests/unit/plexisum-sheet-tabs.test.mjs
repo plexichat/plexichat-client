@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import { Window } from 'happy-dom';
+import { workspaceGridSource } from './helpers/workspace-grid-source.mjs';
 
 const window = new Window();
 globalThis.window = window;
@@ -128,7 +128,7 @@ test('persisted preferences are applied on the next install', () => {
 });
 
 test('sheet tab features are wired in source', () => {
-    const grid = fs.readFileSync(new URL('../../src/js/suite/apps/plexisum/workspace/grid.js', import.meta.url), 'utf8');
+    const grid = workspaceGridSource();
     assert.match(grid, /function reorderSheet\(/);
     assert.match(grid, /function beginSheetRename\(/);
     assert.match(grid, /function cycleSheetColor\(/);

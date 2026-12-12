@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { Window } from 'happy-dom';
+import { workspaceGridSource } from './helpers/workspace-grid-source.mjs';
 
 const window = new Window();
 globalThis.window = window;
@@ -92,7 +93,7 @@ test('aria-selected tracks the current selection', () => {
 
 test('busy state and grid roles are wired in chrome and grid source', () => {
     const surface = fs.readFileSync(new URL('../../src/js/suite/apps/plexisum/workspace/surface.js', import.meta.url), 'utf8');
-    const grid = fs.readFileSync(new URL('../../src/js/suite/apps/plexisum/workspace/grid.js', import.meta.url), 'utf8');
+    const grid = workspaceGridSource();
     const helpers = fs.readFileSync(new URL('../../src/js/suite/apps/plexisum/workspace/helpers.js', import.meta.url), 'utf8');
     assert.match(surface, /gridHost\.setAttribute\('aria-busy', 'true'\)/);
     assert.match(surface, /plexisum-a11y-rows/);

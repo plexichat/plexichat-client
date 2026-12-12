@@ -9,11 +9,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { workspaceGridSource } from './helpers/workspace-grid-source.mjs';
 
 const css = readFileSync(new URL('../../src/css/suite/plexisum-univer.css', import.meta.url), 'utf8');
 const reset = readFileSync(new URL('../../src/css/base/reset.css', import.meta.url), 'utf8');
 const gripJs = readFileSync(new URL('../../src/js/suite/apps/plexisum/workspace/resize-keyboard.js', import.meta.url), 'utf8');
-const gridJs = readFileSync(new URL('../../src/js/suite/apps/plexisum/workspace/grid.js', import.meta.url), 'utf8');
+const gridJs = workspaceGridSource();
 
 /** Declaration block for an exact selector prelude (brace-balanced). */
 function ruleFor(source, selector) {

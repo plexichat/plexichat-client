@@ -8,17 +8,14 @@
 // Scalar/source assertions only -- no happy-dom DOM deep-diff.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { workspaceGridSource } from './helpers/workspace-grid-source.mjs';
 
-const SRC = readFileSync(
-    new URL('../../src/js/suite/apps/plexisum/workspace/grid.js', import.meta.url),
-    'utf8',
-);
+const SRC = workspaceGridSource();
 
 function columnHeaderStripBlock() {
     const start = SRC.indexOf('function renderColumnHeaderStrip()');
     assert.notEqual(start, -1, 'renderColumnHeaderStrip() not found');
-    const end = SRC.indexOf('function sheetPrefsKey()', start);
+    const end = SRC.indexOf('    Object.assign(api, {', start);
     assert.notEqual(end, -1, 'renderColumnHeaderStrip() end anchor not found');
     return SRC.slice(start, end);
 }

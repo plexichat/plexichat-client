@@ -13,11 +13,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { workspaceGridSource } from './helpers/workspace-grid-source.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const SHEET_CSS = fs.readFileSync(path.join(ROOT, 'src/css/suite/plexisum.css'), 'utf8');
 const UNIVER_CSS = fs.readFileSync(path.join(ROOT, 'src/css/suite/plexisum-univer.css'), 'utf8');
-const GRID_JS = fs.readFileSync(path.join(ROOT, 'src/js/suite/apps/plexisum/workspace/grid.js'), 'utf8');
+const GRID_JS = workspaceGridSource();
 
 /** Declaration block of the exact `selector { ... }` rule (flat rules only). */
 function rule(source, selector) {
