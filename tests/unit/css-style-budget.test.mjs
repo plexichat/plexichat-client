@@ -38,6 +38,16 @@ const REVIEWED_UNIVERSAL_SELECTORS = new Set([
     'features/voice.css: .voice-recorder-actions > *',
     'suite/plexistash.css: .plexistash-selectionbar .plexistash-selection-actions > *',
     'suite/plexistash.css: .plexistash-viewer-head .plexistash-viewer-actions > *',
+    // Reduced-motion resets: both sit inside @media (prefers-reduced-motion:
+    // reduce) and exist to cancel every animation/transition in a subtree, so
+    // the descendant universal is the point. The quadratic scan this file used
+    // to run never reached them; they are reviewed here rather than rewritten,
+    // and the exact file+selector key still rejects the same shape anywhere
+    // else, including a new one in these two files.
+    'components/state-machine-view.css: .pcx-state-view *',
+    'layout/suite-shell.css: .suite-frame *',
+    'layout/suite-shell.css: .suite-frame *::before',
+    'layout/suite-shell.css: .suite-frame *::after',
 ]);
 
 /** Blank out comments while keeping offsets and newlines stable. */
@@ -64,15 +74,33 @@ function splitTopLevel(source, separator) {
     return parts;
 }
 
-/** Selector preludes of every style rule, ignoring @-rule bodies. */
+/**
+ * Selector preludes of every style rule, ignoring @-rule bodies.
+ *
+ * One linear pass over the stripped stylesheet instead of a regex: the old
+ * `(^|[};])\s*([^{};]+)\s*\{` scan backtracks quadratically over the 1.3 MB
+ * tree and spent ~5.9s of an audit that is meant to be a cheap guard (the
+ * performance gate reds any unit test over 5s). Text before a `{` is the
+ * rule's prelude; `}` and `;` end the previous rule, and `{` ends an at-rule
+ * prelude, so each scan starts after the last of those.
+ */
 function selectors(css) {
+    const plain = stripComments(css);
     const out = [];
-    for (const match of stripComments(css).matchAll(/(^|[};])\s*([^{};]+)\s*\{/g)) {
-        const prelude = match[2].trim();
-        if (prelude.startsWith('@')) continue;
-        for (const selector of splitTopLevel(prelude, ',')) {
-            if (selector && !selector.startsWith('@')) out.push(selector.replace(/\s+/g, ' ').trim());
+    let start = 0;
+    for (let i = 0; i < plain.length; i += 1) {
+        const ch = plain[i];
+        if (ch === '}') { start = i + 1; continue; }
+        if (ch !== '{' && ch !== ';') continue;
+        if (ch === '{') {
+            const prelude = plain.slice(start, i).trim();
+            if (prelude && !prelude.startsWith('@')) {
+                for (const selector of splitTopLevel(prelude, ',')) {
+                    if (selector && !selector.startsWith('@')) out.push(selector.replace(/\s+/g, ' ').trim());
+                }
+            }
         }
+        start = i + 1;
     }
     return out;
 }
