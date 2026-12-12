@@ -5,7 +5,7 @@
  */
 
 import { escapeHtml, sanitizeCssColor, setSafeInnerHtml, stripDangerousMarkup, sanitizeMessageHtml } from './message-sanitize.js';
-import { runJoinRequest, applyDeadInviteParking, isDeadInviteParked, parkDeadInvite } from '../servers/join-button-feedback.js';
+import { JOIN_BUTTON_LABELS, runJoinRequest, applyDeadInviteParking, isDeadInviteParked, parkDeadInvite } from '../servers/join-button-feedback.js';
 import { describeInviteError, isDefinitiveInviteRefusal } from '../servers/invite-error.js';
 import { bindOpenServerButtons } from './server-invite-actions.js';
 import { pollOptionTabStop } from './poll-roving-tabindex.js';
@@ -669,6 +669,11 @@ const MessageParser = {
         let actionButton;
         if (isOwn) actionButton = `<button class="btn btn-secondary btn-sm" disabled>You sent this</button>`;
         else if (isJoined) actionButton = `<button class="btn btn-success btn-sm open-server-btn" type="button" data-server-id="${safeServerId}">Already Joined</button>`;
+        // A parked dead invite must not reappear as an enabled Join button
+        // on this stored-embed path: binders patch the main message list,
+        // but other surfaces render this HTML without that binder. Parked
+        // wins over Join only -- own/joined above keep their actions.
+        else if (isDeadInviteParked(embed.invite_code)) actionButton = `<button class="btn btn-primary btn-sm join-server-btn" type="button" data-invite-code="${safeInviteCode}" disabled>${escapeHtml(JOIN_BUTTON_LABELS.unavailable)}</button>`;
         else actionButton = `<button class="btn btn-primary btn-sm join-server-btn" type="button" data-invite-code="${safeInviteCode}">Join Server</button>`;
         return sanitizeMessageHtml(`<div class="message-embed server-invite-embed${isOwn ? ' greyed-out' : ''}" style="border-left-color:${color}"><div class="embed-content">${thumbnailHtml}<div class="embed-body"><div class="embed-header"><span class="embed-title">${serverName}</span></div>${description ? `<div class="embed-description">${description}</div>` : ''}<div class="embed-fields"><div class="embed-field inline"><span class="field-name">Members</span><span class="field-value">${memberCount}</span></div></div><div class="embed-actions">${actionButton}</div></div></div></div>`);
     },

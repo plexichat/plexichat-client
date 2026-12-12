@@ -129,3 +129,56 @@ test('the in-message invite embed consults the registry before probing and parks
         'only a definitive probe refusal parks; unknown/network refusals never park',
     );
 });
+
+test('the stored server-invite embed renders a parked code as unavailable, not Join Server', async () => {
+    // renderServerInviteEmbed() is the synchronous stored-embed path
+    // (share-invite messages via renderEmbeds). The main message-list
+    // binder patches parked buttons after insertion, but surfaces that
+    // render this HTML without that binder (quotes/threads/previews)
+    // showed an enabled Join Server button for a parked dead invite.
+    // The renderer itself must consult the registry. Scalar string
+    // assertions only -- no DOM construction.
+    const { Window } = await import('happy-dom');
+    const win = new Window({ url: 'https://plexichat.example' });
+    globalThis.window = win;
+    globalThis.document = win.document;
+    globalThis.localStorage = win.localStorage;
+    globalThis.AppState = { servers: [] };
+    win.AppState = globalThis.AppState;
+    globalThis.getAvatarColor = () => '#5865f2';
+    win.getAvatarColor = globalThis.getAvatarColor;
+    const { MessageParser } = await import('../../src/js/modules/messages/message-parser.js');
+
+    const embedFor = (code) => MessageParser.renderServerInviteEmbed({
+        server_name: 'Srv',
+        invite_code: code,
+        server_id: 's9',
+    });
+
+    resetDeadInviteParking();
+    parkDeadInvite('deadCode1', 'This invite has expired. Ask the server owner for a new link.');
+    try {
+        const parked = embedFor('deadCode1');
+        assert.equal(parked.includes('Invite unavailable'), true, 'parked code renders the unavailable label');
+        assert.equal(parked.includes('disabled'), true, 'parked code renders a disabled button');
+        assert.equal(parked.includes('>Join Server<'), false, 'parked code never resurrects an enabled Join button');
+
+        // The /invite/ link form of the same code shares the park.
+        const parkedLink = embedFor('https://plexichat.app/invite/deadCode1');
+        assert.equal(parkedLink.includes('Invite unavailable'), true, 'link form of a parked code is unavailable too');
+
+        const fresh = embedFor('freshCode2');
+        assert.equal(fresh.includes('>Join Server<'), true, 'an unparked code still renders Join Server');
+        assert.equal(fresh.includes('disabled'), false, 'an unparked code is not disabled');
+
+        // Already-joined keeps its open-server action even for a parked
+        // code: opening a server you belong to is not a redeem.
+        globalThis.AppState.servers = [{ id: 's9' }];
+        const joined = embedFor('deadCode1');
+        assert.equal(joined.includes('Already Joined'), true, 'joined member keeps the Already Joined action');
+        assert.equal(joined.includes('Invite unavailable'), false, 'joined member is not parked out');
+    } finally {
+        resetDeadInviteParking();
+        globalThis.AppState.servers = [];
+    }
+});
