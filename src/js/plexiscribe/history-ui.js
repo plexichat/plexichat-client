@@ -90,9 +90,19 @@ export function createHistoryUi(ctx) {
     // showPreview() formats it again on open. Formatting once here (one
     // cached Intl formatter, one format per version) removes those
     // per-keystroke / per-open Intl.DateTimeFormat.format() calls; the
-    // per-op timestamps in the preview are still formatted on open, since
-    // most versions are never previewed.
+    // per-op timestamps in the preview are handled separately below,
+    // formatted lazily on first preview since most versions are never
+    // previewed.
     const formattedCreatedAt = versions.map((version) => formatTimestamp(version.created_at));
+    // Per-op preview timestamps have the same panel lifetime, but are only
+    // needed for the one version being previewed -- most versions are never
+    // previewed, so formatting them all up front would waste the work the
+    // version-timestamp cache above just saved. Format a version's op
+    // timestamps lazily on its first preview and cache them keyed by the
+    // version object (WeakMap, so the cache dies with the panel): re-opening
+    // the same version (A -> B -> A) then costs zero Intl format calls
+    // instead of one per op on every open.
+    const formattedOpTimes = new WeakMap();
     // Null-prototype label map: version keys are attacker-influenced strings,
     // so inherited Object.prototype keys must never be readable as labels.
     const labels = state.historyLabels || (state.historyLabels = Object.create(null));
@@ -178,13 +188,18 @@ export function createHistoryUi(ctx) {
       const opsList = document.createElement('ul');
       opsList.className = 'plexiscribe-history-preview-ops';
       const opsFragment = document.createDocumentFragment();
+      let opTimes = formattedOpTimes.get(version);
+      if (!opTimes) {
+        opTimes = version.ops.map((entry) => formatTimestamp(entry.created_at) || 'recent');
+        formattedOpTimes.set(version, opTimes);
+      }
       for (let i = version.ops.length - 1; i >= 0; i -= 1) {
         const entry = version.ops[i];
         const op = entry.op || entry;
         const item = document.createElement('li');
         item.textContent = (op.op_type || 'edit') + ' · ' +
           (entry.actor_id != null ? 'user ' + entry.actor_id : '') + ' · ' +
-          (formatTimestamp(entry.created_at) || 'recent');
+          opTimes[i];
         opsFragment.appendChild(item);
       }
       opsList.appendChild(opsFragment);
