@@ -131,8 +131,13 @@ export function createNotesUi(ctx) {
       x = rect ? rect.left + 16 : x;
       y = rect ? rect.top + Math.min(rect.height || 0, 20) : y;
     }
-    menu.style.left = Math.min(x, window.innerWidth - 180) + "px";
-    menu.style.top = Math.min(y, window.innerHeight - items.length * 34 - 12) + "px";
+    // Floor both axes at the shared 8px inset: on a viewport shorter than
+    // the estimated menu height (items.length * 34 + 12) the Math.min above
+    // alone went negative and clipped the first rows above the viewport.
+    // The CSS cap (max-height: calc(100dvh - 16px) in plexiscribe.css) keeps
+    // the used height inside that same inset pair, so the floored menu fits.
+    menu.style.left = Math.max(8, Math.min(x, window.innerWidth - 180)) + "px";
+    menu.style.top = Math.max(8, Math.min(y, window.innerHeight - items.length * 34 - 12)) + "px";
 
     // Capture the invoking control before focus moves into the menu: a
     // role="menu" is not in the tab order, so Escape is the way out and every
