@@ -1826,6 +1826,23 @@
     font-size: var(--text-xs, 0.75rem);
 }
 
+/* Windows High Contrast / `forced-colors: active`: the "Current" pill in
+   the version history is the borderless accent pill left after the
+   workspace-app-chip and status-badge remaps: it paints its identity only
+   with an author accent wash and ink, with no border on the base pill.
+   forced-colors collapses both to the system Canvas / CanvasText pair, so
+   the pill boundary disappears against the version meta line and the
+   current-version marker reads as plain meta text. Remap the accent ink
+   to Highlight (the system ink the sibling workspace app chip uses) and
+   give the pill a CanvasText edge, after the normal rule. Normal theming
+   is untouched. */
+@media (forced-colors: active) {
+    .plexistash-version-current {
+        border: 1px solid CanvasText;
+        color: Highlight;
+    }
+}
+
 .plexistash-version-compare-table,
 .plexistash-share-matrix table {
     width: 100%;
