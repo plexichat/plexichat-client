@@ -622,15 +622,26 @@
        the shared menu tier like the context menu, emoji picker and voice
        menu. At --z-dropdown (100) the raised drawer would bury it. */
     z-index: var(--z-context-menu);
-    min-width: 200px;
 
-    /* JS right-anchors this fixed menu to the "+" button via
-       `menu.style.right = window.innerWidth - rect.right`, with no left
-       floor. On a narrow viewport the 200px min-width pushes the menu's
-       left edge off-screen and its first items are unreachable. Cap the
-       used width to the viewport minus the 16px gutters used by the other
-       dropdowns (WCAG 1.4.10 reflow). */
+    /* openCreateMenu() in artifacts.js right-anchors this fixed menu to
+       the "+" button and clamps the measured box to an 8px gutter, but
+       clamping an offset cannot shrink the box. The bare 200px min-width
+       defeated the max-width below a 216px viewport (min-width wins over
+       max-width), pushing the left edge off-screen, and there was no
+       max-height or scrollport: the four rows floor at 178px (14px
+       --text-sm at the inherited 1.5 line box plus 10px row padding top
+       and bottom = 41px a row, plus 6px menu padding and 1px borders),
+       past the 164px a 180px-tall viewport offers between the 8px
+       insets, so Upload sat below the fold unreachable. Cap the used
+       width and height to the viewport minus both 8px gutters (vh
+       fallback first, then dvh; the 200px floor capped with min()) and
+       scroll vertically - the components/context-menu.css treatment the
+       voice participant menu also follows (WCAG 1.4.10 reflow). */
+    min-width: min(200px, calc(100vw - 16px));
     max-width: calc(100vw - 16px);
+    max-height: calc(100vh - 16px);
+    max-height: calc(100dvh - 16px);
+    overflow-y: auto;
     background: var(--bg-secondary, #1b1b24);
     border: 1px solid var(--border, #2a2a36);
     border-radius: var(--radius-lg, 12px);

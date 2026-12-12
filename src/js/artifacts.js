@@ -776,8 +776,16 @@ var ArtifactsPane = (function () {
     }
 
     const rect = anchorBtn.getBoundingClientRect();
-    menu.style.top = rect.bottom + 6 + "px";
-    menu.style.right = window.innerWidth - rect.right + "px";
+    // Measure the mounted (CSS-capped) menu and clamp both axes to the
+    // shared 8px gutter: right-anchoring alone can push the left edge
+    // off-screen on narrow viewports, and rect.bottom + 6 with no top
+    // clamp leaves the last items past the fold on short ones. Clamping
+    // an offset cannot shrink the box, so artifacts.css caps the used
+    // width/height first; the floored clamp then keeps that capped box
+    // inside the same inset pair.
+    const menuHeight = menu.offsetHeight;
+    menu.style.top = Math.max(8, Math.min(rect.bottom + 6, window.innerHeight - menuHeight - 8)) + "px";
+    menu.style.right = Math.max(8, window.innerWidth - rect.right) + "px";
 
     const closeMenu = ({ restoreFocus = false } = {}) => {
       document.removeEventListener("click", onDocClick, true);
