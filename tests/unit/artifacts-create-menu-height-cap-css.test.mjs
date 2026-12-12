@@ -43,6 +43,7 @@ const stripComments = (text) => text.replace(/\/\*[\s\S]*?\*\//g, '');
 const css = stripComments(read('src/css/features/artifacts.css'));
 const variables = stripComments(read('src/css/base/variables.css'));
 const artifactsJs = read('src/js/artifacts.js');
+const positioningJs = read('src/js/ui/menu-viewport-clamp.js');
 
 /** Declaration block for an exact single selector (first rule). */
 function blockFor(source, selector) {
@@ -153,16 +154,21 @@ test('the artifacts menu is capped to the viewport on both axes', () => {
 });
 
 test('placement measures the mounted menu and clamps at the 8px gutter', () => {
-    assert.match(artifactsJs, /const menuHeight\s*=\s*menu\.offsetHeight\s*;/,
-        'the mounted menu height is measured after append');
+    assert.match(artifactsJs, /placeMenuInViewport\(menu,\s*anchorBtn\)/,
+        'the pane places its menu through the shared clamp after append');
     assert.match(
-        artifactsJs,
-        /menu\.style\.top\s*=\s*Math\.max\(8,\s*Math\.min\(rect\.bottom\s*\+\s*6,\s*window\.innerHeight\s*-\s*menuHeight\s*-\s*8\)\)/,
-        'top is floored at the gutter and clamped to the bottom edge',
+        positioningJs,
+        /const top\s*=\s*Math\.min\(rect\.bottom\s*\+\s*6,\s*window\.innerHeight\s*-\s*menu\.offsetHeight\s*-\s*gutter\)/,
+        'top clamps to the bottom edge using the mounted menu height',
     );
     assert.match(
-        artifactsJs,
-        /menu\.style\.right\s*=\s*Math\.max\(8,\s*window\.innerWidth\s*-\s*rect\.right\)/,
+        positioningJs,
+        /menu\.style\.top\s*=\s*Math\.max\(gutter,\s*top\)/,
+        'top is floored at the gutter',
+    );
+    assert.match(
+        positioningJs,
+        /menu\.style\.right\s*=\s*Math\.max\(gutter,\s*window\.innerWidth\s*-\s*rect\.right\)/,
         'right is floored at the gutter so the left edge stays on screen',
     );
 });
