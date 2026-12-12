@@ -189,10 +189,18 @@ export function createOpenClose(ctx) {
     } catch (error) {
       console.warn("[Whiteboard] subscribeArtifact failed:", error);
     }
-    if (typeof window.WebSocketManager !== "undefined" &&
-        typeof window.WebSocketManager.sendArtifactOp === "function") {
-      window.WebSocketManager.sendArtifactOp(state.artifactId, "snapshot_request", {});
-    }    if (!state.readOnly) {
+    // Same hazard as the subscribe above: keep this capability check
+    // inside its own try so a throwing accessor/send cannot abort the
+    // open before the timers below start.
+    try {
+      if (typeof window.WebSocketManager !== "undefined" &&
+          typeof window.WebSocketManager.sendArtifactOp === "function") {
+        window.WebSocketManager.sendArtifactOp(state.artifactId, "snapshot_request", {});
+      }
+    } catch (error) {
+      console.warn("[Whiteboard] sendArtifactOp failed:", error);
+    }
+    if (!state.readOnly) {
       startSnapshotTimer();
       startCursorReaper();
       announcePresence();
@@ -548,10 +556,18 @@ export function createOpenClose(ctx) {
     } catch (error) {
       console.warn("[Whiteboard] subscribeArtifact failed:", error);
     }
-    if (typeof window.WebSocketManager !== "undefined" &&
-        typeof window.WebSocketManager.sendArtifactOp === "function") {
-      window.WebSocketManager.sendArtifactOp(state.artifactId, "snapshot_request", {});
-    }    if (!state.readOnly) {
+    // Same hazard as the subscribe above: keep this capability check
+    // inside its own try so a throwing accessor/send cannot abort the
+    // open before the timers below start.
+    try {
+      if (typeof window.WebSocketManager !== "undefined" &&
+          typeof window.WebSocketManager.sendArtifactOp === "function") {
+        window.WebSocketManager.sendArtifactOp(state.artifactId, "snapshot_request", {});
+      }
+    } catch (error) {
+      console.warn("[Whiteboard] sendArtifactOp failed:", error);
+    }
+    if (!state.readOnly) {
       startSnapshotTimer();
       startCursorReaper();
       announcePresence();
