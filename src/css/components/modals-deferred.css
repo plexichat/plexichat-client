@@ -432,15 +432,17 @@
     min-height: 80px;
 }
 
-/* Block uploader checkbox styling */
-#report-content-modal .form-group:has(#report-block-uploader) {
+/* Block uploader checkbox styling. The group carries the
+   `report-block-group` stamp in its template (message-ui.js) instead of
+   a :has(#report-block-uploader) descendant scan. */
+#report-content-modal .form-group.report-block-group {
     margin-top: var(--space-md);
     padding: 12px;
     background: var(--bg-tertiary);
     border-radius: var(--radius);
 }
 
-#report-content-modal .form-group:has(#report-block-uploader) label {
+#report-content-modal .form-group.report-block-group label {
     display: flex;
     align-items: center;
     gap: 8px;

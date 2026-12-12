@@ -61,8 +61,8 @@ function openRegexBuilder() {
         modal.className = 'modal hidden';
         modal.innerHTML = `
             <div class="modal-overlay"></div>
-            <div class="modal-content" style="max-width: 500px;">
-                <div class="modal-header">
+            <div class="modal-content modal-content-has-body" style="max-width: 500px;">
+                <div class="modal-header modal-header-has-close">
                     <h2>Regex Tester (re2)</h2>
                     <button class="close-btn" data-close aria-label="${escapeAttribute(regexTesterCloseLabel())}" title="${escapeAttribute(regexTesterCloseLabel())}">&times;</button>
                 </div>

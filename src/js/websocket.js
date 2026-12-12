@@ -874,7 +874,7 @@ var WebSocketManager = window.WebSocketManager || {
 
         modal.innerHTML = `
             <div class="modal-overlay"></div>
-            <div class="modal-content modal-warning">
+            <div class="modal-content modal-warning modal-content-has-body">
                 <div class="modal-header">
                     <h2>Security Precaution</h2>
                 </div>
@@ -1296,7 +1296,7 @@ var WebSocketManager = window.WebSocketManager || {
         const docsUrl = escapeAttribute(sanitizeUrl(`${serverUrl}/docs`));
         modal.innerHTML = `
             <div class="modal-overlay"></div>
-            <div class="modal-content modal-warning">
+            <div class="modal-content modal-warning modal-content-has-body">
                 <div class="modal-header">
                     <h2><i class="ph ph-warning"></i> Connection Issue</h2>
                 </div>

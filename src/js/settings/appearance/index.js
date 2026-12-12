@@ -72,13 +72,22 @@ function desktopNotificationState() {
  */
 function applyDesktopNotificationState(input, hint) {
     if (!input) return;
+    // Keep the switch label's `toggle-disabled` stamp (inputs.css keys the
+    // dashed/muted cue on it) in step with the input this helper disables,
+    // instead of a :has(input:disabled) scan over every settings toggle.
+    const syncToggleDisabledStamp = () => {
+        const toggle = typeof input.closest === 'function' ? input.closest('.toggle') : null;
+        toggle?.classList?.toggle?.('toggle-disabled', input.disabled === true);
+    };
     const state = desktopNotificationState();
     if (state !== 'denied' && state !== 'unsupported') {
         input.disabled = false;
+        syncToggleDisabledStamp();
         return;
     }
     input.checked = false;
     input.disabled = true;
+    syncToggleDisabledStamp();
     if (hint) {
         hint.textContent = state === 'denied'
             ? 'Desktop notifications are blocked by your browser. Allow them in your browser settings, then reload this page.'

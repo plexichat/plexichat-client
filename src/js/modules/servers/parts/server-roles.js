@@ -171,7 +171,7 @@ function createRoleModal() {
     modal.innerHTML = `
         <div class="modal-overlay"></div>
         <div class="modal-content">
-            <div class="modal-header">
+            <div class="modal-header modal-header-has-close">
                 <h2>Create Role</h2>
                 <button class="close-btn" data-close aria-label="${escapeAttribute(roleModalCloseLabel())}" title="${escapeAttribute(roleModalCloseLabel())}">&times;</button>
             </div>

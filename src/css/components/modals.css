@@ -393,28 +393,31 @@
    header -- with its close button -- and the footer actions scrolled out
    of view and the dialog could only be dismissed by scrolling it first.
    The shared .pcx-dialog-panel already avoids this by making only its
-   body scroll. Mirror that here, scoped by :has(.modal-body) so
-   body-less cards (profile, artifact/whiteboard editors) keep their own
+   body scroll. Mirror that here, scoped by the `modal-content-has-body`
+   class stamped by the markup/JS that builds the frame (and re-synced by
+   ui/modal.js on open) so body-less cards (profile, artifact/whiteboard
+   editors) keep their own
    shell rules untouched: the frame becomes a flex column that clips its
    own overflow, header and actions keep their natural height, and the
    body absorbs the remaining height and is the only scroll region.
    `min-height: 0` is what lets the body actually shrink below its
    content size instead of forcing the frame past its max-height.
-   The descendant form is deliberate: the selector budget rejects a child
-   combinator inside :has(), and .modal-content never nests another
-   .modal-content, so `:has(.modal-body)` selects the same frames. */
-.modal .modal-content:has(.modal-body) {
+   The stamped form is deliberate: a descendant :has(.modal-body) scan
+   over every always-loaded modal frame is the expensive shape the
+   selector budget exists to avoid, and the builders already know
+   whether they emit a body when they stamp the frame. */
+.modal .modal-content.modal-content-has-body {
     display: flex;
     flex-direction: column;
     overflow: hidden;
 }
 
-.modal .modal-content:has(.modal-body) > .modal-header,
-.modal .modal-content:has(.modal-body) > .modal-actions {
+.modal .modal-content.modal-content-has-body > .modal-header,
+.modal .modal-content.modal-content-has-body > .modal-actions {
     flex: 0 0 auto;
 }
 
-.modal .modal-content:has(.modal-body) > .modal-body {
+.modal .modal-content.modal-content-has-body > .modal-body {
     flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;

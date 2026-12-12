@@ -766,7 +766,7 @@ async function openMemberRolesModal(member) {
         modal.innerHTML = `
             <div class="modal-overlay"></div>
             <div class="modal-content">
-                <div class="modal-header">
+                <div class="modal-header modal-header-has-close">
                     <h2 id="role-modal-title">Manage Roles</h2>
                     <button class="close-btn" data-close aria-label="Close manage roles dialog" title="Close manage roles dialog">&times;</button>
                 </div>

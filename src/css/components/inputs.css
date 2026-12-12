@@ -416,7 +416,7 @@ textarea:read-only {
     opacity: 0.5;
 }
 
-.toggle:has(input:disabled) {
+.toggle.toggle-disabled {
     cursor: not-allowed;
 
     /* Opacity on the sibling slider was a literal, not a token-backed ink
@@ -424,7 +424,9 @@ textarea:read-only {
        cursor: the text still read as enabled. Mute the label with a theme
        token and add a dashed outline, a non-colour cue that takes no layout
        space so the 44x24 slider and the label box keep their geometry.
-       Scoped to :has(input:disabled), so enabled toggles are untouched, and
+       Scoped to the `toggle-disabled` class stamped by the code that
+       disables the switch (settings/appearance), so enabled toggles are
+       untouched and no :has() scan runs on the settings list, and
        reset.css's forced-colors GrayText mapping still applies. */
     color: var(--text-muted);
     outline: 1px dashed var(--border-strong);

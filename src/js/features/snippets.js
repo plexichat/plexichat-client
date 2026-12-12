@@ -90,8 +90,8 @@ function ensureModal() {
     modal.className = 'modal hidden';
     modal.innerHTML = `
         <div class="modal-overlay"></div>
-        <div class="modal-content modal-large" role="dialog" aria-modal="true" aria-labelledby="snippets-modal-title">
-            <div class="modal-header">
+        <div class="modal-content modal-large modal-content-has-body" role="dialog" aria-modal="true" aria-labelledby="snippets-modal-title">
+            <div class="modal-header modal-header-has-close">
                 <h2 id="snippets-modal-title"><i class="ph ph-lightning"></i> Saved snippets</h2>
                 <button type="button" class="icon-btn" data-close aria-label="Close snippets">&times;</button>
             </div>

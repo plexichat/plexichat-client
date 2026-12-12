@@ -627,8 +627,8 @@ var PlexiJoin = window.PlexiJoin || {
         modal.className = 'modal remote-user-profile';
         modal.innerHTML = `
             <div class="modal-backdrop"></div>
-            <div class="modal-content">
-                <div class="modal-header">
+            <div class="modal-content modal-content-has-body">
+                <div class="modal-header modal-header-has-close">
                     <div class="user-banner Joined"></div>
                     <div class="user-avatar-large">
                         <img alt="Remote user profile photo">
@@ -948,8 +948,8 @@ var PlexiJoin = window.PlexiJoin || {
 
         panel.innerHTML = `
             <div class="modal-backdrop"></div>
-            <div class="modal-content">
-                <div class="modal-header">
+            <div class="modal-content modal-content-has-body">
+                <div class="modal-header modal-header-has-close">
                     <h2><i class="ph ph-sign-in"></i> Join Connections</h2>
                     <button class="modal-close" type="button" aria-label="Close Join connections" title="Close Join connections">&times;</button>
                 </div>

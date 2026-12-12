@@ -402,9 +402,12 @@ button.cancel-edit,
     text-decoration: none;
 }
 
-/* Theme-next draws a rule under modal headers; when the header is just a
-   close affordance that rule reads as a line under the "×". */
-body.theme-next .modal-header:has(.close-btn, .icon-btn, .modal-close) {
+/* Theme-next draws a rule under modal headers; when the header carries a
+   close affordance that rule reads as a line under the "×". The
+   `modal-header-has-close` class is stamped by the markup/JS that builds
+   the header (and re-synced by ui/modal.js on open) instead of a
+   descendant :has() scan on every modal in the always-loaded sheet. */
+body.theme-next .modal-header.modal-header-has-close {
     border-bottom: 0;
 }
 

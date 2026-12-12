@@ -31,16 +31,16 @@ function blockFor(selector) {
     return css.slice(open + 1, close);
 }
 
-// The selector budget rejects a child combinator inside :has(), and a
-// .modal-content never nests another one, so the descendant form selects the
-// same frames.
-const FRAME = '.modal .modal-content:has(.modal-body)';
+// The frame is scoped by the modal-content-has-body stamp (stamped by the
+// builders and re-synced by ui/modal.js stampModalChrome on open) instead
+// of a descendant :has(.modal-body) scan over every always-loaded frame.
+const FRAME = '.modal .modal-content.modal-content-has-body';
 
 test('app JS emits header/body/actions inside modal-content (non-vacuity)', () => {
     for (const [name, js] of [['modal.js', modalJs], ['bookmarks.js', bookmarksJs]]) {
         const hits = js.match(/class="modal-body"/g) || [];
         assert.ok(hits.length >= 1, `${name} must emit a modal-body region`);
-        assert.match(js, /class="modal-header"/, `${name} must emit a modal-header`);
+        assert.match(js, /class="modal-header[ "]/, `${name} must emit a modal-header`);
         assert.match(js, /class="modal-content/, `${name} must emit a modal-content frame`);
     }
     assert.match(modalJs, /class="modal-actions"/, 'modal.js must emit a modal-actions footer');
@@ -68,9 +68,14 @@ test('header and actions stay pinned outside the scroll region', () => {
 
 test('frame rule stays scoped to dialogs that have a modal-body', () => {
     // Body-less shells (profile card, feature editors) carry their own
-    // overflow rules; the :has(.modal-body) guard must keep them out.
-    assert.match(css, /\.modal \.modal-content:has\(\.modal-body\)/,
-        'frame rule must be guarded by a modal-body');
+    // overflow rules; the stamped modal-content-has-body guard must keep
+    // them out, with no :has() scan left in the sheet.
+    assert.match(css, /\.modal \.modal-content\.modal-content-has-body/,
+        'frame rule must be guarded by the stamped modal-body class');
+    assert.doesNotMatch(css, /:has\(/,
+        'no :has() descendant scan remains in modals.css');
+    assert.match(modalJs, /classList\.toggle\(\s*['"]modal-content-has-body['"]/,
+        'ui/modal.js stamps the guard class from the modal markup');
     assert.doesNotMatch(blockFor('.modal-content'), /display:\s*flex\s*;/,
         'the unscoped base frame must not become a flex column for every modal');
 });

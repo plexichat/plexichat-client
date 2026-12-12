@@ -589,7 +589,7 @@ var ArtifactEditor = (function () {
         modal.innerHTML = `
             <div class="modal-overlay" data-close></div>
             <div class="modal-content artifact-editor-content" role="dialog" aria-modal="true" aria-labelledby="${MODAL_ID}-title">
-                <div class="modal-header artifact-editor-header">
+                <div class="modal-header artifact-editor-header modal-header-has-close">
                     <div class="artifact-editor-title-wrap">
                         <i class="ph ph-code"></i>
                         <h2 id="${MODAL_ID}-title">Artifact Editor</h2>

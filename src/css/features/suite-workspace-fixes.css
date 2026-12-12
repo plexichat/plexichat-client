@@ -698,7 +698,7 @@
     color: var(--text-secondary, #666);
 }
 
-.plexisum-export-option:has(input:disabled) {
+.plexisum-export-option.plexisum-export-option-disabled {
     opacity: 0.55;
     cursor: not-allowed;
 }

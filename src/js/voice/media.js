@@ -447,8 +447,8 @@ async _attemptReconnect() {
         // fresh listeners instead of stacking them across retries.
         modal.innerHTML = `
             <div class="modal-overlay"></div>
-            <div class="modal-content modal-warning">
-                <div class="modal-header">
+            <div class="modal-content modal-warning modal-content-has-body">
+                <div class="modal-header modal-header-has-close">
                     <h2><i class="ph ph-warning"></i> Voice Chat Setup Required</h2>
                     <button class="close-btn" data-close aria-label="Close voice chat setup dialog" title="Close voice chat setup dialog"><i class="ph ph-x"></i></button>
                 </div>
