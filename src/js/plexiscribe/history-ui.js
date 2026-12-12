@@ -103,6 +103,18 @@ export function createHistoryUi(ctx) {
     // the same version (A -> B -> A) then costs zero Intl format calls
     // instead of one per op on every open.
     const formattedOpTimes = new WeakMap();
+    // Row elements have the same panel lifetime: renderList() runs on every
+    // filter keystroke, and a row's elements, listeners, and label field are
+    // pure functions of its (fixed) version, summary, and formatted
+    // timestamp. Cache each built row by version index and re-append the
+    // retained node on later renders instead of rebuilding ~7 elements and
+    // 3 listeners per visible row per keystroke (140 createElement calls
+    // for a 20-version keystroke). The rename handler already refreshes the
+    // retained label/buttons in place, so a reused row never shows a stale
+    // name, and an uncommitted label-field value survives filtering. The
+    // cache dies with the panel and is keyed by index into this panel's
+    // fixed `versions` array.
+    const rowCache = new Map();
     // Null-prototype label map: version keys are attacker-influenced strings,
     // so inherited Object.prototype keys must never be readable as labels.
     const labels = state.historyLabels || (state.historyLabels = Object.create(null));
@@ -221,7 +233,7 @@ export function createHistoryUi(ctx) {
             !(version.actor + ' ' + summary + ' ' + version.label).toLowerCase().includes(needle)) {
           continue;
         }
-        visible.push({ version, summary, formattedTime: formattedCreatedAt[i] });
+        visible.push({ version, summary, formattedTime: formattedCreatedAt[i], index: i });
       }
       const emptyMessage = visible.length ? '' : (versions.length
         ? 'No versions match that filter.'
@@ -248,7 +260,12 @@ export function createHistoryUi(ctx) {
         list.replaceChildren(fragment);
         return;
       }
-      visible.forEach(({ version, summary, formattedTime }) => {
+      visible.forEach(({ version, summary, formattedTime, index }) => {
+        const cachedRow = rowCache.get(index);
+        if (cachedRow) {
+          fragment.appendChild(cachedRow);
+          return;
+        }
         const row = document.createElement('div');
         row.className = 'plexiscribe-history-row';
         const meta = document.createElement('div');
@@ -321,6 +338,7 @@ export function createHistoryUi(ctx) {
         });
         actions.appendChild(labelInput);
         row.appendChild(actions);
+        rowCache.set(index, row);
         fragment.appendChild(row);
       });
       list.replaceChildren(fragment);
