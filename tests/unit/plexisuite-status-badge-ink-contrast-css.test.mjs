@@ -131,7 +131,9 @@ test('every status-badge tone uses themed ink and a themed wash', () => {
     for (const [selector, token] of STATES) {
         const bodies = bodiesFor(LAUNCHER, selector);
         assert.ok(bodies.length >= 1, `missing CSS rule: ${selector}`);
-        const body = bodies[bodies.length - 1];
+        // First body is the normal-theme rule; a later forced-colors block
+        // intentionally remaps the ink to a system colour.
+        const body = bodies[0];
         assert.match(body, new RegExp(`color:\\s*var\\(${token}\\)\\s*;`),
             `${selector} must use ${token} ink`);
         assert.match(body, new RegExp(`background:\\s*color-mix\\(in srgb,\\s*var\\(${token}\\)\\s+12%,\\s*transparent\\)\\s*;`),
