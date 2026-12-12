@@ -462,6 +462,10 @@ function handleChannelDelete(data) {
         window.EmojiPicker?.hide();
         window.StickerPicker?.hide();
         window.ContextMenu?.hide();
+        // Same bypass: the per-channel thread drawer/pane overlays live
+        // outside the containers hidden below and would float over Welcome
+        // still bound to the deleted channel's thread.
+        try { window.closeThreadPanels?.(); } catch { /* thread panels unavailable */ }
         document.getElementById('welcome-screen')?.classList.remove('hidden');
         document.getElementById('messages-list')?.classList.add('hidden');
         document.getElementById('message-input-container')?.classList.add('hidden');

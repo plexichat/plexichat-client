@@ -156,13 +156,13 @@ function focusThreadComposer(drawer) {
     if (input && typeof input.focus === 'function') input.focus();
 }
 
-function closeThreadDrawer(drawer) {
+function closeThreadDrawer(drawer, { restoreFocus = true } = {}) {
     if (!drawer) return;
     drawer.classList.remove('open');
     unregisterHistoryDismiss('thread-drawer');
     const opener = _threadDrawerOpener;
     _threadDrawerOpener = null;
-    restoreOpener(opener);
+    if (restoreFocus) restoreOpener(opener);
 }
 
 // The threads LIST pane is the same kind of overlay as the detail drawer
@@ -172,14 +172,43 @@ function closeThreadDrawer(drawer) {
 // the pane, while Back on an open detail drawer closed it. Route the pane's
 // only close path through here so Back, the close button and a reopen all
 // share one unregister + focus-restore sequence, mirroring closeThreadDrawer.
-function closeThreadsPane(pane) {
+function closeThreadsPane(pane, { restoreFocus = true } = {}) {
     if (!pane) return;
     pane.classList.remove('open');
     unregisterHistoryDismiss('threads-pane');
     const opener = _threadPaneOpener;
     _threadPaneOpener = null;
-    restoreOpener(opener);
+    if (restoreFocus) restoreOpener(opener);
 }
+
+/**
+ * Navigation seam: close both thread overlays without restoring focus to
+ * their openers. Both panels are per-channel — the pane lists the channel
+ * that was current when it opened, and the drawer's reply/join/archive
+ * actions target _activeThreadId, a thread of the outgoing channel's
+ * message — but both are appended outside the messages container a channel
+ * switch repaints, so nothing else closed them: a programmatic switch
+ * (deep link, popstate, notification/bookmark navigation) left the drawer
+ * composing replies to the previous channel's thread over the new channel,
+ * and the pane listing (and creating threads against) a stale mix. Focus
+ * restoration is suppressed because the switch itself owns focus next
+ * (rail activations land in the composer); the recorded openers belong to
+ * the outgoing channel's rows. Exposed on window for the servers module,
+ * mirroring syncThreadCacheOwner, to avoid an import cycle.
+ */
+export function closeThreadPanels() {
+    if (typeof document === 'undefined') return;
+    const drawer = document.getElementById('thread-drawer');
+    if (drawer?.classList?.contains('open')) {
+        closeThreadDrawer(drawer, { restoreFocus: false });
+    }
+    const pane = document.getElementById('threads-pane');
+    if (pane?.classList?.contains('open')) {
+        closeThreadsPane(pane, { restoreFocus: false });
+    }
+    _activeThreadId = null;
+}
+if (typeof window !== 'undefined') window.closeThreadPanels = closeThreadPanels;
 
 // Join/Leave were two always-enabled buttons with no state cue: the panel
 // never said whether the user followed the thread and Join produced no visible

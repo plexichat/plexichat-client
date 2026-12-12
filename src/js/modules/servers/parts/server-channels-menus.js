@@ -141,12 +141,19 @@ async function selectChannel(channelId) {
     // rely on, and a picker's hide() also cancels its pending lazy-chunk
     // show so nothing resurrects it here. Each hide is isolated so a
     // throwing popup cannot abort the switch.
+    //
+    // The thread drawer/pane are the same shape beyond pickers/menus: they
+    // are overlays appended outside the repainted messages container, the
+    // pane lists the outgoing channel's threads, and the drawer's reply
+    // composer still posts to the outgoing channel's thread. Close both
+    // via their window seam (no focus restore: this switch owns focus).
     if (String(oldChannelId ?? '') !== String(channelId)) {
         window.MentionAutocomplete?.hide();
         window.SlashCommands?.hide();
         try { window.EmojiPicker?.hide?.(); } catch { /* emoji picker unavailable */ }
         try { window.StickerPicker?.hide?.(); } catch { /* sticker picker unavailable */ }
         try { window.ContextMenu?.hide?.(); } catch { /* context menu unavailable */ }
+        try { window.closeThreadPanels?.(); } catch { /* thread panels unavailable */ }
     }
     document.querySelector('.edit-indicator')?.remove();
     document.getElementById('message-form')?.classList.remove('editing');
