@@ -1374,6 +1374,7 @@ body.settings-page .onetime-hint {
     align-items: center;
     gap: var(--space-xs);
     flex-shrink: 0;
+
     /* Cap the group at the row width, as `.channel-topic-history-actions`
        (features/channel-topic-history.css), `.bot-actions` /
        `.request-actions` (features/servers.css) and
