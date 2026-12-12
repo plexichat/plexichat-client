@@ -66,8 +66,11 @@
     /* WCAG 1.4.1 (Use of Color): the highlighted suggestion was marked by
        accent fill + white ink alone, which collapses for greyscale /
        colour-blind sighted readers. An inset bar is a shape cue that
-       survives hue loss; the original colour tokens above are untouched. */
-    box-shadow: inset 3px 0 0 var(--color-primary-contrast, #fff);
+       survives hue loss; the accent fill and ink above are untouched and
+       the bar fallback is #000 (black), not #fff: a white fallback bar sat
+       at 1.69:1-2.92:1 on the accent fill, below the 3:1 non-text floor,
+       so the cue vanished if the token was ever absent. */
+    box-shadow: inset 3px 0 0 var(--color-primary-contrast, #000);
 }
 
 /* Windows High Contrast / `forced-colors: active`: the keyboard-selected

@@ -142,3 +142,20 @@ test('on-accent ink clears AA on the accent fill in every theme', () => {
             `--color-primary-contrast on ${theme} --accent failed AA: ${ratio.toFixed(2)}:1`);
     }
 });
+
+test('selected mention shape-cue bar keeps a dark fallback, not white', () => {
+    const sel = accentSelectedRule();
+    assert.match(sel, /box-shadow:\s*inset 3px 0 0 var\(--color-primary-contrast,\s*#000\);/,
+        'the inset shape-cue bar must fall back to black, not white');
+    assert.doesNotMatch(sel, /box-shadow:[^;]*#fff\b/i,
+        'a white fallback bar must not return');
+    // Non-text cue floor is 3:1 against the accent fill. The black bar
+    // (the --color-primary-contrast luminance, 0) clears it via the same
+    // >=4.5:1 ink ratio asserted above; a white bar failed it everywhere.
+    for (const theme of THEMES) {
+        const fill = parseOklch(resolveToken(theme, '--accent'));
+        const whiteRatio = contrast(WHITE, fill);
+        assert.ok(whiteRatio < 3,
+            `${theme}: expected a white bar to fail the 3:1 non-text floor on --accent, got ${whiteRatio.toFixed(2)}:1`);
+    }
+});

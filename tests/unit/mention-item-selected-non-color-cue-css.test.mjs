@@ -29,7 +29,7 @@ const js = readFileSync(
     'utf8',
 );
 
-const CUE = 'box-shadow: inset 3px 0 0 var(--color-primary-contrast, #fff)';
+const CUE = 'box-shadow: inset 3px 0 0 var(--color-primary-contrast, #000)';
 
 /** Declaration body for an exact selector prelude (brace-balanced, grouped-safe). */
 function ruleFor(selector) {
