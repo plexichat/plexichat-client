@@ -10,9 +10,12 @@
 // remaining live mount.
 //
 // It now builds rows (and the empty state) into a detached
-// DocumentFragment and mounts once per render. A 20-version keystroke
-// render drops from 20 live list appends to zero live appends and a
-// single fragment mount. Operation counts are the primary assertions
+// DocumentFragment and mounts once per render with
+// list.replaceChildren(fragment) -- one live mutation that also clears
+// the previous rows, instead of an innerHTML='' clear plus a fragment
+// append. A 20-version keystroke render drops from 20 live list appends
+// (then an innerHTML clear plus a fragment append) to zero live appends
+// and a single replaceChildren mount. Operation counts are the primary assertions
 // (deterministic); all checks are scalar/attribute only -- no DOM
 // deep-diff.
 import test from 'node:test';
@@ -55,17 +58,25 @@ function makeOps(versionCount = 20, opsPerVersion = 2) {
 // detached rows are not list appends. happy-dom re-invokes appendChild
 // per fragment child, so count only the outermost call.
 function countMounts(list) {
-  const counts = { fragmentMounts: 0, liveAppends: 0 };
+  const counts = { mounts: 0, liveAppends: 0 };
   const origAppend = list.appendChild.bind(list);
   let appending = false;
+  let mounting = false;
   list.appendChild = (node) => {
-    if (appending) return origAppend(node);
+    if (appending || mounting) return origAppend(node);
     appending = true;
     try {
-      if (node && node.nodeType === 11) counts.fragmentMounts += 1;
-      else counts.liveAppends += 1;
+      counts.liveAppends += 1;
       return origAppend(node);
     } finally { appending = false; }
+  };
+  const origReplace = list.replaceChildren.bind(list);
+  list.replaceChildren = (...args) => {
+    counts.mounts += 1;
+    mounting = true;
+    try {
+      return origReplace(...args);
+    } finally { mounting = false; }
   };
   return counts;
 }
@@ -85,7 +96,7 @@ test('history rows mount via one fragment with zero live appends per keystroke',
   typeFilter(panel, 'u'); // matches every version; full re-render
 
   assert.equal(counts.liveAppends, 0, 'no per-row appends to the live list');
-  assert.equal(counts.fragmentMounts, 1, 'all rows mount in one fragment insertion');
+  assert.equal(counts.mounts, 1, 'all rows replace the old rows in one replaceChildren mount');
 
   const rows = [...list.querySelectorAll('.plexiscribe-history-row')];
   assert.equal(rows.length, 20);
@@ -103,7 +114,7 @@ test('empty filter result also mounts through the fragment path', () => {
   typeFilter(panel, 'zzz-no-match');
 
   assert.equal(counts.liveAppends, 0);
-  assert.equal(counts.fragmentMounts, 1, 'the empty state mounts via one fragment');
+  assert.equal(counts.mounts, 1, 'the empty state mounts via one replaceChildren');
   assert.equal(list.querySelectorAll('.plexiscribe-history-row').length, 0);
   assert.equal(
     list.querySelector('.plexiscribe-history-empty').textContent,
@@ -120,4 +131,8 @@ test('renderer source keeps the fragment mount and drops live row appends', () =
   assert.equal(src.includes('fragment.appendChild(row)'), true);
   assert.equal(src.includes('list.appendChild(row)'), false,
     'rows are no longer appended to the live list one by one');
+  assert.equal(src.includes('list.replaceChildren(fragment)'), true,
+    'rows mount (and clear) via one replaceChildren per render');
+  assert.equal(src.includes("list.innerHTML = ''"), false,
+    'the live list is no longer cleared with innerHTML per keystroke');
 });

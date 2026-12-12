@@ -84,6 +84,15 @@ export function createHistoryUi(ctx) {
     // predicate and the row renderer used to each repeat on EVERY filter
     // keystroke (O(total ops) per keystroke for an unchanged string).
     const summaries = versions.map((version) => summarizeVersion(version));
+    // Same lifetime argument for the version timestamp text: it is a pure
+    // function of the fixed `version.created_at`, but renderList() runs on
+    // every filter keystroke, the label-change handler repaints it, and
+    // showPreview() formats it again on open. Formatting once here (one
+    // cached Intl formatter, one format per version) removes those
+    // per-keystroke / per-open Intl.DateTimeFormat.format() calls; the
+    // per-op timestamps in the preview are still formatted on open, since
+    // most versions are never previewed.
+    const formattedCreatedAt = versions.map((version) => formatTimestamp(version.created_at));
     // Null-prototype label map: version keys are attacker-influenced strings,
     // so inherited Object.prototype keys must never be readable as labels.
     const labels = state.historyLabels || (state.historyLabels = Object.create(null));
@@ -139,17 +148,19 @@ export function createHistoryUi(ctx) {
     preview.setAttribute('aria-label', 'Version preview');
     panel.appendChild(preview);
 
-    function showPreview(version, summaryText) {
+    function showPreview(version, summaryText, formattedTime) {
       // Build into a detached fragment and mount once: the preview pane is
       // live in the already-mounted panel, so appending each section to it
       // forced repeated style/layout invalidations for nodes built detached
       // anyway. Reuse the summary precomputed for the row (summaries array)
-      // instead of re-walking every op with summarizeVersion() per open.
+      // instead of re-walking every op with summarizeVersion() per open, and
+      // reuse the version timestamp formatted once for the panel instead of
+      // re-formatting it on every open.
       const fragment = document.createDocumentFragment();
       const heading = document.createElement('div');
       heading.className = 'plexiscribe-history-preview-title';
       heading.textContent = version.label + ' · ' +
-        (formatTimestamp(version.created_at) || 'unknown time') + ' · by ' + version.actor;
+        ((formattedTime !== undefined ? formattedTime : formatTimestamp(version.created_at)) || 'unknown time') + ' · by ' + version.actor;
       fragment.appendChild(heading);
 
       const summary = document.createElement('div');
@@ -183,10 +194,10 @@ export function createHistoryUi(ctx) {
     }
 
     function renderList(query) {
-      list.innerHTML = '';
       const needle = String(query || '').trim().toLowerCase();
-      // Carry the precomputed summary alongside each version so the filter
-      // and the row below share one value instead of deriving it twice.
+      // Carry the precomputed summary and formatted timestamp alongside each
+      // version so the filter and the row below share one value instead of
+      // deriving either twice.
       const visible = [];
       for (let i = 0; i < versions.length; i++) {
         const version = versions[i];
@@ -195,7 +206,7 @@ export function createHistoryUi(ctx) {
             !(version.actor + ' ' + summary + ' ' + version.label).toLowerCase().includes(needle)) {
           continue;
         }
-        visible.push({ version, summary });
+        visible.push({ version, summary, formattedTime: formattedCreatedAt[i] });
       }
       const emptyMessage = visible.length ? '' : (versions.length
         ? 'No versions match that filter.'
@@ -205,10 +216,12 @@ export function createHistoryUi(ctx) {
       // empties the text rather than removing the region.
       syncHistoryEmptyStatus(emptyStatus, emptyMessage);
 
-      // Build into a detached fragment and mount once: renderList() runs on
-      // every filter keystroke against the already-mounted panel, so appending
-      // each row to the live list forced O(rows) style/layout invalidations
-      // per keystroke for rows that were built detached anyway.
+      // Build into a detached fragment and mount once with
+      // replaceChildren(fragment): renderList() runs on every filter
+      // keystroke against the already-mounted panel, so clearing with
+      // innerHTML and then appending the fragment forced two live
+      // mutations per keystroke for rows that were built detached anyway.
+      // replaceChildren() swaps the old rows for the new fragment in one.
       const fragment = document.createDocumentFragment();
       if (!visible.length) {
         const empty = document.createElement('p');
@@ -217,10 +230,10 @@ export function createHistoryUi(ctx) {
         // retained emptyStatus region, never to this per-render paragraph.
         empty.textContent = emptyMessage;
         fragment.appendChild(empty);
-        list.appendChild(fragment);
+        list.replaceChildren(fragment);
         return;
       }
-      visible.forEach(({ version, summary }) => {
+      visible.forEach(({ version, summary, formattedTime }) => {
         const row = document.createElement('div');
         row.className = 'plexiscribe-history-row';
         const meta = document.createElement('div');
@@ -228,7 +241,7 @@ export function createHistoryUi(ctx) {
         const displayLabel = labelOf(version, labels);
         const label = document.createElement('span');
         label.className = 'plexiscribe-history-label';
-        label.textContent = displayLabel + (version.created_at ? ' · ' + formatTimestamp(version.created_at) : '');
+        label.textContent = displayLabel + (version.created_at ? ' · ' + formattedTime : '');
         const actor = document.createElement('span');
         actor.className = 'plexiscribe-history-actor';
         actor.textContent = 'by user ' + version.actor + ' · ' + summary;
@@ -242,7 +255,7 @@ export function createHistoryUi(ctx) {
         previewBtn.className = 'btn btn-secondary btn-sm';
         previewBtn.textContent = 'Preview';
         previewBtn.setAttribute('aria-label', 'Preview ' + displayLabel);
-        previewBtn.addEventListener('click', () => showPreview(version, summary));
+        previewBtn.addEventListener('click', () => showPreview(version, summary, formattedTime));
         actions.appendChild(previewBtn);
 
         let restoreBtn = null;
@@ -281,7 +294,7 @@ export function createHistoryUi(ctx) {
             delete labels[versionLabelKey];
           }
           const named = labelOf(version, labels);
-          label.textContent = named + (version.created_at ? ' · ' + formatTimestamp(version.created_at) : '');
+          label.textContent = named + (version.created_at ? ' · ' + formattedTime : '');
           previewBtn.setAttribute('aria-label', 'Preview ' + named);
           // The visible label and the Preview button were refreshed here, but
           // the Restore button and the label field kept the names built from
@@ -295,7 +308,7 @@ export function createHistoryUi(ctx) {
         row.appendChild(actions);
         fragment.appendChild(row);
       });
-      list.appendChild(fragment);
+      list.replaceChildren(fragment);
     }
 
     filter.addEventListener('input', () => renderList(filter.value));

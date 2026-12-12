@@ -48,6 +48,10 @@ class El {
     c.parentNode = this; this.children.push(c); return c;
   }
   append(...cs) { for (const c of cs) this.appendChild(c); }
+  replaceChildren(...cs) {
+    for (const c of [...this.children]) this.removeChild(c);
+    for (const c of cs) this.appendChild(c);
+  }
   removeChild(c) {
     const i = this.children.indexOf(c);
     if (i >= 0) this.children.splice(i, 1);
