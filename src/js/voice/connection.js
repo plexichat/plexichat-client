@@ -56,7 +56,7 @@ _getAudioConstraints() {
          echoCancellation: readStorage('plexichat-echo-cancellation', 'true') !== 'false',
          noiseSuppression: readStorage('plexichat-noise-suppression', 'true') !== 'false',
          autoGainControl: true,
-         acousticDefense: this._acousticDefenseEnabled,
+         acousticDefense: readStorage('plexichat-acoustic-defense', 'false') === 'true',
        };
      },
 

@@ -187,6 +187,14 @@ handleSpeakingUpdate(data) {
 _setupSpeakingDetection() {
          if (!this.localStream) return;
 
+         // Re-read the saved acoustic-defense preference for this
+         // session (setAcousticDefenseEnabled writes storage before
+         // calling here, so a mid-session toggle still takes effect):
+         // the cached flag is otherwise only seeded at init/cleanup,
+         // so a change from another tab after the last cleanup would
+         // leave this session's analyser/threshold on the old value.
+         this._acousticDefenseEnabled = readStorage('plexichat-acoustic-defense', 'false') === 'true';
+
          if (this.speakingCheckInterval) {
              clearInterval(this.speakingCheckInterval);
              this.speakingCheckInterval = null;

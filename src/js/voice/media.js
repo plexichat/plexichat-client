@@ -585,6 +585,12 @@ _cleanup() {
         // have changed without this tab's picker firing (another tab, or
         // settings enumeration clearing a stale saved id).
         this._outputDeviceId = undefined;
+        // Acoustic defense is likewise a saved preference cached on the
+        // manager (seeded in init() and by setAcousticDefenseEnabled):
+        // re-seed it from storage so speaking detection in the next
+        // session does not keep this session's flag when the preference
+        // changed without this tab's toggle firing (another tab).
+        this._acousticDefenseEnabled = readStorage('plexichat-acoustic-defense', 'false') === 'true';
         this._stopConnectionStatsPolling();
         if (this._turnRefreshTimer) {
             clearInterval(this._turnRefreshTimer);
@@ -743,27 +749,23 @@ async setOutputDevice(deviceId) {
     },
 
 setNoiseSuppression(enabled) {
-        this._getAudioConstraints = function() {
-            const mic = readStorage('plexichat-voice-mic', '');
-            return {
-                deviceId: mic ? { exact: mic } : undefined,
-                echoCancellation: readStorage('plexichat-echo-cancellation', 'true') !== 'false',
-                noiseSuppression: enabled,
-                autoGainControl: true
-            };
-        };
+        // Persist the preference and let the base _getAudioConstraints
+        // builder read it (and echo cancellation, and acoustic defense)
+        // fresh from storage on every capture. Installing a
+        // _getAudioConstraints override here captured `enabled` in a
+        // closure that shadowed the base builder for the manager's
+        // whole lifetime -- _cleanup() never removed it -- so later
+        // sessions ignored saved-preference changes made outside this
+        // tab, and the override dropped acousticDefense entirely.
+        writeStorage('plexichat-noise-suppression', enabled ? 'true' : 'false');
     },
 
 setEchoCancellation(enabled) {
-        this._getAudioConstraints = function() {
-            const mic = readStorage('plexichat-voice-mic', '');
-            return {
-                deviceId: mic ? { exact: mic } : undefined,
-                echoCancellation: enabled,
-                noiseSuppression: readStorage('plexichat-noise-suppression', 'true') !== 'false',
-                autoGainControl: true
-            };
-        };
+        // See setNoiseSuppression: persist and let the base builder
+        // re-read the saved preference on every capture instead of
+        // installing a captured-value override that outlived the
+        // session it was toggled in.
+        writeStorage('plexichat-echo-cancellation', enabled ? 'true' : 'false');
     },
 
 setAcousticDefenseEnabled(enabled) {
