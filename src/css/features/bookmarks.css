@@ -126,10 +126,15 @@
     font-size: var(--text-sm);
 }
 
+/* Hover ink/tint use the theme danger tokens, not the hardcoded
+   #ef4444 / rgb(239 68 68) literals -- those fell below WCAG AA on
+   the flat row surfaces in most themes (worst ~1.70:1 on nord
+   --bg-hover). --danger-hover on the 12% --error tint clears AA on
+   every flat surface in every theme, as on .icon-btn.danger. */
 #bookmarks-list .feature-item-remove:hover {
-    background: rgb(239, 68, 68, 0.1);
-    border-color: rgb(239, 68, 68, 0.3);
-    color: #ef4444;
+    background: color-mix(in srgb, var(--error) 12%, transparent);
+    border-color: color-mix(in srgb, var(--error) 30%, transparent);
+    color: var(--danger-hover);
 }
 
 /* ==================== Scheduled messages list ==================== */
