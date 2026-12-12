@@ -42,6 +42,15 @@ export function clearMessageParserRegexes() {
     messageParserRegexStats.builds = 0;
 }
 
+// In-flight invite probes for autoRenderInviteEmbed, keyed by invite code:
+// the same /invite/ link in several messages (or one message re-rendered
+// on the virtual-list scroll) used to spend one getInvite probe per
+// placeholder concurrently. Concurrent renders of one code now share a
+// single probe promise -- each caller still renders its own container
+// from the shared result -- and the entry is released when the probe
+// settles, so a later render probes again exactly as before.
+const inviteEmbedProbeInFlight = new Map();
+
 const MessageParser = {
     _emojiLookupMap: null,
     _emojiLookupServerId: null,
@@ -315,8 +324,22 @@ const MessageParser = {
         // handler explains the parked reason.
         if (isDeadInviteParked(inviteCode)) return;
 
+        // Share one in-flight probe per code across concurrent renders;
+        // the entry drops itself when the probe settles.
+        let probe = inviteEmbedProbeInFlight.get(inviteCode);
+        if (!probe) {
+            probe = window.PlexiAPI.getInvite(inviteCode);
+            inviteEmbedProbeInFlight.set(inviteCode, probe);
+            const releaseProbe = () => {
+                if (inviteEmbedProbeInFlight.get(inviteCode) === probe) {
+                    inviteEmbedProbeInFlight.delete(inviteCode);
+                }
+            };
+            probe.then(releaseProbe, releaseProbe);
+        }
+
         try {
-            const invite = await window.PlexiAPI.getInvite(inviteCode);
+            const invite = await probe;
             if (invite?.error && isDefinitiveInviteRefusal(invite.error)) {
                 parkDeadInvite(inviteCode, describeInviteError(invite.error));
             }
