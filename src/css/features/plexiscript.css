@@ -116,7 +116,10 @@
 
 .plexiscript-tb-btn:active {
   background: var(--accent);
-  color: var(--color-primary-contrast, #fff);
+  /* The fallback is #000 (the --color-primary-contrast luminance), not
+     #fff: white sat below AA on every themed --accent fill, so the
+     pressed toolbar ink vanished if the token was ever absent. */
+  color: var(--color-primary-contrast, #000);
 }
 
 .plexiscript-tb-btn.active {
