@@ -1191,6 +1191,28 @@ body.settings-page.mobile-layout #applications-list .application-actions {
     flex-shrink: 0;
 }
 
+/* Cap the row action group at the row width, as `.device-actions` (below),
+   `.channel-topic-history-actions` (features/channel-topic-history.css),
+   `.bot-actions` / `.request-actions` (features/servers.css) and
+   `.application-actions` (features/messages.css) do: `flex-shrink: 0`
+   sizes the group to its max-content (the Rename and Remove nowrap `.btn`
+   icon buttons on one line), so without a cap -- and without `flex-wrap`
+   -- at row widths narrower than that pair (the settings main after the
+   sidebar/padding at narrow viewports, with the `min-width: 0`
+   `.passkey-info` already shrunk away) the buttons paint past the passkey
+   row instead of stacking inside it. The cap is invisible at wider
+   widths, where max-content is below it, and `justify-content: flex-end`
+   (a no-op at max-content) keeps each internally wrapped button at the
+   right edge the group occupies at wider widths. Scoped to the row: the
+   shared `.passkey-actions` class also styles the `#passkey-actions`
+   footer in settings.html (the Add Passkey button), whose left-aligned
+   placement must not change. */
+.passkey-item .passkey-actions {
+    flex-wrap: wrap;
+    max-width: 100%;
+    justify-content: flex-end;
+}
+
 /* ==================== Help tooltip on narrow settings viewports ====================
    `.setting-tooltip::after` centres a bubble up to 280px wide over an 18px
    help icon. In the mobile layout that icon sits at the left edge of the
