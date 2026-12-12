@@ -59,7 +59,7 @@ async function openPanel(api, opener, open) {
     assert.ok(panel, 'panel mounted');
     const close = panel.querySelector('.plexisum-panel-close');
     assert.ok(close, 'close control exists');
-    assert.equal(document.activeElement, close, 'focus moves to Close on open');
+    assert.ok(document.activeElement === close, 'focus moves to Close on open');
     return { panel, close };
 }
 
@@ -72,7 +72,7 @@ for (const [name, open] of [
         const { panel, close } = await openPanel(api, opener, () => open(api));
         close.click();
         assert.equal(root.contains(panel), false, 'panel detached on close');
-        assert.equal(document.activeElement, opener, 'focus returned to the opener');
+        assert.ok(document.activeElement === opener, 'focus returned to the opener');
     });
 }
 
@@ -82,7 +82,7 @@ test('a detached opener is never refocused when the panel closes', async () => {
     root.removeChild(opener);
     close.click();
     assert.equal(root.contains(panel), false, 'panel detached on close');
-    assert.notEqual(document.activeElement, opener, 'detached opener is not focused');
+    assert.ok(document.activeElement !== opener, 'detached opener is not focused');
 });
 
 test('sharing panel close is idempotent', async () => {
@@ -91,5 +91,5 @@ test('sharing panel close is idempotent', async () => {
     close.click();
     close.click();
     assert.equal(root.contains(panel), false, 'panel stays detached');
-    assert.equal(document.activeElement, opener, 'opener stays focused');
+    assert.ok(document.activeElement === opener, 'opener stays focused');
 });

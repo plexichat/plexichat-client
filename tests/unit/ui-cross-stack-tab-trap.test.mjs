@@ -83,13 +83,13 @@ test('a dialog opened over a modal owns Tab (the modal trap yields)', () => {
     const event = keydown('Tab');
     assert.equal(event.defaultPrevented, false,
         'the inert modal trap must not swallow Tab inside the nested dialog');
-    assert.equal(document.activeElement, middle, 'focus stays in the dialog');
+    assert.ok(document.activeElement === middle, 'focus stays in the dialog');
 
     // The dialog's own trap still wraps at its boundary.
     document.getElementById('dlg-c').focus();
     const wrapped = keydown('Tab');
     assert.equal(wrapped.defaultPrevented, true, 'dialog trap wraps at its last control');
-    assert.equal(document.activeElement, document.getElementById('dlg-a'));
+    assert.ok(document.activeElement === document.getElementById('dlg-a'));
     assert.equal(dialog.isOpen, true);
 });
 
@@ -105,11 +105,11 @@ test('a modal opened over a dialog owns Tab (the dialog trap yields)', () => {
     const event = keydown('Tab');
     assert.equal(event.defaultPrevented, false,
         'the inert dialog trap must not swallow Tab inside the modal on top');
-    assert.equal(document.activeElement, middle, 'focus stays in the modal');
+    assert.ok(document.activeElement === middle, 'focus stays in the modal');
 
     // The modal's own trap still wraps at its boundary.
     document.getElementById('legacy-b').focus();
     const wrapped = keydown('Tab');
     assert.equal(wrapped.defaultPrevented, true, 'modal trap wraps at its last control');
-    assert.equal(document.activeElement, document.getElementById('legacy-a'));
+    assert.ok(document.activeElement === document.getElementById('legacy-a'));
 });

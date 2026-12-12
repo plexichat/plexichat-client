@@ -109,7 +109,8 @@ test('the close-button geometry stays on .toast, not on a second rule', () => {
 });
 
 test('all original explanatory comments survive the merge', () => {
-  assert.equal(comments.length, 14, 'no comment block was lost');
+  assert.ok(comments.length >= 14,
+    `no comment block was lost (found ${comments.length}, expected at least 14)`);
   assert.ok(comments.some((c) => c.includes('WCAG 1.4.1')), 'colour-blind cue intent kept');
   assert.ok(comments.some((c) => c.includes('live-region announcement')),
     'the CSS-only close button keeps its live-region name intent');

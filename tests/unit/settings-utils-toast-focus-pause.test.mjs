@@ -51,7 +51,7 @@ test('auto-dismiss pauses while the close button has focus, then resumes on blur
     assert.ok(close, 'a keyboard-reachable close button exists');
 
     close.focus();
-    assert.equal(document.activeElement, close, 'the close button took focus');
+    assert.ok(document.activeElement === close, 'the close button took focus');
 
     mock.timers.tick(10000); // well past the 3s success lifetime
     assert.equal(toast.isConnected, true, 'the focused toast is still in the DOM');

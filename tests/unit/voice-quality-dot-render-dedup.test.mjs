@@ -48,20 +48,24 @@ function boot() {
     const dot = window.document.querySelector('[data-voice-user="peer-0"] .voice-quality-dot');
     assert.ok(dot, 'quality dot mounted');
 
-    // Count real writes by intercepting the two setters the render path uses.
+    // Count real writes by wrapping the declaration. happy-dom exposes style
+    // properties as proxied data properties, so there is no accessor to
+    // redefine; a Proxy over dot.style observes every assignment instead.
     let writes = 0;
     const style = dot.style;
-    let bgDesc;
-    for (let p = style; p; p = Object.getPrototypeOf(p)) {
-        const d = Object.getOwnPropertyDescriptor(p, 'background');
-        if (d && typeof d.set === 'function') { bgDesc = d; break; }
-    }
-    assert.ok(bgDesc, 'style.background setter found');
-    Object.defineProperty(style, 'background', {
-        configurable: true,
-        get() { return bgDesc.get.call(this); },
-        set(v) { writes += 1; return bgDesc.set.call(this, v); },
+    const countedStyle = new Proxy(style, {
+        set(target, prop, value) {
+            if (prop === 'background') writes += 1;
+            target[prop] = value;
+            return true;
+        },
+        get(target, prop) {
+            const value = Reflect.get(target, prop);
+            return typeof value === 'function' ? value.bind(target) : value;
+        },
     });
+    assert.equal(typeof style.background, 'string', 'the dot carries a live style declaration');
+    Object.defineProperty(dot, 'style', { configurable: true, get: () => countedStyle });
     let saDesc;
     for (let p = dot; p; p = Object.getPrototypeOf(p)) {
         const d = Object.getOwnPropertyDescriptor(p, 'setAttribute');

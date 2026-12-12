@@ -49,6 +49,7 @@ test('custom status pill cannot outgrow the profile card', () => {
 test('live profile renderer paints the raw custom status into #profile-status', () => {
     const js = fs.readFileSync(PROFILE_JS, 'utf8');
     assert.ok(js.includes('profile-status'), '#profile-status is the status sink');
-    assert.ok(js.includes('formatStatusText(status, presence?.custom_status)'), 'custom status is formatted verbatim');
+    assert.match(js, /formatStatusText\(\s*status,\s*presence\?\.custom_status\b/,
+        'custom status is formatted verbatim');
     assert.ok(js.includes('statusEl.textContent = statusText'), 'status text is assigned as text');
 });

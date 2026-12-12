@@ -33,12 +33,17 @@ const deferred = load('components/modals-deferred.css');
 const modals = load('components/modals.css');
 const variables = load('base/variables.css');
 
-/** Declaration block for an exact selector in a stylesheet. */
+/**
+ * Declaration block for an exact selector in a stylesheet. The selector must
+ * start its own line: a plain substring search also matches a longer compound
+ * selector that merely ends with it (`.template-option input:focus-visible +
+ * .template-card`), which yields the wrong rule's declarations.
+ */
 function blockFor(source, selector) {
-    const marker = `${selector} {`;
-    const start = source.indexOf(marker);
-    assert.notEqual(start, -1, `missing CSS rule: ${selector}`);
-    const open = source.indexOf('{', start);
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const match = source.match(new RegExp(`(?:^|\\n)\\s*${escaped}\\s*\\{`));
+    assert.ok(match, `missing CSS rule: ${selector}`);
+    const open = match.index + match[0].length - 1;
     const close = source.indexOf('}', open);
     assert.notEqual(close, -1, `unbalanced CSS block: ${selector}`);
     return source.slice(open + 1, close);

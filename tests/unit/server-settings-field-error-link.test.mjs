@@ -120,6 +120,8 @@ test('the channel and join forms wire their failures to the offending fields', (
   );
   assert.ok(src.includes('flagFieldError("invite-code", "join-server-error", "Invite code is required")'),
     'the empty invite failure must flag the invite field');
-  assert.ok(src.includes('flagFieldError("invite-code", "join-server-error", describeInviteError(takeJoinError()))'),
+  assert.ok(src.includes('const joinError = takeJoinError();'),
+    'the API invite failure must capture the failure reason');
+  assert.ok(src.includes('flagFieldError("invite-code", "join-server-error", describeInviteError(joinError))'),
     'the API invite failure must flag the invite field with the specific reason');
 });

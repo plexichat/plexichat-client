@@ -54,13 +54,13 @@ test('Escape dismisses the resolver, cancels once and restores opener focus', as
     let cancelled = 0;
     const { opener, overlay } = await mount({ onCancel: () => { cancelled += 1; } });
     const first = overlay.querySelector('.psr-all-local');
-    assert.equal(document.activeElement, first, 'focus starts inside the dialog');
+    assert.ok(document.activeElement === first, 'focus starts inside the dialog');
 
     pressEscape(first);
 
     assert.equal(overlay.isConnected, false, 'overlay is removed from the document');
     assert.equal(cancelled, 1, 'Escape cancels exactly once');
-    assert.equal(document.activeElement, opener, 'focus returns to the control that opened it');
+    assert.ok(document.activeElement === opener, 'focus returns to the control that opened it');
 });
 
 test('Cancel keeps the opener as the focus target', async () => {
@@ -71,7 +71,7 @@ test('Cancel keeps the opener as the focus target', async () => {
 
     assert.equal(overlay.isConnected, false);
     assert.equal(cancelled, 1);
-    assert.equal(document.activeElement, opener);
+    assert.ok(document.activeElement === opener);
 });
 
 test('Apply restores opener focus and still resolves every decision', async () => {
@@ -82,5 +82,5 @@ test('Apply restores opener focus and still resolves every decision', async () =
 
     assert.equal(overlay.isConnected, false);
     assert.deepEqual(resolved.map((decision) => decision.choice), ['server']);
-    assert.equal(document.activeElement, opener);
+    assert.ok(document.activeElement === opener);
 });
