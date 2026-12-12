@@ -578,6 +578,13 @@ _cleanup() {
         this._recordingActive = false;
         this._consented = false;
         this._pttMode = false;
+        // Per-session sink record (seeded from the saved speaker or set by
+        // setOutputDevice): restore the unseeded state so the next
+        // session's first peer re-reads the current saved preference
+        // instead of reusing this session's device -- the preference may
+        // have changed without this tab's picker firing (another tab, or
+        // settings enumeration clearing a stale saved id).
+        this._outputDeviceId = undefined;
         this._stopConnectionStatsPolling();
         if (this._turnRefreshTimer) {
             clearInterval(this._turnRefreshTimer);
