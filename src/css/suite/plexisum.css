@@ -1538,13 +1538,23 @@
     background: var(--bg-primary);
 }
 
-/* Workbook ribbon: labelled command groups instead of a 30-button wrap. */
+/* Workbook ribbon: labelled command groups instead of a 30-button wrap.
+   The 4px horizontal padding is load-bearing for keyboard focus: the
+   ribbon is an overflow-x:auto scrollport and its first group has
+   padding-left: 0, so the first .btn sits exactly at the clip edge.
+   The .btn:focus-visible ring (--focus-ring) reaches 4px out, so with
+   0 horizontal padding that button's left arm was clipped whole.
+   4px puts the arm flush inside the clip edge (the suite-ribbon
+   narrow-breakpoint treatment); the 6px vertical padding already
+   clears the same reach, the last group keeps its 12px right padding,
+   and the 4px row gap lets interior side arms reach flush to the
+   neighbouring button. */
 .plexisum-ribbon {
     display: flex;
     align-items: stretch;
     gap: 0;
     overflow-x: auto;
-    padding: 6px 0;
+    padding: 6px 4px;
     border-top: 1px solid var(--border);
     border-bottom: 1px solid var(--border);
 }
