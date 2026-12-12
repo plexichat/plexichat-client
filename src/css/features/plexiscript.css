@@ -517,6 +517,33 @@
   }
 }
 
+/* Keyboard focus for the file tabs. Each tab is a focusable
+   div[role=tab] with a roving tabindex (project-files.js) and had no
+   component :focus-visible rule, so it drew the global outward
+   outline (2px at a 2px offset, reaching 4px out). But
+   .plexiscript-file-tabs is an overflow-x:auto scrollport with a
+   2px gap and 0 bottom padding: the bottom arm is clipped whole at
+   the strip's bottom edge and each side arm is painted over by the
+   neighbouring tab, leaving only the top arm visible. Draw the 2px
+   --ring marker inset inside the tab instead (the PlexiScribe
+   ribbon-tab / emoji-tab treatment for the same geometry); the
+   global forced-colors outline (!important) still wins once shadows
+   are stripped. The .active top edge and the .drop-target leading
+   edge carry box-shadows, so their focused variants restate them
+   alongside the inset ring. */
+.plexiscript-file-tab:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--ring, var(--accent));
+}
+
+.plexiscript-file-tab.active:focus-visible {
+  box-shadow: inset 0 2px 0 var(--accent), inset 0 0 0 2px var(--ring, var(--accent));
+}
+
+.plexiscript-file-tab.drop-target:focus-visible {
+  box-shadow: inset 3px 0 0 var(--accent), inset 0 0 0 2px var(--ring, var(--accent));
+}
+
 .plexiscript-file-tab-label {
   cursor: pointer;
 }
