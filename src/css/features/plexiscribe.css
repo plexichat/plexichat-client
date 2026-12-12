@@ -111,13 +111,23 @@
 
 /* Keyboard focus for the ribbon tablist. wireRibbonActions() in
    plexiscribe/toolbar/actions.js gives each tab `role="tab"` and a roving
-   tabindex, while the `:hover` rule above is the pointer-only cue. This file
-   had no component-level `:focus-visible` rule for the tabs. Draw the shared
-   `--focus-ring` token as a box-shadow so the tab keeps its geometry; no
-   `!important` outline is declared here, so the global forced-colors
-   `:focus-visible { outline: 2px solid CanvasText !important }` still wins. */
+   tabindex, while the `:hover` rule above is the pointer-only cue. The
+   shared `--focus-ring` token is an OUTWARD layered ring reaching 4px
+   out, but .plexiscribe-ribbon-tabs is an overflow-x:auto scrollport
+   with 0 vertical padding and a 0 gap: the tabs sit flush with its
+   top/bottom edges, so both horizontal arms are clipped whole, and
+   each neighbour begins immediately beside the focused tab, painting
+   over its side arms - keyboard focus on the ribbon tabs was
+   effectively invisible. Draw the same 2px --ring marker as an inset
+   shadow inside the tab instead (the emoji-tab / ribbon-btn-in-group
+   treatment for the same clipped geometry): layout-neutral, it cannot
+   be clipped or covered, and the global forced-colors
+   `:focus-visible { outline: 2px solid CanvasText !important }` still
+   wins once shadows are stripped. No tab state carries a box-shadow
+   (hover is background/ink, .active is ink/border/weight), so the
+   inset ring clobbers nothing. */
 .plexiscribe-ribbon-tab:focus-visible {
-  box-shadow: var(--focus-ring);
+  box-shadow: inset 0 0 0 2px var(--ring, var(--accent));
   outline: none;
 }
 
@@ -1568,6 +1578,19 @@
 .plexiscribe-form-actions {
   display: flex;
   justify-content: flex-end;
+  gap: 8px;
+}
+
+/* Legacy dialog action rows (dialogs.js): the Insert/Apply + Cancel pairs
+   (and the Find/Replace button groups) sit in .find-replace-actions, but
+   no rule laid that row out -- the inline-flex .ribbon-btn buttons were
+   concatenated in the markup with no whitespace or gap between them, so
+   they rendered flush-touching, unlike .plexiscribe-form-actions above.
+   Lay the row out as a wrapping flex row with the same 8px gap. */
+.find-replace-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
 }
 
