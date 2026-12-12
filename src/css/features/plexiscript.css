@@ -1006,6 +1006,17 @@
   color: var(--error);
 }
 
+/* Debug workbench watch form (debug-workbench.js): the expression input
+   and its Add submit button are concatenated in the markup with no
+   whitespace between them, and .ps-wb-watch-form had no CSS rule anywhere,
+   so the button rendered flush against the input -- unlike the sibling
+   .plexiscript-debug-watch-add row in the legacy debug panel above, which
+   is a flex row with a 4px gap. Lay the form out the same way. */
+.ps-wb-watch-form {
+  display: flex;
+  gap: 4px;
+}
+
 /* ==================== Responsive ==================== */
 @media (width <= 768px) {
   .plexiscript-toolbar {
