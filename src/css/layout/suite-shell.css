@@ -446,12 +446,15 @@
 
 .suite-ribbon-btn.is-primary {
     background: var(--accent);
-    color: var(--color-primary-contrast);
+    /* Fallback is #000 (the --color-primary-contrast luminance), not
+       inherited --text-primary: near-white page ink sat at 1.38:1-2.30:1
+       on the accent fill in the dark themes if the token was absent. */
+    color: var(--color-primary-contrast, #000);
 }
 
 .suite-ribbon-btn.is-primary:hover {
     background: var(--accent-hover);
-    color: var(--color-primary-contrast);
+    color: var(--color-primary-contrast, #000);
 }
 
 .suite-ribbon-btn:disabled {
