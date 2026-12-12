@@ -137,4 +137,6 @@ test('reopening the modal clears a prior attempt\'s invalid state', () => {
   const body = src.slice(start, src.indexOf('});', start) + 3);
   assert.ok(body.includes("clearFieldError('delete-password', 'delete-account-error')"),
     'the reused form must clear the previous invalid state on open');
+  assert.ok(body.includes("clearFieldError('delete-2fa-code', 'delete-account-error')"),
+    'reopening must also clear the 2FA code field: a generic rejection flags both credential fields, and leaving the code stale-flagged/linked to the cleared alert after form.reset() mislabels a fresh form (sibling settings/account/delete.js clears both on open)');
 });

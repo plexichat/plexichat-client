@@ -188,6 +188,9 @@ function setupDeleteAccount() {
         form.reset();
         if (error) error.textContent = '';
         clearFieldError('delete-password', 'delete-account-error');
+        // A generic rejection flags both credential fields; reopening must
+        // not leave the 2FA code stale-flagged against the cleared alert.
+        clearFieldError('delete-2fa-code', 'delete-account-error');
         if (twofaGroup) {
             const user = window.currentUser || window.AppState?.currentUser || null;
             twofaGroup.style.display = user?.totp_enabled ? 'block' : 'none';
