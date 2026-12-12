@@ -182,3 +182,62 @@ test('the stored server-invite embed renders a parked code as unavailable, not J
         globalThis.AppState.servers = [];
     }
 });
+
+test('the bare-link invite preview renders through the parked-aware embed renderer', async () => {
+    // autoRenderInviteEmbed() rendered its probe result through
+    // MessageRenderer.renderServerInviteEmbed, a delegate that does not
+    // exist on MessageRenderer, so every bare-link invite preview was
+    // blanked -- fresh invites included. It now renders through
+    // MessageParser.renderServerInviteEmbed, which re-checks the
+    // dead-invite registry at render time: a code parked while the probe
+    // was in flight renders Invite unavailable, not an enabled Join.
+    // Scalar string assertions only -- no DOM construction beyond the
+    // container the preview writes into.
+    const { Window } = await import('happy-dom');
+    const win = new Window({ url: 'https://plexichat.example' });
+    globalThis.window = win;
+    globalThis.document = win.document;
+    globalThis.localStorage = win.localStorage;
+    globalThis.AppState = { servers: [] };
+    win.AppState = globalThis.AppState;
+    globalThis.getAvatarColor = () => '#5865f2';
+    win.getAvatarColor = globalThis.getAvatarColor;
+    const { MessageParser } = await import('../../src/js/modules/messages/message-parser.js');
+
+    const mkContainer = (id) => {
+        const el = win.document.createElement('div');
+        el.id = id;
+        el.innerHTML = '<a href="https://plexichat.app/invite/placeholder">placeholder link</a>';
+        win.document.body.appendChild(el);
+        return el;
+    };
+
+    resetDeadInviteParking();
+    try {
+        win.PlexiAPI = {
+            getInvite: async () => ({ server_name: 'Srv', server_id: 's9', member_count: 3 }),
+        };
+        win.joinServer = async () => true;
+        const fresh = mkContainer('invite-embed-fresh');
+        await MessageParser.autoRenderInviteEmbed('invite-embed-fresh', 'freshCode2');
+        assert.equal(fresh.innerHTML.includes('>Join Server<'), true, 'a fresh bare-link invite renders a Join Server preview, not a blank container');
+        assert.equal(fresh.innerHTML.includes('Invite unavailable'), false, 'a fresh bare-link invite is not parked out');
+
+        // Parked while the probe is in flight: the probe resolves valid,
+        // but the render-time registry check must still win over Join.
+        win.PlexiAPI = {
+            getInvite: async (code) => {
+                parkDeadInvite(code, 'This invite has expired. Ask the server owner for a new link.');
+                return { server_name: 'Srv', server_id: 's9', member_count: 3 };
+            },
+        };
+        const raced = mkContainer('invite-embed-raced');
+        await MessageParser.autoRenderInviteEmbed('invite-embed-raced', 'raceCode7');
+        assert.equal(raced.innerHTML.includes('Invite unavailable'), true, 'an invite parked mid-probe renders the unavailable label');
+        assert.equal(raced.innerHTML.includes('disabled'), true, 'an invite parked mid-probe renders a disabled button');
+        assert.equal(raced.innerHTML.includes('>Join Server<'), false, 'an invite parked mid-probe never resurrects an enabled Join button');
+    } finally {
+        resetDeadInviteParking();
+        globalThis.AppState.servers = [];
+    }
+});

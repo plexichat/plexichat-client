@@ -331,9 +331,13 @@ const MessageParser = {
                     fields: [{ name: 'Members', value: String(invite.member_count || '?') }]
                 };
 
-                const html = typeof MessageRenderer !== 'undefined' && MessageRenderer.renderServerInviteEmbed
-                    ? MessageRenderer.renderServerInviteEmbed(embed)
-                    : '';
+                // Render through this parser's own parked-aware embed
+                // renderer. MessageRenderer has no renderServerInviteEmbed
+                // delegate, so routing through it blanked every bare-link
+                // preview; renderServerInviteEmbed re-checks the dead-invite
+                // registry at render time, so an invite parked while the
+                // probe above was in flight renders unavailable, not Join.
+                const html = this.renderServerInviteEmbed(embed);
                 setSafeInnerHtml(container, stripDangerousMarkup(html));
 
                 const btn = container.querySelector('.join-server-btn');
