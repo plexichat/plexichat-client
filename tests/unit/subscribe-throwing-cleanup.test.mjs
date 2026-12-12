@@ -310,6 +310,210 @@ for (const mood of ['open', 'standalone']) {
     });
 }
 
+// The snapshot_request send sits in its own try after the subscribe try
+// (57abc16d): a hazard there must warn-and-continue without rolling back
+// a landed subscribe, so close still unsubscribes exactly once. The
+// window-accessor-at-subscribe tests above only observe the send failing
+// together with the subscribe; these pin the send failing on its own —
+// as a throwing send, a throwing sendArtifactOp accessor, a window
+// accessor that turns hostile between the two reads, or a plain missing
+// send method — at both the main and standalone open sites.
+
+for (const mood of ['open', 'standalone']) {
+    test(`whiteboard ${mood} open survives a throwing sendArtifactOp send and keeps the landed subscription`, () => {
+        const { ctx, calls, api } = whiteboardHarness();
+        if (mood === 'standalone') window.__STANDALONE__ = true;
+        window.ArtifactPanel = { openPanel: () => {}, closePanel: () => {} };
+        const boom = new Error('snapshot send failed');
+        const subs = [];
+        const unsubs = [];
+        const sendAttempts = [];
+        window.WebSocketManager = {
+            subscribeArtifact: (id) => { subs.push(id); },
+            unsubscribeArtifact: (id) => { unsubs.push(id); },
+            sendArtifactOp: (id, op, payload) => { sendAttempts.push([id, op, payload]); throw boom; },
+        };
+        const { warns, restore } = captureWarns();
+        try {
+            assert.doesNotThrow(() => api.openWhiteboard(ARTIFACT, {}));
+            assert.deepEqual(subs, [7], 'the subscribe landed before the snapshot send');
+            assert.equal(ctx.state.subscribed, true,
+                'a failed snapshot send must not roll back the landed subscription');
+            assert.deepEqual(sendAttempts, [[7, 'snapshot_request', {}]],
+                'the snapshot request was attempted exactly once');
+            for (const name of ['startSnapshotTimer', 'startCursorReaper', 'announcePresence']) {
+                assert.equal(calls.includes(name), true, `${name} still runs after the failed snapshot send`);
+            }
+            assert.equal(warns.length, 1);
+            assert.match(String(warns[0][0]), /\[Whiteboard\] sendArtifactOp failed/);
+            assert.equal(warns[0][1], boom);
+            assert.doesNotThrow(() => api.closeWhiteboard());
+            assert.deepEqual(unsubs, [7], 'close unsubscribes the landed subscription exactly once');
+            assert.equal(ctx.state.subscribed, false);
+            assert.equal(ctx.state.closed, true);
+            assert.doesNotThrow(() => api.closeWhiteboard());
+            assert.deepEqual(unsubs, [7], 'a second close does not unsubscribe again');
+            assert.equal(warns.length, 1, 'only the snapshot-send failure warned');
+        } finally {
+            restore();
+            delete window.__STANDALONE__;
+            delete window.ArtifactPanel;
+            window.WebSocketManager = undefined;
+        }
+    });
+
+    test(`whiteboard ${mood} open survives a throwing sendArtifactOp accessor and keeps the landed subscription`, () => {
+        const { ctx, calls, api } = whiteboardHarness();
+        if (mood === 'standalone') window.__STANDALONE__ = true;
+        window.ArtifactPanel = { openPanel: () => {}, closePanel: () => {} };
+        const boom = new Error('send accessor boom');
+        const subs = [];
+        const unsubs = [];
+        window.WebSocketManager = {
+            subscribeArtifact: (id) => { subs.push(id); },
+            unsubscribeArtifact: (id) => { unsubs.push(id); },
+        };
+        Object.defineProperty(window.WebSocketManager, 'sendArtifactOp', {
+            configurable: true,
+            get() { throw boom; },
+        });
+        const { warns, restore } = captureWarns();
+        try {
+            assert.doesNotThrow(() => api.openWhiteboard(ARTIFACT, {}));
+            assert.deepEqual(subs, [7], 'the subscribe landed before the snapshot capability check');
+            assert.equal(ctx.state.subscribed, true,
+                'the throwing send accessor must not roll back the landed subscription');
+            assert.equal(calls.includes('startSnapshotTimer'), true,
+                'timers still start when the snapshot capability check itself throws');
+            assert.equal(warns.length, 1);
+            assert.match(String(warns[0][0]), /\[Whiteboard\] sendArtifactOp failed/);
+            assert.equal(warns[0][1], boom);
+            assert.doesNotThrow(() => api.closeWhiteboard());
+            assert.deepEqual(unsubs, [7], 'close unsubscribes the landed subscription exactly once');
+            assert.equal(ctx.state.subscribed, false);
+            assert.equal(ctx.state.closed, true);
+            assert.equal(warns.length, 1, 'only the snapshot-send hazard warned');
+        } finally {
+            restore();
+            try { delete window.WebSocketManager.sendArtifactOp; } catch { /* manager already replaced */ }
+            delete window.__STANDALONE__;
+            delete window.ArtifactPanel;
+            window.WebSocketManager = undefined;
+        }
+    });
+
+    test(`whiteboard ${mood} open survives the window.WebSocketManager accessor turning hostile between subscribe and snapshot_request`, () => {
+        const { ctx, calls, api } = whiteboardHarness();
+        if (mood === 'standalone') window.__STANDALONE__ = true;
+        window.ArtifactPanel = { openPanel: () => {}, closePanel: () => {} };
+        const boom = new Error('window accessor hostile at snapshot_request');
+        let hostile = false;
+        const subs = [];
+        const unsubs = [];
+        const sendAttempts = [];
+        const manager = {
+            subscribeArtifact: (id) => { subs.push(id); hostile = true; },
+            unsubscribeArtifact: (id) => { unsubs.push(id); },
+            sendArtifactOp: (id, op) => { sendAttempts.push([id, op]); },
+        };
+        Object.defineProperty(window, 'WebSocketManager', {
+            configurable: true,
+            get() { if (hostile) throw boom; return manager; },
+        });
+        const { warns, restore } = captureWarns();
+        try {
+            assert.doesNotThrow(() => api.openWhiteboard(ARTIFACT, {}));
+            assert.deepEqual(subs, [7], 'the subscribe landed while the accessor still answered');
+            assert.equal(ctx.state.subscribed, true,
+                'the hostile re-read at snapshot_request must not roll back the landed subscription');
+            assert.deepEqual(sendAttempts, [], 'the throwing accessor kept the snapshot send from running');
+            assert.equal(calls.includes('startSnapshotTimer'), true,
+                'timers still start after the hostile snapshot re-read');
+            assert.equal(warns.length, 1);
+            assert.match(String(warns[0][0]), /\[Whiteboard\] sendArtifactOp failed/);
+            assert.equal(warns[0][1], boom);
+            delete window.WebSocketManager;
+            window.WebSocketManager = manager;
+            assert.doesNotThrow(() => api.closeWhiteboard());
+            assert.deepEqual(unsubs, [7], 'close unsubscribes the landed subscription exactly once');
+            assert.equal(ctx.state.subscribed, false);
+            assert.equal(ctx.state.closed, true);
+            assert.equal(warns.length, 1, 'only the snapshot-send hazard warned');
+        } finally {
+            restore();
+            try { delete window.WebSocketManager; } catch { /* accessor already replaced */ }
+            delete window.__STANDALONE__;
+            delete window.ArtifactPanel;
+            window.WebSocketManager = undefined;
+        }
+    });
+
+    test(`whiteboard ${mood} open runs without sendArtifactOp (missing send method is not a warning)`, () => {
+        const { ctx, calls, api } = whiteboardHarness();
+        if (mood === 'standalone') window.__STANDALONE__ = true;
+        window.ArtifactPanel = { openPanel: () => {}, closePanel: () => {} };
+        const subs = [];
+        const unsubs = [];
+        window.WebSocketManager = {
+            subscribeArtifact: (id) => { subs.push(id); },
+            unsubscribeArtifact: (id) => { unsubs.push(id); },
+        };
+        const { warns, restore } = captureWarns();
+        try {
+            assert.doesNotThrow(() => api.openWhiteboard(ARTIFACT, {}));
+            assert.deepEqual(subs, [7]);
+            assert.equal(ctx.state.subscribed, true, 'a landed subscribe sets the flag without a send method');
+            assert.equal(calls.includes('startSnapshotTimer'), true, 'timers still start without a send method');
+            assert.equal(warns.length, 0, 'a plain capability miss on the snapshot send is not a warning');
+            assert.doesNotThrow(() => api.closeWhiteboard());
+            assert.deepEqual(unsubs, [7], 'close unsubscribes the landed subscription exactly once');
+            assert.equal(warns.length, 0);
+        } finally {
+            restore();
+            delete window.__STANDALONE__;
+            delete window.ArtifactPanel;
+            window.WebSocketManager = undefined;
+        }
+    });
+}
+
+test('whiteboard standalone close completes teardown when the window.WebSocketManager accessor throws', () => {
+    const { ctx, calls, api } = whiteboardHarness();
+    window.__STANDALONE__ = true;
+    window.ArtifactPanel = { openPanel: () => {}, closePanel: () => { calls.push('closePanel'); } };
+    window.WebSocketManager = {
+        subscribeArtifact: () => {},
+        unsubscribeArtifact: () => {},
+        sendArtifactOp: () => {},
+    };
+    const { warns, restore } = captureWarns();
+    try {
+        assert.doesNotThrow(() => api.openWhiteboard(ARTIFACT, {}));
+        assert.equal(ctx.state.subscribed, true, 'the standalone subscribe landed');
+        const boom = new Error('window accessor boom at close');
+        Object.defineProperty(window, 'WebSocketManager', {
+            configurable: true,
+            get() { throw boom; },
+        });
+        assert.doesNotThrow(() => api.closeWhiteboard());
+        assert.equal(ctx.state.subscribed, false, 'flag cleared despite the throwing accessor');
+        assert.equal(ctx.state.closed, true, 'teardown still completes');
+        assert.equal(ctx.state.artifactId, null);
+        assert.equal(ctx.state.peers.size, 0, 'peers cleared');
+        assert.equal(calls.includes('stopStageResizeObserver'), true, 'resize observer still stopped');
+        assert.equal(calls.includes('closePanel'), true, 'panel still closed');
+        assert.equal(warns.length, 1);
+        assert.match(String(warns[0][0]), /\[Whiteboard\] unsubscribeArtifact failed/);
+        assert.equal(warns[0][1], boom);
+    } finally {
+        restore();
+        try { delete window.WebSocketManager; } catch { /* accessor already replaced */ }
+        delete window.__STANDALONE__;
+        delete window.ArtifactPanel;
+        window.WebSocketManager = undefined;
+    }
+});
+
 function closedWhiteboardHarness() {
     const { ctx, calls, api } = whiteboardHarness();
     Object.assign(ctx.state, {
