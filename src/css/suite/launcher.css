@@ -566,6 +566,23 @@
     background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
+/* Windows High Contrast / `forced-colors: active`: the workspace app chip
+   is the sibling pill of `.plexisuite-status-badge` in the workspace
+   heading, but unlike that pill it received no forced-colors remap. It
+   paints its identity only with an author accent wash and ink, with no
+   border on the base pill. forced-colors collapses both to the system
+   Canvas / CanvasText pair, so the chip boundary disappears against the
+   heading and the chip reads as plain title text. Remap the accent ink to
+   Highlight (the system ink the sibling status pills use for their
+   good/active tone) and give the chip a CanvasText edge. Normal theming
+   is untouched. */
+@media (forced-colors: active) {
+    .plexisuite-workspace-app-chip {
+        border: 1px solid CanvasText;
+        color: Highlight;
+    }
+}
+
 .plexisuite-workspace-actions {
     display: flex;
     align-items: center;
