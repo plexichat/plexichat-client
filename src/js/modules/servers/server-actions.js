@@ -165,21 +165,38 @@ async function updateServer(serverId, data) {
     return result;
 }
 
+// Module-scoped per-code in-flight set, mirroring the guarded twin in
+// parts/server-membership.js: this redemption path is re-exported via
+// the modules/servers/__init__.js barrel and installs itself as
+// window.joinServer, and its callers (join modal, in-message buttons,
+// both QR scanners, deep-link handleInviteCode) guard only locally, so
+// a cross-entry duplicate (Enter re-submit, QR scan racing an embed
+// click) must not spend a second redeem attempt on the same normalized
+// code. The duplicate resolves null promptly while the first caller
+// owns the toast/selection; a transport rejection still propagates and
+// the entry is released in `finally` so a later retry may redeem again.
+const joinServerInFlight = new Set();
+
 async function joinServer(inviteCode) {
     const code = inviteCode.replace(/.*\/invite\//, '').trim();
+    if (joinServerInFlight.has(code)) return null;
+    joinServerInFlight.add(code);
+    try {
+        const result = await PlexiAPI.joinServer(code);
+        if (result.error) {
+            setLastJoinError(result.error);
+            window.showToast('Failed to join server: ' + describeInviteError(result.error), 'error');
+            return null;
+        }
 
-    const result = await PlexiAPI.joinServer(code);
-    if (result.error) {
-        setLastJoinError(result.error);
-        window.showToast('Failed to join server: ' + describeInviteError(result.error), 'error');
-        return null;
+        setLastJoinError(null);
+        window.showToast('Joined server!', 'success');
+        await window.loadServers();
+        if (result.server_id) window.selectServer(result.server_id);
+        return result;
+    } finally {
+        joinServerInFlight.delete(code);
     }
-
-    setLastJoinError(null);
-    window.showToast('Joined server!', 'success');
-    await window.loadServers();
-    if (result.server_id) window.selectServer(result.server_id);
-    return result;
 }
 
 async function handleInviteCode(code) {
