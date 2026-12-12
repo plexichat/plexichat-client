@@ -35,6 +35,7 @@ export async function openPersonalNotes() {
 
     // Fallback to local storage if server doesn't support notes
     const localNotesId = 'personal-notes';
+    const previousChannelId = AppState.currentChannel?.id;
     AppState.currentChannel = {
         id: localNotesId,
         channel_type: 'notes',
@@ -46,6 +47,13 @@ export async function openPersonalNotes() {
     // debounce / blur dismissal timers.
     window.MentionAutocomplete?.hide();
     window.SlashCommands?.hide();
+    // Same bypass: the per-channel thread drawer/pane live outside the
+    // repainted messages container and would float over Personal Notes
+    // still bound to the outgoing channel's thread. Close them on a real
+    // switch only, mirroring selectChannel's same-channel reselect.
+    if (String(previousChannelId ?? '') !== localNotesId) {
+        try { window.closeThreadPanels?.(); } catch { /* thread panels unavailable */ }
+    }
 
     document.getElementById('content-title').textContent = 'Personal Notes';
     document.getElementById('welcome-screen')?.classList.add('hidden');
