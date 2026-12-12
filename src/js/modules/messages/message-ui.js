@@ -1358,6 +1358,22 @@ window.MessageUI = window.MessageUI || (function () {
         renderSearchResults(messages) {
             const container = document.getElementById("search-results");
             if (!container) return;
+            // Every render below replaces the row nodes (the empty branch
+            // wipes them outright), so a result row holding focus would be
+            // detached and keyboard focus dumped on <body> -- the same
+            // rebuild loss renderSuggestions guards against for the
+            // suggestion strip, reachable here when a debounced search
+            // lands after the user Tabbed into the results. Capture the
+            // focused row's stable message id and index first; focus
+            // outside the list is never touched or stolen.
+            const activeBeforeRender = document.activeElement;
+            const focusedRowBefore = (activeBeforeRender && activeBeforeRender.classList?.contains("search-result") && container.contains(activeBeforeRender))
+                ? activeBeforeRender
+                : null;
+            const focusedMessageId = focusedRowBefore?.dataset?.messageId || null;
+            const focusedRowIndex = focusedRowBefore
+                ? [...container.querySelectorAll(".search-result")].indexOf(focusedRowBefore)
+                : -1;
             // Observe the owner at point of use so a same-tab account switch
             // clears a prior account's count even without the shared hook, then
             // mirror the count into the persistent polite live region.
@@ -1367,6 +1383,9 @@ window.MessageUI = window.MessageUI || (function () {
                 container.removeAttribute("role");
                 container.removeAttribute("aria-label");
                 container.innerHTML = '<div class="empty-state"><p>No messages found.</p></div>';
+                // The focused row is gone with the wipe; hand focus to the
+                // search field that owns this listbox instead of <body>.
+                if (focusedRowBefore) document.getElementById("search-input")?.focus?.();
                 return;
             }
             // Bound the DOM this server-controlled response can create. The
@@ -1494,6 +1513,20 @@ window.MessageUI = window.MessageUI || (function () {
                     syncSelected();
                 });
             });
+            if (focusedRowBefore) {
+                // Restore through the roving controller so the rebuilt row
+                // also takes the tab stop (and aria-selected via the focus
+                // sync) and arrow/Enter handling resumes from it, not from
+                // the first row: same message id if it survived, else the
+                // row clamped into the removed row's place.
+                const sameRowIndex = focusedMessageId
+                    ? rows.findIndex((el) => (el.dataset?.messageId || null) === focusedMessageId)
+                    : -1;
+                const restoreIndex = sameRowIndex >= 0
+                    ? sameRowIndex
+                    : Math.min(Math.max(focusedRowIndex, 0), rows.length - 1);
+                if (restoreIndex >= 0) roving.focusAt(restoreIndex);
+            }
         },
 
         updateTypingIndicator() {
