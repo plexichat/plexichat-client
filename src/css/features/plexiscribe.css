@@ -1645,6 +1645,17 @@
   gap: 8px;
 }
 
+/* Legacy dialog field rows (dialogs.js): each .find-replace-row pairs a
+   <label> with its input/select, concatenated in the markup with no
+   whitespace between them, and no rule laid the row out -- so the field
+   rendered flush against its label, unlike .plexiscribe-form-actions
+   above. Lay the row out as a flex row with the same 8px gap. */
+.find-replace-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .pcx-dialog.plexiscribe-form-dialog .pcx-dialog-footer:empty {
   display: none;
 }
