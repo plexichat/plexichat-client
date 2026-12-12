@@ -1352,6 +1352,23 @@ body.settings-page .onetime-hint {
     align-items: center;
     gap: var(--space-xs);
     flex-shrink: 0;
+    /* Cap the group at the row width, as `.channel-topic-history-actions`
+       (features/channel-topic-history.css), `.bot-actions` /
+       `.request-actions` (features/servers.css) and
+       `.application-actions` (features/messages.css) do: `flex-shrink: 0`
+       sizes it to its max-content (Rename + Forget on one line, both
+       nowrap `.btn` labels), so without a cap -- and without `flex-wrap`
+       -- at row widths narrower than that pair (the settings main at a
+       320px viewport, after the sidebar/padding, with the `min-width: 0`
+       `.session-info` already shrunk away) the buttons paint past the
+       session card instead of stacking inside it. The cap is invisible
+       at wider widths, where max-content is below it, and
+       `justify-content: flex-end` (a no-op at max-content) keeps each
+       internally wrapped button at the right edge the group occupies at
+       wider widths. */
+    flex-wrap: wrap;
+    max-width: 100%;
+    justify-content: flex-end;
 }
 
 /* ==================== Passkey row icon ====================
