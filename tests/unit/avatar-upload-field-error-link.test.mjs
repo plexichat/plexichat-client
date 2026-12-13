@@ -59,6 +59,10 @@ for (const [label, src] of [['settings/profile/index.js', P1], ['modules/setting
       `${label} must clear stale invalid state on a fresh pick`,
     );
     assert.ok(
+      src.includes("clearFieldError('avatar-input', 'avatar-error')"),
+      `${label} must also clear the preview-modal upload-rejection state on a fresh pick: a failed upload flags the same picker against #avatar-error, and reopening the reused preview modal without clearing it leaves the picker aria-invalid/linked to the stale message (both wiring paths share the one preview modal)`,
+    );
+    assert.ok(
       src.includes("flagFieldError('avatar-input', 'avatar-input-error', message)"),
       `${label} must flag/link/announce the rejected file`,
     );

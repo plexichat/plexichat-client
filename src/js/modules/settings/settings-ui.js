@@ -315,6 +315,10 @@ function setupAvatar() {
         if (!file) return;
         // A fresh pick clears any stale invalid state left by a rejected file.
         clearFieldError('avatar-input', 'avatar-input-error');
+        // An upload rejection in the preview modal leaves the same picker
+        // linked to #avatar-error; a new file must clear that state too
+        // before the reused modal reopens (settings/profile/index.js does).
+        clearFieldError('avatar-input', 'avatar-error');
         if (file.size > 5 * 1024 * 1024) {
             const message = 'Avatar must be less than 5MB';
             flagFieldError('avatar-input', 'avatar-input-error', message);
