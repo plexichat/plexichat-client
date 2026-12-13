@@ -141,8 +141,11 @@ const ServerQRScanner = {
 
         console.log('Server QR Code detected:', redactInviteCodeForLog(data));
 
-        // Check if it's a valid invite URL
-        const inviteMatch = data.match(/\/invite\/([a-zA-Z0-9]+)/);
+        // Check if it's a valid invite URL. Codes are token_urlsafe
+        // ([A-Za-z0-9_-]): an alphanumeric-only capture truncated the
+        // code at its first '-'/'_', redeeming a nonexistent prefix and
+        // bypassing the dead-invite park keyed by the full code.
+        const inviteMatch = data.match(/\/invite\/([A-Za-z0-9_-]+)/);
         if (inviteMatch) {
             const inviteCode = inviteMatch[1];
 
