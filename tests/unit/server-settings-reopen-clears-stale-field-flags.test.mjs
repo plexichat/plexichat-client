@@ -27,13 +27,21 @@ const automodSrc = readFileSync(
   new URL('../../src/js/modules/servers/parts/server-automod.js', import.meta.url),
   'utf8',
 );
+// The stale-flag clears live in their own module; the per-open block calls it.
+const resetSrc = readFileSync(
+  new URL('../../src/js/modules/servers/parts/server-settings-form-reset.js', import.meta.url),
+  'utf8',
+);
 
 function reopenBlock() {
   const start = uiSrc.indexOf('// Populate form with current values');
   assert.ok(start >= 0, 'the per-open populate block must exist');
   const end = uiSrc.indexOf('// Hide tabs based on permissions', start);
   assert.ok(end > start, 'the populate block must end before the tab gate');
-  return uiSrc.slice(start, end);
+  const block = uiSrc.slice(start, end);
+  assert.ok(block.includes('resetServerSettingsFormState()'),
+    'the per-open populate block must reset the stale sub-form state');
+  return `${block}\n${resetSrc}`;
 }
 
 test('reopening server settings clears stale webhook and bot-request flags', () => {
