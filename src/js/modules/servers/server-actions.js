@@ -5,7 +5,7 @@
  */
 
 import { describeInviteError, isDefinitiveInviteRefusal, setLastJoinError, takeJoinError } from './invite-error.js';
-import { deadInviteParkingMessage, getSharedInviteProbe, isDeadInviteParked, parkDeadInvite } from './join-button-feedback.js';
+import { deadInviteParkingMessage, getSharedInviteProbe, isDeadInviteParked, normalizeInviteCode, parkDeadInvite } from './join-button-feedback.js';
 
 /** Server template definitions */
 const SERVER_TEMPLATES = {
@@ -178,7 +178,10 @@ async function updateServer(serverId, data) {
 const joinServerInFlight = new Set();
 
 async function joinServer(inviteCode) {
-    const code = inviteCode.replace(/.*\/invite\//, '').trim();
+    // normalizeInviteCode, not a bare prefix strip: a punctuated or
+    // query-carrying form pasted into the join field must redeem the
+    // bare code, exactly as the dead-invite registry keys it.
+    const code = normalizeInviteCode(inviteCode);
     if (joinServerInFlight.has(code)) return null;
     joinServerInFlight.add(code);
     try {
@@ -215,7 +218,7 @@ const handleInviteCodeInFlight = new Set();
 async function handleInviteCode(code) {
     if (!code) return;
 
-    const inviteCode = code.replace(/.*\/invite\//, '').trim();
+    const inviteCode = normalizeInviteCode(code);
 
     // An invite already parked as dead this session (message button, QR
     // scan, join modal) must not be re-probed, re-confirmed, or re-redeemed

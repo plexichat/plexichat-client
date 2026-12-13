@@ -293,9 +293,13 @@ const MessageParser = {
                 // (the QR scanners capture exactly that charset), so strip
                 // the trailing punctuation/slash/closers or the probe looks
                 // up a code that never existed and the preview stays blank.
+                // One combined pass keeps the slash in the same class, so
+                // interleaved "CODE1./" cannot strand the period, and
+                // backtick/star/tilde/angle wrappers (code spans, emphasis,
+                // <autolinks>) strip with the sentence punctuation. Mirrors
+                // normalizeInviteCode in join-button-feedback.js.
                 const inviteCode = url.split('/invite/').pop().split(/[?#]/)[0]
-                    .replace(/[.,!?;:'")\]}]+$/, '')
-                    .replace(/\/+$/, '');
+                    .replace(/[/.,!?;:'")\]}>*`~_]+$/, '');
                 if (inviteCode && inviteCode.length >= 4) {
                     const placeholderId = `invite-embed-${Math.random().toString(36).substr(2, 9)}`;
                     setTimeout(() => this.autoRenderInviteEmbed(placeholderId, inviteCode), 0);

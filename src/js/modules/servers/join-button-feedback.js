@@ -46,13 +46,18 @@ export function normalizeInviteCode(value) {
   // Also drop a query/fragment and trailing punctuation/slash: a code
   // pasted or linkified out of a sentence (".../invite/CODE1.") or with a
   // trailing slash must key to the same park as the bare code, or the
-  // dead-invite registry is bypassed by punctuation alone.
+  // dead-invite registry is bypassed by punctuation alone. The trailing
+  // class is one combined pass (slash included) so interleaved forms
+  // like "CODE1./" or "CODE1)/" cannot leave punctuation behind after a
+  // slash-only second pass; backtick/star/tilde/angle wrappers from
+  // markdown emphasis, code spans and <autolinks> ride along too.
+  // Leading wrappers ("(CODE1", "`CODE1", '"CODE1"') strip the same way.
   return String(value ?? '')
     .replace(/.*\/invite\//, '')
     .trim()
+    .replace(/^[([{<'"`*~>]+/, '')
     .split(/[?#]/)[0]
-    .replace(/[.,!?;:'")\]}]+$/, '')
-    .replace(/\/+$/, '');
+    .replace(/[/.,!?;:'")\]}>*`~_]+$/, '');
 }
 
 /**

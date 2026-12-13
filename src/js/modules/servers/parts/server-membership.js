@@ -16,6 +16,7 @@ import {
 } from './server-join-ui.js';
 
 import { describeInviteError, setLastJoinError } from '../invite-error.js';
+import { normalizeInviteCode } from '../join-button-feedback.js';
 import { markInviteConfirmationLive } from './invite-sent-live.js';
 import { applyInviteTabSemantics } from './invite-tab-semantics.js';
 
@@ -442,7 +443,10 @@ async function sendInviteToFriend(userId, username, serverId) {
 const joinServerInFlight = new Set();
 
 async function joinServer(inviteCode) {
-    const code = inviteCode.replace(/.*\/invite\//, '').trim();
+    // normalizeInviteCode, not a bare prefix strip: a punctuated or
+    // query-carrying form pasted into the join field must redeem the
+    // bare code, exactly as the dead-invite registry keys it.
+    const code = normalizeInviteCode(inviteCode);
     if (joinServerInFlight.has(code)) return null;
     joinServerInFlight.add(code);
     try {

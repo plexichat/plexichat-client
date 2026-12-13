@@ -40,7 +40,7 @@ import {
 } from './server-membership.js';
 
 import { describeInviteError, isDefinitiveInviteRefusal, takeJoinError } from '../invite-error.js';
-import { deadInviteParkingMessage, getSharedInviteProbe, isDeadInviteParked, parkDeadInvite } from '../join-button-feedback.js';
+import { deadInviteParkingMessage, getSharedInviteProbe, isDeadInviteParked, normalizeInviteCode, parkDeadInvite } from '../join-button-feedback.js';
 
 async function refreshUnreadCounts() {
     const result = await PlexiAPI.getAllUnreadCounts();
@@ -380,7 +380,7 @@ const handleInviteCodeInFlight = new Set();
 
 async function handleInviteCode(code) {
     if (!code) return;
-    const inviteCode = code.replace(/.*\/invite\//, '').trim();
+    const inviteCode = normalizeInviteCode(code);
     // An invite already parked as dead this session (message button, QR
     // scan, join modal) must not be re-probed, re-confirmed, or re-redeemed
     // via a deep link: explain the recorded reason and stop.
