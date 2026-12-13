@@ -792,12 +792,15 @@
 
 .plexistash-command.is-primary {
     background: var(--accent);
-    color: var(--color-primary-contrast, #fff);
+    /* Fallback is #000 (the --color-primary-contrast luminance), not
+       #fff: white sat at 1.69:1-2.92:1 on the accent fill in every
+       theme if the token was absent, below WCAG AA. */
+    color: var(--color-primary-contrast, #000);
 }
 
 .plexistash-command.is-primary:hover {
     background: var(--accent-strong, var(--accent));
-    color: var(--color-primary-contrast, #fff);
+    color: var(--color-primary-contrast, #000);
 }
 
 .plexistash-command i {
