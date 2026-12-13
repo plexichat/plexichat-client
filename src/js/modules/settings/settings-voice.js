@@ -91,7 +91,12 @@ function setupVoiceSettings() {
         if (typeof VoiceManager !== 'undefined') VoiceManager.setAcousticDefenseEnabled?.(e.target.checked);
         window.showToast('Acoustic defense ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
     });
-    const savedAcousticDefense = readStorage('plexichat-acoustic-defense') !== 'false';
+    // Acoustic defense is opt-in: an unsaved preference means off, the
+    // same reading the voice constraint builder uses with its 'false'
+    // fallback. `!== 'false'` with no fallback seeded the toggle on for
+    // a never-saved preference (missing key reads null) while fresh
+    // sessions captured with it off.
+    const savedAcousticDefense = readStorage('plexichat-acoustic-defense', 'false') === 'true';
     if (acousticDefenseToggle) acousticDefenseToggle.checked = savedAcousticDefense;
 }
 
