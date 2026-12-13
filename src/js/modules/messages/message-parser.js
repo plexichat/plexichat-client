@@ -5,7 +5,7 @@
  */
 
 import { escapeHtml, sanitizeCssColor, setSafeInnerHtml, stripDangerousMarkup, sanitizeMessageHtml } from './message-sanitize.js';
-import { JOIN_BUTTON_LABELS, runJoinRequest, applyDeadInviteParking, isDeadInviteParked, parkDeadInvite } from '../servers/join-button-feedback.js';
+import { JOIN_BUTTON_LABELS, runJoinRequest, applyDeadInviteParking, getSharedInviteProbe, isDeadInviteParked, parkDeadInvite } from '../servers/join-button-feedback.js';
 import { describeInviteError, isDefinitiveInviteRefusal } from '../servers/invite-error.js';
 import { bindOpenServerButtons } from './server-invite-actions.js';
 import { pollOptionTabStop } from './poll-roving-tabindex.js';
@@ -41,15 +41,6 @@ export function clearMessageParserRegexes() {
     _messageParserRegexes = null;
     messageParserRegexStats.builds = 0;
 }
-
-// In-flight invite probes for autoRenderInviteEmbed, keyed by invite code:
-// the same /invite/ link in several messages (or one message re-rendered
-// on the virtual-list scroll) used to spend one getInvite probe per
-// placeholder concurrently. Concurrent renders of one code now share a
-// single probe promise -- each caller still renders its own container
-// from the shared result -- and the entry is released when the probe
-// settles, so a later render probes again exactly as before.
-const inviteEmbedProbeInFlight = new Map();
 
 const MessageParser = {
     _emojiLookupMap: null,
@@ -333,19 +324,11 @@ const MessageParser = {
         // handler explains the parked reason.
         if (isDeadInviteParked(inviteCode)) return;
 
-        // Share one in-flight probe per code across concurrent renders;
-        // the entry drops itself when the probe settles.
-        let probe = inviteEmbedProbeInFlight.get(inviteCode);
-        if (!probe) {
-            probe = window.PlexiAPI.getInvite(inviteCode);
-            inviteEmbedProbeInFlight.set(inviteCode, probe);
-            const releaseProbe = () => {
-                if (inviteEmbedProbeInFlight.get(inviteCode) === probe) {
-                    inviteEmbedProbeInFlight.delete(inviteCode);
-                }
-            };
-            probe.then(releaseProbe, releaseProbe);
-        }
+        // Share one in-flight probe per code across concurrent renders
+        // and across surfaces (a deep-link handling racing this render
+        // probes the same code); the shared entry drops itself when
+        // the probe settles. See getSharedInviteProbe.
+        const probe = getSharedInviteProbe(inviteCode, (inviteCode) => window.PlexiAPI.getInvite(inviteCode));
 
         try {
             const invite = await probe;

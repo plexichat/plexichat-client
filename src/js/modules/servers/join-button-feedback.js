@@ -119,6 +119,56 @@ export function resetDeadInviteParking() {
   deadInviteParking.clear();
 }
 
+// In-flight invite probes shared by every surface that looks an invite up
+// before showing it: the bare-link embed preview probes in
+// autoRenderInviteEmbed, the deep-link twin handlers probe before asking
+// to confirm. Each path deduplicated only itself, so an embed render and
+// a deep-link handling for the same code in flight at once (or the two
+// deep-link twins' callers) each spent their own getInvite probe, and a
+// deep-link probe started just after an embed probe still asked the
+// server again. Concurrent lookups of one normalized code now share a
+// single probe promise -- each caller still acts on the shared result
+// (renders its embed, confirms, redeems) -- and the entry is released
+// when the probe settles, so a later lookup probes again exactly as
+// before. A factory that throws synchronously becomes the shared
+// rejected probe instead of escaping before any caller awaited it.
+const inviteProbeInFlight = new Map();
+
+/**
+ * Run (or join) the one in-flight invite probe for a code.
+ *
+ * @param {unknown} code - bare code or /invite/ link form
+ * @param {(inviteCode: string) => Promise<*>} probeInvite - the caller's
+ *   own getInvite-shaped lookup, invoked only when no probe for the
+ *   normalized code is already in flight
+ * @returns {Promise<*>} the shared probe result
+ */
+export function getSharedInviteProbe(code, probeInvite) {
+  const normalized = normalizeInviteCode(code);
+  const key = normalized || String(code ?? '');
+  let probe = inviteProbeInFlight.get(key);
+  if (!probe) {
+    try {
+      probe = Promise.resolve(probeInvite(key));
+    } catch (err) {
+      probe = Promise.reject(err);
+    }
+    inviteProbeInFlight.set(key, probe);
+    const releaseProbe = () => {
+      if (inviteProbeInFlight.get(key) === probe) {
+        inviteProbeInFlight.delete(key);
+      }
+    };
+    probe.then(releaseProbe, releaseProbe);
+  }
+  return probe;
+}
+
+/** Drop every in-flight shared probe (tests); entries also release on settle. */
+export function resetSharedInviteProbes() {
+  inviteProbeInFlight.clear();
+}
+
 /**
  * Park a freshly bound join button whose invite this session already
  * refused, so a re-rendered embed never resurrects an enabled button for

@@ -5,7 +5,7 @@
  */
 
 import { describeInviteError, isDefinitiveInviteRefusal, setLastJoinError, takeJoinError } from './invite-error.js';
-import { deadInviteParkingMessage, isDeadInviteParked, parkDeadInvite } from './join-button-feedback.js';
+import { deadInviteParkingMessage, getSharedInviteProbe, isDeadInviteParked, parkDeadInvite } from './join-button-feedback.js';
 
 /** Server template definitions */
 const SERVER_TEMPLATES = {
@@ -232,7 +232,7 @@ async function handleInviteCode(code) {
     handleInviteCodeInFlight.add(inviteCode);
 
     try {
-        const invite = await PlexiAPI.getInvite(inviteCode);
+        const invite = await getSharedInviteProbe(inviteCode, (inviteCode) => PlexiAPI.getInvite(inviteCode));
 
         if (invite.error) {
             const message = describeInviteError(invite.error);
