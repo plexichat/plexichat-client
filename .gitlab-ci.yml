@@ -1322,12 +1322,26 @@ ots:push_proofs:
     - git config user.name "Plexichat CI"
     - git fetch origin ci-output || true
     - |
+      # The master pipeline for the same commit publishes this proof first: a
+      # tag pipeline stamps the very SHA master already stamped. The artifact
+      # then collides with the file origin/ci-output tracks, and the checkout
+      # aborted with "untracked working tree files would be overwritten". Hold
+      # the artifact outside the worktree, check the branch out, then put it
+      # back so the artifact still wins over the branch copy.
+      PROJECT="$(printf '%s' "$CI_PROJECT_PATH" | tr '/' '_')"
+      SHORT_SHA="$(printf '%s' "$CI_COMMIT_SHA" | cut -c1-12)"
+      PROOF="ots-proofs/${PROJECT}_${SHORT_SHA}.ots"
+      HOLD="$(mktemp -d)"
+      mv "$PROOF" "$HOLD/proof.ots"
       if git rev-parse --verify origin/ci-output >/dev/null 2>&1; then
         git checkout -B ci-output origin/ci-output
       else
         git checkout --orphan ci-output
         git rm -rf . 2>/dev/null || true
       fi
+      mkdir -p ots-proofs
+      mv "$HOLD/proof.ots" "$PROOF"
+      rmdir "$HOLD"
     - git add ots-proofs/
     - |
       if git diff --cached --quiet; then
