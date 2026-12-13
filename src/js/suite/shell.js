@@ -216,6 +216,17 @@ function wireAppPicker() {
             label.textContent = manifest.label;
             tile.append(glyph, label);
             tile.addEventListener('click', () => {
+                // Plexichat leaves the suite document for a real page load.
+                // close() pops the picker's history marker with history.back(),
+                // and starting the load in the same task let that pop cancel
+                // it, stranding the page on its old suite route. Close first
+                // and load once the pop has been processed, so the marker
+                // leaves no extra entry behind.
+                if (id === 'plexichat') {
+                    close();
+                    setTimeout(() => openSuiteApp(id), 0);
+                    return;
+                }
                 // Navigate first: openSuiteHome pushes the new route entry
                 // synchronously, so close()'s guard unregister sees a
                 // non-marker current entry and does not pop over the pick.
@@ -276,6 +287,14 @@ function wireAppPicker() {
             text.append(label, full);
             tile.append(icon, text);
             tile.addEventListener('click', () => {
+                // Same full-load case as refreshRecentSection: the marker
+                // pop must settle before the load starts, or history.back()
+                // cancels it.
+                if (manifest.id === 'plexichat') {
+                    close();
+                    setTimeout(() => openSuiteApp(manifest.id), 0);
+                    return;
+                }
                 // Navigate first, as in refreshRecentSection: the pushed
                 // route entry shields the pick from the marker cleanup pop.
                 openSuiteApp(manifest.id);

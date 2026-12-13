@@ -214,7 +214,14 @@ export function openAppHome(appId, selectedItem = null) {
         // restores the chat context (restoreChatContext); an explicit
         // selectServer() here would push a duplicate /app entry on top and
         // break browser Back back into the Suite app.
-        window.closeSuiteShell();
+        //
+        // Close the switcher first: its Back guard pops its marker with
+        // history.back(), and that pop removes whichever entry is current
+        // when it lands. Landing after the exit entry was pushed removed the
+        // exit entry itself, so Back from chat stayed on /app instead of
+        // reopening the Suite app. Let the pop settle, then exit.
+        closeSwitcher();
+        setTimeout(() => window.closeSuiteShell(), 0);
         return;
     }
     void openSuiteHome(appId, selectedItem);
@@ -235,7 +242,14 @@ export function renderSwitcher() {
         label.textContent = app.label;
         item.appendChild(label);
         if (isAppOpenable(app)) {
-            item.addEventListener('click', () => openAppHome(app.id));
+            // Close the switcher before navigating: its Back guard pops its
+            // marker with history.back(), and a pop that lands after the
+            // route entry was pushed removes that entry, leaving the URL on
+            // the route the user just left. Let the pop settle first.
+            item.addEventListener('click', () => {
+                closeSwitcher();
+                setTimeout(() => openAppHome(app.id), 0);
+            });
         } else {
             item.disabled = true;
             item.setAttribute('aria-disabled', 'true');
