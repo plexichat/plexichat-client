@@ -289,9 +289,20 @@ export function installFormattingPanels(ctx) {
                 let lastRow = rowStart - 1;
                 let lastCol = colStart - 1;
                 for (const key of state.cells.keys()) {
-                    const [row, column] = String(key).split(':').map(Number);
-                    if (Number.isFinite(row)) lastRow = Math.max(lastRow, row);
-                    if (Number.isFinite(column)) lastCol = Math.max(lastCol, column);
+                    // `cellKey()` packs a cell as row * 16384 + column, so the
+                    // key is a number, not "row:column". Splitting it on ':'
+                    // read the row as the whole number and the column as NaN,
+                    // which made the used range zero columns wide: the preview
+                    // table rendered empty rows and reported "0 matching
+                    // cells" for every rule in the real workspace.
+                    const coords = typeof api.parseCellKey === 'function'
+                        ? api.parseCellKey(key)
+                        : (() => {
+                            const [row, column] = String(key).split(':').map(Number);
+                            return { row, column };
+                        })();
+                    if (Number.isFinite(coords?.row)) lastRow = Math.max(lastRow, coords.row);
+                    if (Number.isFinite(coords?.column)) lastCol = Math.max(lastCol, coords.column);
                 }
                 const rowEnd = Math.min(Math.max(start.row, end.row), rowStart + 11, lastRow);
                 const colEnd = Math.min(Math.max(start.column, end.column), colStart + 7, lastCol);
