@@ -807,6 +807,29 @@
     font-size: 1rem;
 }
 
+/* Keyboard focus for the command buttons packed 3px apart in
+   .plexistash-command-row inside the .plexistash-commandbar
+   overflow-x:auto scrollport (Upload/Folder/Note/Link in the Create
+   group). They had no component :focus-visible rule, so they drew the
+   global outward outline (2px at a 2px offset, reaching 4px out). The
+   commandbar padding (7px/10px; the first group drops its left padding
+   to 0, leaving 10px) clears that reach at the strip's edges, but the
+   row packs its buttons at a 3px gap: the next button begins 3px out,
+   inside the focused button's outline band (2-4px out), covering the
+   outer half of its right arm. Draw the same 2px --ring marker as an
+   inset shadow inside the button instead (the composer-tools-left /
+   message-actions treatment for the same packed geometry):
+   layout-neutral, and the global forced-colors outline (!important)
+   still wins once shadows are stripped. Scoped to the command rows so
+   command-styled buttons elsewhere keep the outward ring; no
+   .plexistash-command state carries a box-shadow (hover and
+   is-primary are background/ink only), so the inset ring clobbers
+   nothing. */
+.plexistash-command-row .plexistash-command:focus-visible {
+    outline: none;
+    box-shadow: inset 0 0 0 2px var(--ring, var(--accent));
+}
+
 /* Danger ink for the small Delete/card-menu icon buttons. --destructive
    is a token no theme declares, so this always fell back to the hardcoded
    #ef4444 -- below WCAG AA on the flat surfaces these buttons rest on in
