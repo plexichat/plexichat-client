@@ -862,6 +862,25 @@ input[type="range"]:disabled::-moz-range-thumb {
     transform: scale(0.9);
 }
 
+/* Keyboard focus for the tools packed into the .composer-tools-left
+   scrollport. The 4px gutter above clears the global outward outline
+   (2px at a 2px offset, reaching 4px out) at the strip's own edges, but
+   the strip packs its ~10 icon buttons at a 1px gap: the next button
+   begins 1px out, inside the focused button's outline band (2-4px out),
+   and covers its right arm - and a button scrolled to the visible edge
+   has its arm clipped there. Draw the same 2px --ring marker as an
+   inset shadow inside the button instead (the message-actions /
+   ribbon-group treatment for the same packed geometry): layout-neutral,
+   and the global forced-colors outline (!important) still wins once
+   shadows are stripped. Scoped to the scrollport so icon buttons
+   elsewhere in the composer keep the outward ring; no .icon-btn state
+   here carries a box-shadow (hover is background/ink, :active is a
+   transform), so the inset ring clobbers nothing. */
+.composer-tools-left .icon-btn:focus-visible {
+    outline: none;
+    box-shadow: inset 0 0 0 2px var(--ring, var(--accent));
+}
+
 .composer .icon-btn svg {
     width: 18px;
     height: 18px;
