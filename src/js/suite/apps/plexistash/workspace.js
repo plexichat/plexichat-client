@@ -756,6 +756,10 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
         }
 
         function showUserSearchFailure(query) {
+            // Clearing the list detaches a focused option (or the retry
+            // button itself after a click), dumping focus on <body>; park
+            // it on the combobox search field that owns the listbox.
+            const hadListFocus = resultsEl.contains(document.activeElement);
             resultsEl.innerHTML = '';
             const failed = document.createElement('li');
             failed.className = 'plexistash-share-result-empty';
@@ -776,6 +780,7 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
             resultsEl.classList.remove('hidden');
             searchInput.setAttribute('aria-expanded', 'false');
             setUserSearchBusy(false);
+            if (hadListFocus) searchInput.focus?.();
         }
 
         async function runSearch(query) {
@@ -787,10 +792,23 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
 // The server caps this search; report the full result count when it is
 // supplied, otherwise the mounted rows are the whole set.
 const total = Number(result?.total ?? result?.count ?? result?.pagination?.total) || users.length;
+                // The landing rebuild below replaces every option node, so
+                // an option the user Tabbed/arrowed onto during the
+                // debounce/flight window would be detached and focus dumped
+                // on <body>. Capture its stable user id first and restore
+                // or park below; focus outside the list is never touched.
+                const activeBeforeLanding = document.activeElement;
+                const hadListFocus = !!activeBeforeLanding
+                    && activeBeforeLanding !== resultsEl
+                    && resultsEl.contains(activeBeforeLanding);
+                const focusedUserId = hadListFocus
+                    ? (activeBeforeLanding.dataset?.userId ?? null)
+                    : null;
                 resultsEl.innerHTML = '';
                 if (!users.length) {
                     if (result?.error) {
                         showUserSearchFailure(query);
+                        if (hadListFocus) searchInput.focus?.();
                         return;
                     }
                     const none = document.createElement('li');
@@ -807,6 +825,7 @@ const total = Number(result?.total ?? result?.count ?? result?.pagination?.total
                     resultsEl.classList.remove('hidden');
                     searchInput.setAttribute('aria-expanded', 'false');
                     setUserSearchBusy(false);
+                    if (hadListFocus) searchInput.focus?.();
                     return;
                 }
                 for (const user of users) {
@@ -869,6 +888,17 @@ if (event.key === 'Enter' || event.key === ' ') {
                 resultsEl.classList.remove('hidden');
                 searchInput.setAttribute('aria-expanded', 'true');
                 setUserSearchBusy(false);
+                if (hadListFocus) {
+                    const restored = [...resultsEl.querySelectorAll('.plexistash-share-result')]
+                        .find((node) => node.dataset.userId === focusedUserId);
+                    if (restored) {
+                        [...resultsEl.querySelectorAll('.plexistash-share-result')]
+                            .forEach((node) => { node.tabIndex = node === restored ? 0 : -1; });
+                        restored.focus?.();
+                    } else {
+                        searchInput.focus?.();
+                    }
+                }
             } catch {
                 showUserSearchFailure(query);
             }
@@ -879,6 +909,9 @@ if (event.key === 'Enter' || event.key === ' ') {
             if (query.length < 2) {
                 userSearchGate.cancel();
                 userSearchSeq += 1;
+                // Collapsing hides the list; park a focused option's focus
+                // on the owning search field instead of stranding it.
+                if (resultsEl.contains(document.activeElement)) searchInput.focus?.();
                 resultsEl.classList.add('hidden');
                 resultsEl.innerHTML = '';
                 searchInput.setAttribute('aria-expanded', 'false');
