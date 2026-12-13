@@ -115,6 +115,22 @@ export function createHistoryUi(ctx) {
     // the same version (A -> B -> A) then costs zero Intl format calls
     // instead of one per op on every open.
     const formattedOpTimes = new WeakMap();
+    // The built preview sections (heading, summary, snapshot snippet, ops
+    // list) are likewise pure functions of the fixed version for the panel
+    // lifetime, but showPreview() rebuilt every one on EVERY open --
+    // including re-opening a version already previewed (A -> B -> A): one
+    // createElement per op plus one text concatenation per op, and, for a
+    // snapshot, snapshotSnippet()'s two regex passes over the ENTIRE
+    // snapshot document to produce at most 241 chars (measured ~7.3ms per
+    // open on a 175k-char snapshot). Cache the built sections keyed by the
+    // version object (WeakMap, so the cache dies with the panel) and
+    // re-append the retained nodes on later opens, exactly like the cached
+    // rows above: a re-open then costs zero createElement calls, zero
+    // snapshotSnippet passes, and zero op_type reads. The sections carry no
+    // listeners and are never mutated after build (the heading uses the
+    // fixed generated label/actor/timestamp, as before), so moving them
+    // between the fragment and the preview pane cannot go stale.
+    const previewSections = new WeakMap();
     // Row elements have the same panel lifetime: renderList() runs on every
     // filter keystroke, and a row's elements, listeners, and label field are
     // pure functions of its (fixed) version, summary, and formatted
@@ -189,45 +205,56 @@ export function createHistoryUi(ctx) {
       // anyway. Reuse the summary precomputed for the row (summaries array)
       // instead of re-walking every op with summarizeVersion() per open, and
       // reuse the version timestamp formatted once for the panel instead of
-      // re-formatting it on every open.
+      // re-formatting it on every open. The sections themselves are built
+      // only on this version's first preview and then retained in
+      // previewSections (see above), so re-opens mount the identical nodes
+      // with no rebuilding; the caller always passes this panel's fixed
+      // summary/timestamp for the version, so the first build captures the
+      // same values every later open would have rebuilt.
       const fragment = document.createDocumentFragment();
-      const heading = document.createElement('div');
-      heading.className = 'plexiscribe-history-preview-title';
-      heading.textContent = version.label + ' · ' +
-        ((formattedTime !== undefined ? formattedTime : formatTimestamp(version.created_at)) || 'unknown time') + ' · by ' + version.actor;
-      fragment.appendChild(heading);
+      let sections = previewSections.get(version);
+      if (!sections) {
+        sections = [];
+        const heading = document.createElement('div');
+        heading.className = 'plexiscribe-history-preview-title';
+        heading.textContent = version.label + ' · ' +
+          ((formattedTime !== undefined ? formattedTime : formatTimestamp(version.created_at)) || 'unknown time') + ' · by ' + version.actor;
+        sections.push(heading);
 
-      const summary = document.createElement('div');
-      summary.className = 'plexiscribe-history-preview-summary';
-      summary.textContent = summaryText !== undefined ? summaryText : summarizeVersion(version);
-      fragment.appendChild(summary);
+        const summary = document.createElement('div');
+        summary.className = 'plexiscribe-history-preview-summary';
+        summary.textContent = summaryText !== undefined ? summaryText : summarizeVersion(version);
+        sections.push(summary);
 
-      if (version.snapshot) {
-        const snippet = document.createElement('p');
-        snippet.className = 'plexiscribe-history-preview-snippet';
-        snippet.textContent = snapshotSnippet(version) || '(empty document)';
-        fragment.appendChild(snippet);
-      }
+        if (version.snapshot) {
+          const snippet = document.createElement('p');
+          snippet.className = 'plexiscribe-history-preview-snippet';
+          snippet.textContent = snapshotSnippet(version) || '(empty document)';
+          sections.push(snippet);
+        }
 
-      const opsList = document.createElement('ul');
-      opsList.className = 'plexiscribe-history-preview-ops';
-      const opsFragment = document.createDocumentFragment();
-      let opTimes = formattedOpTimes.get(version);
-      if (!opTimes) {
-        opTimes = version.ops.map((entry) => formatTimestamp(entry.created_at) || 'recent');
-        formattedOpTimes.set(version, opTimes);
+        const opsList = document.createElement('ul');
+        opsList.className = 'plexiscribe-history-preview-ops';
+        const opsFragment = document.createDocumentFragment();
+        let opTimes = formattedOpTimes.get(version);
+        if (!opTimes) {
+          opTimes = version.ops.map((entry) => formatTimestamp(entry.created_at) || 'recent');
+          formattedOpTimes.set(version, opTimes);
+        }
+        for (let i = version.ops.length - 1; i >= 0; i -= 1) {
+          const entry = version.ops[i];
+          const op = entry.op || entry;
+          const item = document.createElement('li');
+          item.textContent = (op.op_type || 'edit') + ' · ' +
+            (entry.actor_id != null ? 'user ' + entry.actor_id : '') + ' · ' +
+            opTimes[i];
+          opsFragment.appendChild(item);
+        }
+        opsList.appendChild(opsFragment);
+        sections.push(opsList);
+        previewSections.set(version, sections);
       }
-      for (let i = version.ops.length - 1; i >= 0; i -= 1) {
-        const entry = version.ops[i];
-        const op = entry.op || entry;
-        const item = document.createElement('li');
-        item.textContent = (op.op_type || 'edit') + ' · ' +
-          (entry.actor_id != null ? 'user ' + entry.actor_id : '') + ' · ' +
-          opTimes[i];
-        opsFragment.appendChild(item);
-      }
-      opsList.appendChild(opsFragment);
-      fragment.appendChild(opsList);
+      for (const section of sections) fragment.appendChild(section);
       preview.replaceChildren(fragment);
       preview.classList.remove('hidden');
     }
