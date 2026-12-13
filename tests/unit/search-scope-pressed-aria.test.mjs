@@ -10,8 +10,8 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { setScopePressed } from '../../src/js/modules/messages/search-scope-aria.js';
+import { readMessageUiSource } from './helpers/message-ui-source.mjs';
 
 function mockButton() {
   const attrs = {};
@@ -32,7 +32,7 @@ test('setScopePressed tolerates a missing button', () => {
 });
 
 test('the three scope chips declare an initial aria-pressed at creation', () => {
-  const src = readFileSync(new URL('../../src/js/modules/messages/message-ui.js', import.meta.url), 'utf8');
+  const src = readMessageUiSource();
   const chips = src.split('\n').flatMap((line) => line.match(/<button class="scope-btn[^>]*>[^<]*<\/button>/g) || []);
   assert.equal(chips.length, 3, 'expected three scope chips');
   const channel = chips.find((c) => c.includes('data-scope="channel"'));
@@ -44,7 +44,7 @@ test('the three scope chips declare an initial aria-pressed at creation', () => 
 });
 
 test('every visual scope state change keeps aria-pressed in sync', () => {
-  const src = readFileSync(new URL('../../src/js/modules/messages/message-ui.js', import.meta.url), 'utf8');
+  const src = readMessageUiSource();
   assert.equal(src.includes("import { setScopePressed } from './search-scope-aria.js';"), true, 'helper imported');
   assert.equal((src.match(/setScopePressed\(/g) || []).length, 4, 'four sync calls (2 click, 2 reopen)');
   assert.equal(/classList\.remove\("active"\);\s*setScopePressed\(b, false\);/.test(src), true, 'deactivate syncs false');

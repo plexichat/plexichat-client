@@ -19,10 +19,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { readMessageUiSource } from './helpers/message-ui-source.mjs';
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 const css = read('../../src/css/features/voice.css');
-const ui = read('../../src/js/modules/messages/message-ui.js');
+const ui = readMessageUiSource();
 const plain = css.replace(/\/\*[\s\S]*?\*\//g, '');
 
 /** Declaration block for an exact selector (comments stripped). */

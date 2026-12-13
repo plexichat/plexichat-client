@@ -15,6 +15,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { readMessageUiSource } from './helpers/message-ui-source.mjs';
 
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8');
 const strip = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
@@ -28,7 +29,7 @@ const suiteCss = strip(read('../../src/css/features/suite-workspace-fixes.css'))
 const modalJs = read('../../src/js/ui/modal.js');
 const appearanceJs = read('../../src/js/settings/appearance/index.js');
 const exportJs = read('../../src/js/suite/apps/plexisum/local-viewer/export-dialog.js');
-const messageUiJs = read('../../src/js/modules/messages/message-ui.js');
+const messageUiJs = readMessageUiSource();
 const appHtml = read('../../src/app.html');
 
 /** Declaration block for an exact selector prelude (brace-balanced). */

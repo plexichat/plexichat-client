@@ -5,12 +5,12 @@
 // assertions only -- no happy-dom DOM deep-diff.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import {
   scopeTabStop,
   scopeTabIndex,
   applyScopeRovingTabindex,
 } from '../../src/js/modules/messages/search-scope-tabindex.js';
+import { readMessageUiSource } from './helpers/message-ui-source.mjs';
 
 const SCOPES = ['channel', 'server', 'global'];
 const chips = () => SCOPES.map((scope) => ({ dataset: { scope }, tabIndex: 7 }));
@@ -63,8 +63,7 @@ test('reset to channel returns the sole tab stop to the first chip', () => {
 });
 
 test('message-ui wires the helper into render, selection and reset paths', () => {
-  const src = readFileSync(new URL(
-    '../../src/js/modules/messages/message-ui.js', import.meta.url), 'utf8');
+  const src = readMessageUiSource();
   assert.equal(src.includes(
     "import { applyScopeRovingTabindex } from './search-scope-tabindex.js';"), true);
   const call = "applyScopeRovingTabindex(modal.querySelectorAll('.scope-btn'), searchActiveScope);";

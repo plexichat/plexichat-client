@@ -23,7 +23,7 @@ const INDICATIONS = [
     'aria-label="Open video preview in a new tab"', 'video poster link'],
   ['src/js/modules/messages/message-parser.js',
     'aria-label="${title} (opens in a new tab)"', 'embed title link'],
-  ['src/js/modules/messages/message-ui.js',
+  ['src/js/modules/messages/message-ui-dialogs.js',
     'aria-label="Download File Instead (opens in a new tab)"', 'PDF fallback link'],
   ['src/js/plexiscribe/editor.js',
     '<span class="pcx-sr-only"> (opens in a new tab)</span>', 'formatted link'],
@@ -55,7 +55,7 @@ test('no changed anchor announces the new-tab hint more than once', () => {
 test('opener protection is untouched on all assessed blank-target anchors', () => {
   const counts = [
     ['src/js/modules/messages/message-parser.js', 5],
-    ['src/js/modules/messages/message-ui.js', 1],
+    ['src/js/modules/messages/message-ui-dialogs.js', 1],
     ['src/js/plexiscribe/editor.js', 1],
     ['src/js/ui/markdown.js', 1],
     ['src/js/voice/media.js', 1],

@@ -14,6 +14,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { readMessageUiSource } from './helpers/message-ui-source.mjs';
 
 const tokens = readFileSync(
     new URL('../../src/css/base/variables.css', import.meta.url),
@@ -27,10 +28,7 @@ const websocket = readFileSync(
     new URL('../../src/js/websocket.js', import.meta.url),
     'utf8',
 );
-const messageUi = readFileSync(
-    new URL('../../src/js/modules/messages/message-ui.js', import.meta.url),
-    'utf8',
-);
+const messageUi = readMessageUiSource();
 
 test('--border-color is defined as an alias of the existing --border token', () => {
     assert.match(tokens, /--border-color:\s*var\(--border\)\s*;/);

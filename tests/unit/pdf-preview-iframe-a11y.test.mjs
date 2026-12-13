@@ -1,14 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import path from 'node:path';
+import { readMessageUiSource } from './helpers/message-ui-source.mjs';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const src = readFileSync(
-  path.resolve(here, '../../src/js/modules/messages/message-ui.js'),
-  'utf8',
-);
+const src = readMessageUiSource();
 const tag = (src.match(/<iframe\b[^>]*>/) || [''])[0];
 
 test('PDF preview iframe has a descriptive title (WCAG 4.1.2)', () => {

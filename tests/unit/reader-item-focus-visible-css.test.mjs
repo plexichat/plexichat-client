@@ -8,6 +8,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { readMessageUiSource } from './helpers/message-ui-source.mjs';
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 
@@ -28,7 +29,7 @@ function ruleFor(css, selector) {
 }
 
 const css = read('../../src/css/features/messages.css');
-const js = read('../../src/js/modules/messages/message-ui.js');
+const js = readMessageUiSource();
 const reset = read('../../src/css/base/reset.css');
 
 test('reader rows are keyboard-focusable custom controls with a pointer cue', () => {

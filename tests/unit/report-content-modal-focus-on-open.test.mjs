@@ -6,12 +6,9 @@
 // Scalar source assertions only -- no happy-dom DOM deep-diff.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readMessageUiSource } from './helpers/message-ui-source.mjs';
 
-const SRC = readFileSync(
-  new URL('../../src/js/modules/messages/message-ui.js', import.meta.url),
-  'utf8',
-);
+const SRC = readMessageUiSource();
 
 test('Report Content dialog is a click-opened, body-appended surface', () => {
   assert.ok(

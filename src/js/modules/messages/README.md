@@ -7,7 +7,9 @@ Handle all message work in this module. You split work across focused files.
 | File | Purpose |
 |------|---------|
 | `message-state.js` | Call the API, cache in IndexedDB, and handle realtime updates |
-| `message-ui.js` | Render DOM, build HTML, and show modals |
+| `message-ui.js` | Render DOM, build HTML, and install the UI phases |
+| `message-ui-search.js` | Build the message search modal and render its results |
+| `message-ui-dialogs.js` | Show the PDF preview, report and readers dialogs |
 | `message-scroller.js` | Handle scroll, virtual scroll, and read receipts |
 | `message-actions.js` | Handle message actions such as pin and report |
 | `message-parser.js` | Parse message content and mentions |
