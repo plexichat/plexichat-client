@@ -1117,7 +1117,20 @@ function openServerSettings(server) {
     // not resurface the stale message when the user returns to the tab.
     clearFieldError('emoji-upload-input', 'emoji-upload-error');
     clearFieldError('sticker-upload-input', 'sticker-upload-error');
-    
+    // Same stale-flag leak for the remaining flagged sub-forms of the
+    // reused modal: webhook create/test and the bot-request form only
+    // cleared on a fresh submit, and their tab loaders rebuild the
+    // selects programmatically (no input/change to clear the flag).
+    // The AutoMod editor likewise kept a failed save's flags -- and its
+    // draft values -- across sessions; resetAutomodEditor clears all
+    // three flagged fields and hides the editor.
+    clearFieldError('webhook-channel-select', 'webhook-create-error');
+    clearFieldError('webhook-name-input', 'webhook-create-error');
+    clearFieldError('webhook-test-id', 'webhook-test-id-error');
+    clearFieldError('webhook-test-token', 'webhook-test-token-error');
+    clearFieldError('bot-request-app-select', 'bot-request-app-error');
+    resetAutomodEditor();
+
     // Hide tabs based on permissions
     const serverId = server.id;
     const isOwner = String(server.owner_id) === String(AppState.currentUser?.id);
