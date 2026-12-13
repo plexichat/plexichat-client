@@ -605,7 +605,11 @@ input[type="range"]:disabled::-moz-range-thumb {
     align-items: center;
     justify-content: center;
     background: var(--color-primary, var(--accent));
-    color: var(--color-primary-contrast, white);
+    /* Fallback is #000 (the --color-primary-contrast luminance), not
+       white: white sat at 1.66:1-2.71:1 on the primary fills in every
+       theme if the token was absent, below WCAG AA for the send glyph.
+       The sibling .composer .send-btn already falls back dark. */
+    color: var(--color-primary-contrast, #000);
     border-radius: var(--radius);
     cursor: pointer;
     transition: var(--transition);
