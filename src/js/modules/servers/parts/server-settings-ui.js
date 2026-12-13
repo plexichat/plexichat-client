@@ -1129,6 +1129,13 @@ function openServerSettings(server) {
     clearFieldError('webhook-test-id', 'webhook-test-id-error');
     clearFieldError('webhook-test-token', 'webhook-test-token-error');
     clearFieldError('bot-request-app-select', 'bot-request-app-error');
+    // The sibling status copy of those same sub-forms is written on every
+    // attempt (bot-request-result takes error/could-not-determine/success
+    // text; webhook-create-result takes the created text) and neither tab
+    // loader clears it, so it resurfaced on reopen -- possibly for another
+    // server -- even with the field flags above cleared.
+    document.getElementById('webhook-create-result').textContent = '';
+    document.getElementById('bot-request-result').textContent = '';
     resetAutomodEditor();
 
     // Hide tabs based on permissions
