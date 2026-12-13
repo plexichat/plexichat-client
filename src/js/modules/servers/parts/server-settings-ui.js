@@ -1110,6 +1110,13 @@ function openServerSettings(server) {
     document.getElementById('server-settings-error').textContent = '';
     clearFieldError('edit-server-name', 'server-settings-error');
     clearFieldError('edit-server-max-reactions', 'server-settings-error');
+    // The reused modal keeps its hidden emoji/sticker pickers across
+    // sessions: a failed upload in the previous visit flagged them
+    // aria-invalid against their inline errors, and a fresh pick alone
+    // would clear that -- reopening (possibly for another server) must
+    // not resurface the stale message when the user returns to the tab.
+    clearFieldError('emoji-upload-input', 'emoji-upload-error');
+    clearFieldError('sticker-upload-input', 'sticker-upload-error');
     
     // Hide tabs based on permissions
     const serverId = server.id;
