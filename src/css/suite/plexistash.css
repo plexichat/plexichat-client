@@ -875,6 +875,28 @@
     box-shadow: inset 0 -2px 0 currentcolor;
 }
 
+/* Windows High Contrast / `forced-colors: active`: the pressed view-mode
+   toggle (Grid / List, toggled with `.is-active` and mirrored to
+   aria-pressed in stash-home.js) is marked only with an author
+   `--surface-selected` fill, `--accent-ink` ink and the inset box-shadow
+   bottom bar above. The base button sets `border: 0`, so forced-colors
+   collapses the fill to Canvas, the ink to CanvasText and strips the
+   box-shadow bar, leaving the selected mode visually identical to its
+   sibling (each mode keeps its own icon either way). Redraw it with
+   Highlight / HighlightText plus a real 2px CanvasText border (the edge
+   other border-none pressed controls use in forced-colors, e.g.
+   `.whiteboard-tool-btn.active`); the fixed 26x24px box is border-box,
+   so the outer geometry is unchanged. The normal theme is untouched.
+   This is the PlexiStash view-toggle sibling of the PlexiSum
+   conflict-choice fix. */
+@media (forced-colors: active) {
+    .plexistash-view-toggle-btn.is-active {
+        background: Highlight;
+        color: HighlightText;
+        border: 2px solid CanvasText;
+    }
+}
+
 .plexistash-sort-select {
     min-height: 28px;
     max-width: 130px;
