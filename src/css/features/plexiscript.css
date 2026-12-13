@@ -1243,6 +1243,18 @@
   background: rgb(239 68 68 / 0.08);
   color: var(--text-primary);
   font-size: var(--text-xs);
+
+  /* Wrap instead of painting past the confirm at narrow widths: the
+     row is a span plus two nowrap `.btn-sm` buttons inside the commit
+     panel capped at `calc(100vw - 40px)`, and the span (`flex: 1`, no
+     `min-width: 0`) is floored at its longest word ("replaced."). At
+     a 320px viewport the confirm's content box is ~206px (280px panel
+     minus overlay/confirm padding and borders and its 12px side
+     margins) against a ~210px floor measured in DejaVu Sans, the
+     widest common `system-ui` face, so Cancel painted past the
+     confirm's border instead of dropping to a second line. Wrapping
+     is a no-op whenever that floor fits, which is every wider layout. */
+  flex-wrap: wrap;
 }
 .plexiscript-restore-confirm span { flex: 1; }
 
