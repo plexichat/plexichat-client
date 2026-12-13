@@ -2224,6 +2224,25 @@
 .plexiscribe-history-actions {
   display: flex;
   gap: 4px;
+  /* Cap the group at the row width, as `.channel-topic-history-actions`
+     (features/channel-topic-history.css) and `.device-actions` /
+     `.passkey-item .passkey-actions` (features/settings.css) do: the
+     group is a flex item of the `.plexiscribe-history-row` flex row, so
+     it is floored at its min-content -- Preview + Restore nowrap
+     `.btn-sm` labels plus the label input at its 150px max-width -- and
+     the input's `min-width: 0` cannot lower that floor, because the
+     automatic minimum is taken on this nested container, not on the
+     input. With the `min-width: 0` `.plexiscribe-history-meta` already
+     shrunk away, at the panel width a 320px viewport allows
+     (`min(360px, calc(100vw - 32px))` = 288px, minus list and row
+     padding) the group painted ~49px past the row instead of wrapping
+     inside it. The cap is invisible at wider widths, where max-content
+     is below it, and `justify-content: flex-end` (a no-op at
+     max-content) keeps each internally wrapped button at the right
+     edge the group occupies at wider widths. */
+  flex-wrap: wrap;
+  max-width: 100%;
+  justify-content: flex-end;
 }
 
 .plexiscribe-history-preview {
