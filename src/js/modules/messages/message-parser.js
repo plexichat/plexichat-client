@@ -295,7 +295,16 @@ const MessageParser = {
         // General URLs
         html = html.replace(rx.url, (match, url) => {
             if (url.includes('/invite/')) {
-                const inviteCode = url.split('/invite/').pop().split(/[?#]/)[0];
+                // The URL token is a greedy [^\s<"']+ match, so sentence
+                // punctuation and wrappers ride along: ".../invite/CODE1.",
+                // "(.../invite/CODE1)", ".../invite/CODE1/" and markdown
+                // "[join](.../invite/CODE1)". Invite codes are alphanumeric
+                // (the QR scanners capture exactly that charset), so strip
+                // the trailing punctuation/slash/closers or the probe looks
+                // up a code that never existed and the preview stays blank.
+                const inviteCode = url.split('/invite/').pop().split(/[?#]/)[0]
+                    .replace(/[.,!?;:'")\]}]+$/, '')
+                    .replace(/\/+$/, '');
                 if (inviteCode && inviteCode.length >= 4) {
                     const placeholderId = `invite-embed-${Math.random().toString(36).substr(2, 9)}`;
                     setTimeout(() => this.autoRenderInviteEmbed(placeholderId, inviteCode), 0);

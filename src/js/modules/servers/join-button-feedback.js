@@ -43,7 +43,16 @@ export const JOIN_NETWORK_ERROR_MESSAGE = INVITE_ERROR_MESSAGES.network;
  * @returns {string} the invite code joinServer() would send
  */
 export function normalizeInviteCode(value) {
-  return String(value ?? '').replace(/.*\/invite\//, '').trim();
+  // Also drop a query/fragment and trailing punctuation/slash: a code
+  // pasted or linkified out of a sentence (".../invite/CODE1.") or with a
+  // trailing slash must key to the same park as the bare code, or the
+  // dead-invite registry is bypassed by punctuation alone.
+  return String(value ?? '')
+    .replace(/.*\/invite\//, '')
+    .trim()
+    .split(/[?#]/)[0]
+    .replace(/[.,!?;:'")\]}]+$/, '')
+    .replace(/\/+$/, '');
 }
 
 /**
