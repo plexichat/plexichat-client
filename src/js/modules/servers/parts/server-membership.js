@@ -308,7 +308,9 @@ async function loadFriendsForInvite(serverId) {
             try {
                 sent = await sendInviteToFriend(friend.user_id, displayName, serverId) === true;
             } catch {
-                sent = false;
+                // A refused, failed or thrown invite never assigned the
+                // await's result, so the initial false still holds and the
+                // finally block re-enables the button.
             } finally {
                 inviteBtn.removeAttribute('aria-busy');
                 if (!sent) inviteBtn.disabled = false;
