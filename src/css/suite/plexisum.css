@@ -1034,10 +1034,14 @@
     color: var(--text-primary);
 }
 
+/* The selected cell is a button label on the --accent fill, so its ink
+   fallback must match --text-on-accent's luminance (#000 via
+   --color-primary-contrast), not white: white sat at 1.72:1-2.34:1 on
+   --accent in every theme if the token was absent, below WCAG AA. */
 .plexisum-cellpicker-cell.is-selected {
     border-color: var(--accent);
     background: var(--accent);
-    color: var(--text-on-accent, #fff);
+    color: var(--text-on-accent, #000);
 }
 
 /* WCAG 1.4.1 (Use of Color): the picked cell was marked only by its accent
@@ -1051,7 +1055,7 @@
     content: "\f33e";
     font-family: Phosphor, sans-serif;
     font-size: var(--text-2xs);
-    color: var(--text-on-accent, #fff);
+    color: var(--text-on-accent, #000);
     margin-right: 2px;
 }
 

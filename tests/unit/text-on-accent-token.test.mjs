@@ -3,10 +3,12 @@
  *
  * `.plexisum-cellpicker-cell.is-selected`, its non-colour check glyph, and
  * `.plexistash-version-quick-restore:hover` paint accent fills and read
- * `var(--text-on-accent, #fff)`. The token was never defined, so every one of
+ * `var(--text-on-accent, ...)`. The token was never defined, so every one of
  * them kept the white fallback: white on the default teal accent measures
  * ~1.85:1, far below WCAG AA. Define it as an alias of the canonical
  * --color-primary-contrast (black), which clears AA on every accent chip.
+ * The cell picker (a resting button label) also binds its fallback to that
+ * same dark luminance (#000); the PlexiStash hover still carries #fff.
  *
  * Scalar/attribute assertions only: stylesheets are read as text, no DOM is
  * built and no parsed style objects are deep-diffed.
@@ -39,8 +41,8 @@ test('the on-accent label token resolves to the dark AA-safe ink', () => {
 });
 
 test('accent-filled controls consume --text-on-accent', () => {
-    assert.equal(plexisum.includes('color: var(--text-on-accent, #fff);'), true,
-        'the PlexiSum cell picker no longer consumes the token');
+    assert.equal(plexisum.includes('color: var(--text-on-accent, #000);'), true,
+        'the PlexiSum cell picker no longer consumes the token with a dark fallback');
     assert.equal(plexistash.includes('color: var(--text-on-accent, #fff);'), true,
         'the PlexiStash version-restore hover no longer consumes the token');
 });
