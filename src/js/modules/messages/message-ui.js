@@ -776,6 +776,17 @@ window.MessageUI = window.MessageUI || (function () {
                 // show/hide path so assistive tech never sees an "expanded"
                 // combobox pointing at a hidden listbox (or vice versa).
                 const setSearchSuggestionsExpanded = (open) => {
+                    // Collapsing hides the strip (display:none); an option
+                    // holding focus would be hidden with it and focus dumped
+                    // on <body>. Every collapse path (search landing,
+                    // error, empty-query suggestions, pick, clear) funnels
+                    // through here, so park on the owning search field
+                    // before hiding whenever focus is inside the strip.
+                    // Focus outside the strip is never touched. The blur
+                    // timer stands down on its own when focus is inside.
+                    if (!open && suggEl.contains(document.activeElement)) {
+                        input.focus?.();
+                    }
                     input.setAttribute('aria-expanded', open ? 'true' : 'false');
                     suggEl.classList.toggle('hidden', !open);
                 };
