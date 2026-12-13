@@ -44,15 +44,19 @@ export function createCollab(ctx) {
     const now = Date.now();
     if (now - state.lastCursorSent < CURSOR_THROTTLE_MS) return;
     state.lastCursorSent = now;
-    if (typeof window.WebSocketManager !== "undefined" &&
-        typeof window.WebSocketManager.sendArtifactOp === "function") {
-      window.WebSocketManager.sendArtifactOp(state.artifactId, "cursor", {
-        x: pos.x,
-        y: pos.y,
-        color: state.color,
-        name: currentUserName(),
-        actor_id: currentUserId(),
-      });
+    try {
+      if (typeof window.WebSocketManager !== "undefined" &&
+          typeof window.WebSocketManager.sendArtifactOp === "function") {
+        window.WebSocketManager.sendArtifactOp(state.artifactId, "cursor", {
+          x: pos.x,
+          y: pos.y,
+          color: state.color,
+          name: currentUserName(),
+          actor_id: currentUserId(),
+        });
+      }
+    } catch (error) {
+      console.warn("[Whiteboard] sendArtifactOp failed:", error);
     }
   }
 
@@ -140,35 +144,49 @@ export function createCollab(ctx) {
       (state.artifact && state.artifact.payload) || {},
       { board: boardData },
     );
-    if (typeof window.PlexiAPI !== "undefined" &&
-        typeof window.PlexiAPI.updateArtifact === "function") {
-      let res;
-      try {
-        res = await window.PlexiAPI.updateArtifact(state.artifactId, {
-          payload: payload,
-        });
-      } catch (err) {
-        // A transport failure (offline, DNS, abort) rejects rather than
-        // returning {error}. Keep `dirty` set so the next autosave retries the
-        // board, and surface the failure instead of an unhandled rejection.
-        if (typeof window.showToast === "function") {
-          window.showToast(
-            "Whiteboard save failed: " + ((err && err.message) || "network error"),
-            "error",
-          );
+    // The PlexiAPI capability check itself can throw (a throwing
+    // window/updateArtifact accessor); treat that like the transport
+    // failure below — toast, stay dirty, and never reject into the
+    // void-called snapshot flush.
+    try {
+      if (typeof window.PlexiAPI !== "undefined" &&
+          typeof window.PlexiAPI.updateArtifact === "function") {
+        let res;
+        try {
+          res = await window.PlexiAPI.updateArtifact(state.artifactId, {
+            payload: payload,
+          });
+        } catch (err) {
+          // A transport failure (offline, DNS, abort) rejects rather than
+          // returning {error}. Keep `dirty` set so the next autosave retries the
+          // board, and surface the failure instead of an unhandled rejection.
+          if (typeof window.showToast === "function") {
+            window.showToast(
+              "Whiteboard save failed: " + ((err && err.message) || "network error"),
+              "error",
+            );
+          }
+          return;
         }
-        return;
-      }
-      if (res && res.error) {
-        if (typeof window.showToast === "function") {
-          window.showToast(
-            "Whiteboard save failed: " + (res.error.message || "error"),
-            "error",
-          );
+        if (res && res.error) {
+          if (typeof window.showToast === "function") {
+            window.showToast(
+              "Whiteboard save failed: " + (res.error.message || "error"),
+              "error",
+            );
+          }
+          return;
         }
-        return;
+        if (state.artifact) state.artifact.payload = payload;
       }
-      if (state.artifact) state.artifact.payload = payload;
+    } catch (err) {
+      if (typeof window.showToast === "function") {
+        window.showToast(
+          "Whiteboard save failed: " + ((err && err.message) || "network error"),
+          "error",
+        );
+      }
+      return;
     }
     state.dirty = false;
   }
@@ -183,9 +201,13 @@ export function createCollab(ctx) {
   // Send a whiteboard op to other subscribers (single, shared helper).
   function broadcastOp(opType, payload) {
     if (state.readOnly) return;
-    if (typeof window.WebSocketManager !== "undefined" &&
-        typeof window.WebSocketManager.sendArtifactOp === "function") {
-      window.WebSocketManager.sendArtifactOp(state.artifactId, opType, payload);
+    try {
+      if (typeof window.WebSocketManager !== "undefined" &&
+          typeof window.WebSocketManager.sendArtifactOp === "function") {
+        window.WebSocketManager.sendArtifactOp(state.artifactId, opType, payload);
+      }
+    } catch (error) {
+      console.warn("[Whiteboard] sendArtifactOp failed:", error);
     }
   }
 
@@ -406,24 +428,32 @@ export function createCollab(ctx) {
 
   function announcePresence() {
     if (state.readOnly || !state.artifactId) return;
-    if (typeof window.WebSocketManager !== "undefined" &&
-        typeof window.WebSocketManager.sendArtifactOp === "function") {
-      var id = currentUserId();
-      window.WebSocketManager.sendArtifactOp(state.artifactId, "presence", {
-        name: currentUserName(),
-        color: colorForPeer(id),
-        actor_id: id,
-      });
+    try {
+      if (typeof window.WebSocketManager !== "undefined" &&
+          typeof window.WebSocketManager.sendArtifactOp === "function") {
+        var id = currentUserId();
+        window.WebSocketManager.sendArtifactOp(state.artifactId, "presence", {
+          name: currentUserName(),
+          color: colorForPeer(id),
+          actor_id: id,
+        });
+      }
+    } catch (error) {
+      console.warn("[Whiteboard] sendArtifactOp failed:", error);
     }
   }
 
   function leavePresence() {
     if (!state.artifactId) return;
-    if (typeof window.WebSocketManager !== "undefined" &&
-        typeof window.WebSocketManager.sendArtifactOp === "function") {
-      window.WebSocketManager.sendArtifactOp(state.artifactId, "presence_leave", {
-        actor_id: currentUserId(),
-      });
+    try {
+      if (typeof window.WebSocketManager !== "undefined" &&
+          typeof window.WebSocketManager.sendArtifactOp === "function") {
+        window.WebSocketManager.sendArtifactOp(state.artifactId, "presence_leave", {
+          actor_id: currentUserId(),
+        });
+      }
+    } catch (error) {
+      console.warn("[Whiteboard] sendArtifactOp failed:", error);
     }
   }
 

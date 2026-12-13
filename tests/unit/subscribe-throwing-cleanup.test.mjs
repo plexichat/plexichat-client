@@ -31,6 +31,7 @@ globalThis.requestAnimationFrame = () => 0;
 window.showToast = () => {};
 
 const { createOpenClose } = await import('../../src/js/whiteboard/open-close.js');
+const { createCollab } = await import('../../src/js/whiteboard/collab.js');
 const { installRealtime } = await import('../../src/js/suite/apps/plexisum/workspace/realtime.js');
 const { SumRealtime } = await import('../../src/js/suite/shared/sum-realtime.js');
 
@@ -1554,4 +1555,300 @@ test('plexiscript standalone open runs without a subscribing WS manager (absent 
             editorCleanup(PlexiscriptManager);
         }
     }
+});
+
+// ── Whiteboard collab sends + snapshot persistence (behavioral) ────────────
+//
+// The snapshot_request pins above cover the two sends in open-close.js.
+// The sends that run immediately around them — announcePresence at the end
+// of open, leavePresence at the start of close, the shared broadcastOp
+// helper, and sendCursor — re-read window.WebSocketManager outside any
+// try in collab.js, and persistSnapshot re-reads window.PlexiAPI outside
+// its await catch. A throwing accessor/send there aborted the open after
+// the snapshot timers started, aborted close before leavePresence's
+// caller could unsubscribe/clear the flag, or rejected the void-called
+// snapshot flush. Each site must warn-and-continue (or, for the snapshot
+// upload, toast-and-stay-dirty) like the snapshot_request guard.
+
+function collabHarness(stateExtra = {}) {
+    const state = {
+        artifactId: 7,
+        artifact: { id: 7, payload: {} },
+        closed: false,
+        readOnly: false,
+        dirty: true,
+        color: '#ffffff',
+        lastCursorSent: 0,
+        peers: new Map(),
+        participants: new Map(),
+        ...stateExtra,
+    };
+    const collab = createCollab({
+        MODAL_ID: 'wb',
+        SNAPSHOT_INTERVAL_MS: 1000,
+        CURSOR_THROTTLE_MS: 16,
+        MAX_CURSORS_AGE_MS: 60000,
+        state,
+        $: () => null,
+        currentUserId: () => 'me',
+        currentUserName: () => 'Me',
+        colorForPeer: () => '#ffffff',
+        serializeBoard: () => JSON.stringify({ strokes: [] }),
+        applySnapshotDataUrl() {},
+        loadBoardFromPayload() {},
+        applyView() {},
+        shapeById: () => null,
+        replayStrokes() {},
+        drawRemoteStroke() {},
+        applyRemoteImage() {},
+        applyRemoteNote() {},
+        applyRemoteTemplate() {},
+        renderCursors() {},
+    });
+    return { collab, state };
+}
+
+function sharedCollab(state) {
+    return createCollab({
+        MODAL_ID: 'wb', SNAPSHOT_INTERVAL_MS: 1000, CURSOR_THROTTLE_MS: 16,
+        MAX_CURSORS_AGE_MS: 60000, state, $: () => null,
+        currentUserId: () => 'me', currentUserName: () => 'Me',
+        colorForPeer: () => '#ffffff', serializeBoard: () => '{}',
+        applySnapshotDataUrl() {}, loadBoardFromPayload() {}, applyView() {},
+        shapeById: () => null, replayStrokes() {}, drawRemoteStroke() {},
+        applyRemoteImage() {}, applyRemoteNote() {}, applyRemoteTemplate() {},
+        renderCursors() {},
+    });
+}
+
+const COLLAB_SENDS = [
+    { name: 'announcePresence', op: 'presence' },
+    { name: 'leavePresence', op: 'presence_leave' },
+    { name: 'broadcastOp', op: 'stroke' },
+    { name: 'sendCursor', op: 'cursor' },
+];
+
+function invokeCollabSend(collab, name) {
+    if (name === 'announcePresence') collab.announcePresence();
+    else if (name === 'leavePresence') collab.leavePresence();
+    else if (name === 'broadcastOp') collab.broadcastOp('stroke', { points: [] });
+    else collab.sendCursor({ x: 1, y: 2 });
+}
+
+for (const { name, op } of COLLAB_SENDS) {
+    for (const hazard of ['throwing-send', 'method-accessor', 'window-accessor', 'missing-method', 'absent-manager']) {
+        test(`whiteboard collab ${name} survives a ${hazard} sendArtifactOp hazard`, () => {
+            const { collab, state } = collabHarness();
+            const boom = new Error(`${name} ${hazard} boom`);
+            const attempts = [];
+            if (hazard === 'throwing-send') {
+                window.WebSocketManager = {
+                    sendArtifactOp: (id, sentOp, payload) => { attempts.push([id, sentOp, payload]); throw boom; },
+                };
+            } else if (hazard === 'method-accessor') {
+                window.WebSocketManager = {};
+                Object.defineProperty(window.WebSocketManager, 'sendArtifactOp', {
+                    configurable: true,
+                    get() { throw boom; },
+                });
+            } else if (hazard === 'window-accessor') {
+                Object.defineProperty(window, 'WebSocketManager', {
+                    configurable: true,
+                    get() { throw boom; },
+                });
+            } else if (hazard === 'missing-method') {
+                window.WebSocketManager = {};
+            } else {
+                window.WebSocketManager = undefined;
+            }
+            const { warns, restore } = captureWarns();
+            try {
+                assert.doesNotThrow(() => invokeCollabSend(collab, name), `${name}: ${hazard} must not throw`);
+                if (hazard === 'throwing-send') {
+                    assert.equal(attempts.length, 1, `${name}: the ${op} send was attempted exactly once`);
+                    assert.equal(attempts[0][0], 7);
+                    assert.equal(attempts[0][1], op);
+                }
+                if (name === 'sendCursor') {
+                    assert.equal(state.lastCursorSent > 0, true,
+                        'sendCursor still stamps the throttle before the guarded send');
+                }
+                if (hazard === 'missing-method' || hazard === 'absent-manager') {
+                    assert.equal(warns.length, 0, `${name}: a plain capability miss is not a warning`);
+                } else {
+                    assert.equal(warns.length, 1, `${name}: exactly one warn for the ${hazard} hazard`);
+                    assert.match(String(warns[0][0]), /\[Whiteboard\] sendArtifactOp failed/);
+                    assert.equal(warns[0][1], boom);
+                }
+            } finally {
+                restore();
+                try { delete window.WebSocketManager; } catch { /* plain-value manager: no-op */ }
+                window.WebSocketManager = undefined;
+            }
+        });
+    }
+}
+
+test('whiteboard collab broadcastOp stays silent and never sends while read-only', () => {
+    const { collab } = collabHarness({ readOnly: true });
+    const boom = new Error('read-only accessor boom');
+    Object.defineProperty(window, 'WebSocketManager', {
+        configurable: true,
+        get() { throw boom; },
+    });
+    const { warns, restore } = captureWarns();
+    try {
+        assert.doesNotThrow(() => collab.broadcastOp('stroke', { points: [] }));
+        assert.equal(warns.length, 0, 'the read-only early return runs before any accessor read');
+    } finally {
+        restore();
+        try { delete window.WebSocketManager; } catch { /* accessor already replaced */ }
+        window.WebSocketManager = undefined;
+    }
+});
+
+for (const mood of ['open', 'standalone']) {
+    test(`whiteboard ${mood} open survives a throwing presence send from the real announcePresence`, () => {
+        const shared = {
+            subscribed: false, artifactId: null, artifact: null, closed: false,
+            readOnly: false, dirty: false, color: '#ffffff', lastCursorSent: 0,
+            peers: new Map(), participants: new Map(),
+        };
+        const realCollab = sharedCollab(shared);
+        const { ctx, calls, api } = whiteboardHarness({
+            state: shared, announcePresence: realCollab.announcePresence,
+        });
+        if (mood === 'standalone') window.__STANDALONE__ = true;
+        window.ArtifactPanel = { openPanel: () => {}, closePanel: () => {} };
+        const boom = new Error('presence send failed');
+        const ops = [];
+        const unsubs = [];
+        window.WebSocketManager = {
+            subscribeArtifact: () => {},
+            unsubscribeArtifact: (id) => { unsubs.push(id); },
+            sendArtifactOp: (id, sentOp) => { ops.push(sentOp); if (sentOp === 'presence') throw boom; },
+        };
+        const { warns, restore } = captureWarns();
+        try {
+            assert.doesNotThrow(() => api.openWhiteboard(ARTIFACT, {}));
+            assert.deepEqual(ops, ['snapshot_request', 'presence'],
+                'the snapshot request landed before the presence send failed');
+            assert.equal(shared.subscribed, true, 'the landed subscription is kept');
+            assert.equal(calls.includes('startSnapshotTimer'), true, 'snapshot timer still started');
+            assert.equal(warns.length, 1, 'only the presence-send failure warned');
+            assert.match(String(warns[0][0]), /\[Whiteboard\] sendArtifactOp failed/);
+            assert.equal(warns[0][1], boom);
+            assert.doesNotThrow(() => api.closeWhiteboard());
+            assert.deepEqual(unsubs, [7], 'close unsubscribes the landed subscription exactly once');
+            assert.equal(warns.length, 1);
+            assert.equal(ctx.state, shared);
+        } finally {
+            restore();
+            delete window.__STANDALONE__;
+            delete window.ArtifactPanel;
+            window.WebSocketManager = undefined;
+        }
+    });
+}
+
+test('whiteboard close completes teardown when the real leavePresence send throws', () => {
+    const shared = {
+        subscribed: false, artifactId: null, artifact: null, closed: false,
+        readOnly: false, dirty: false, color: '#ffffff', lastCursorSent: 0,
+        peers: new Map([['peer-1', {}]]), participants: new Map(),
+    };
+    const realCollab = sharedCollab(shared);
+    const { calls, api } = whiteboardHarness({
+        state: shared, leavePresence: realCollab.leavePresence,
+    });
+    window.ArtifactPanel = { openPanel: () => {}, closePanel: () => { calls.push('closePanel'); } };
+    const boom = new Error('presence_leave send failed');
+    const ops = [];
+    const unsubs = [];
+    window.WebSocketManager = {
+        subscribeArtifact: () => {},
+        unsubscribeArtifact: (id) => { unsubs.push(id); },
+        sendArtifactOp: (id, sentOp) => { ops.push(sentOp); if (sentOp === 'presence_leave') throw boom; },
+    };
+    const { warns, restore } = captureWarns();
+    try {
+        assert.doesNotThrow(() => api.openWhiteboard(ARTIFACT, {}));
+        assert.equal(shared.subscribed, true, 'the subscribe landed');
+        assert.doesNotThrow(() => api.closeWhiteboard());
+        assert.deepEqual(ops, ['snapshot_request', 'presence_leave'],
+            'leavePresence was attempted during close');
+        assert.deepEqual(unsubs, [7], 'close still unsubscribes the landed id');
+        assert.equal(shared.subscribed, false, 'flag cleared past the throwing leavePresence');
+        assert.equal(shared.closed, true, 'teardown still completes');
+        assert.equal(shared.artifactId, null);
+        assert.equal(shared.peers.size, 0, 'peers cleared');
+        assert.equal(calls.includes('stopStageResizeObserver'), true, 'resize observer still stopped');
+        assert.equal(calls.includes('closePanel'), true, 'panel still closed');
+        assert.equal(warns.length, 1, 'only the presence_leave failure warned');
+        assert.match(String(warns[0][0]), /\[Whiteboard\] sendArtifactOp failed/);
+        assert.equal(warns[0][1], boom);
+        assert.doesNotThrow(() => api.closeWhiteboard());
+        assert.deepEqual(ops, ['snapshot_request', 'presence_leave'],
+            'a second close does not send presence_leave again');
+        assert.deepEqual(unsubs, [7], 'a second close does not unsubscribe again');
+        assert.equal(warns.length, 1);
+    } finally {
+        restore();
+        delete window.ArtifactPanel;
+        window.WebSocketManager = undefined;
+    }
+});
+
+for (const mood of ['api-accessor', 'method-accessor', 'absent-api', 'missing-method']) {
+    test(`whiteboard persistSnapshot survives a ${mood} PlexiAPI hazard`, async () => {
+        const { collab, state } = collabHarness();
+        const toasts = [];
+        const originalShowToast = window.showToast;
+        window.showToast = (message, kind) => { toasts.push({ message, kind }); };
+        const boom = new Error('PlexiAPI accessor boom');
+        if (mood === 'api-accessor') {
+            Object.defineProperty(window, 'PlexiAPI', {
+                configurable: true,
+                get() { throw boom; },
+            });
+        } else if (mood === 'method-accessor') {
+            window.PlexiAPI = {};
+            Object.defineProperty(window.PlexiAPI, 'updateArtifact', {
+                configurable: true,
+                get() { throw boom; },
+            });
+        } else if (mood === 'absent-api') {
+            window.PlexiAPI = undefined;
+        } else {
+            window.PlexiAPI = {};
+        }
+        const { warns, restore } = captureWarns();
+        try {
+            await assert.doesNotReject(() => collab.persistSnapshot(), `${mood}: snapshot flush must not reject`);
+            if (mood === 'api-accessor' || mood === 'method-accessor') {
+                assert.equal(state.dirty, true, `${mood}: a failed snapshot upload stays dirty for retry`);
+                assert.equal(toasts.length, 1, `${mood}: the save failure is announced once`);
+                assert.match(toasts[0].message, /Whiteboard save failed: PlexiAPI accessor boom/);
+                assert.equal(toasts[0].kind, 'error');
+            } else {
+                assert.equal(state.dirty, false, `${mood}: a plain capability miss keeps the flush a no-op`);
+                assert.equal(toasts.length, 0, `${mood}: a plain capability miss is not a warning`);
+            }
+            assert.equal(warns.length, 0, `${mood}: persistSnapshot reports via toast, not console.warn`);
+        } finally {
+            restore();
+            window.showToast = originalShowToast;
+            try { delete window.PlexiAPI; } catch { /* plain-value API: no-op */ }
+            window.PlexiAPI = undefined;
+        }
+    });
+}
+
+test('whiteboard collab sends keep the sendArtifactOp capability check inside its try', () => {
+    const text = src('src/js/whiteboard/collab.js');
+    assertCapabilityInsideTry(text, 'sendArtifactOp', 'whiteboard-collab');
+    assert.equal((text.match(/window\.WebSocketManager\.sendArtifactOp\(/g) || []).length, 4,
+        'whiteboard-collab: four sendArtifactOp call sites');
+    assert.equal((text.match(/\[Whiteboard\] sendArtifactOp failed/g) || []).length, 4,
+        'whiteboard-collab: one labelled warn per send site');
 });
