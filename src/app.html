@@ -23,7 +23,7 @@
 
         <div class="app-container">
             <!-- Server Sidebar -->
-            <aside class="server-sidebar" aria-label="Servers">
+            <aside class="server-sidebar" id="server-sidebar" aria-label="Servers">
                 <div class="server-list" id="server-list" aria-live="polite" tabindex="0" role="region" aria-label="Servers">
                     <div
                         class="server-item home active"
@@ -181,6 +181,7 @@
                         title="Open navigation"
                         aria-label="Open navigation"
                         aria-expanded="false"
+                        aria-controls="server-sidebar channel-sidebar"
                     >
                         <i class="ph ph-list"></i>
                     </button>
