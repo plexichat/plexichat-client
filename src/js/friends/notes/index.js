@@ -44,9 +44,13 @@ export async function openPersonalNotes() {
     // This fallback assigns the channel directly instead of going through
     // selectChannel, so dismiss any suggestion popup left open in the
     // outgoing channel here; hide() also cancels its pending mention
-    // debounce / blur dismissal timers.
-    window.MentionAutocomplete?.hide();
-    window.SlashCommands?.hide();
+    // debounce / blur dismissal timers. Each hide is isolated, matching
+    // the gated picker/menu dismissals below: a throwing suggestion popup
+    // must not abort the open after currentChannel was reassigned, which
+    // would leave the slash popup, the pickers, the context menu and the
+    // thread panels open over a view never repainted for Personal Notes.
+    try { window.MentionAutocomplete?.hide?.(); } catch { /* mention popup unavailable */ }
+    try { window.SlashCommands?.hide?.(); } catch { /* slash popup unavailable */ }
     // Same bypass: the per-channel thread drawer/pane live outside the
     // repainted messages container and would float over Personal Notes
     // still bound to the outgoing channel's thread. Close them on a real

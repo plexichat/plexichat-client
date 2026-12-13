@@ -47,17 +47,21 @@ let emojiHides = 0;
 let stickerHides = 0;
 let contextMenuHides = 0;
 let threadPanelCloses = 0;
+let mentionHides = 0;
+let slashHides = 0;
 function installSpies() {
   emojiHides = 0;
   stickerHides = 0;
   contextMenuHides = 0;
   threadPanelCloses = 0;
+  mentionHides = 0;
+  slashHides = 0;
   window.EmojiPicker = { hide() { emojiHides += 1; } };
   window.StickerPicker = { hide() { stickerHides += 1; } };
   window.ContextMenu = { hide() { contextMenuHides += 1; } };
   window.closeThreadPanels = () => { threadPanelCloses += 1; };
-  window.MentionAutocomplete = { hide() {} };
-  window.SlashCommands = { hide() {} };
+  window.MentionAutocomplete = { hide() { mentionHides += 1; } };
+  window.SlashCommands = { hide() { slashHides += 1; } };
 }
 
 function mount() {
@@ -102,6 +106,8 @@ test('local Personal Notes fallback hides emoji/sticker pickers and context menu
   await openPersonalNotes();
 
   assert.equal(AppState.currentChannel?.id, 'personal-notes', 'local notes channel is current');
+  assert.equal(mentionHides, 1, 'mention popup hidden exactly once on the fallback switch');
+  assert.equal(slashHides, 1, 'slash popup hidden exactly once on the fallback switch');
   assert.equal(emojiHides, 1, 'emoji picker hidden exactly once on the fallback switch');
   assert.equal(stickerHides, 1, 'sticker picker hidden exactly once on the fallback switch');
   assert.equal(contextMenuHides, 1, 'context menu hidden exactly once on the fallback switch');
@@ -137,4 +143,29 @@ test('a throwing picker hide does not block the local fallback open or the other
   assert.equal(stickerHides, 1, 'sticker picker still hidden after the emoji hide threw');
   assert.equal(contextMenuHides, 1, 'context menu still hidden after the emoji hide threw');
   assert.equal(threadPanelCloses, 1, 'thread panels still closed after the emoji hide threw');
+});
+
+// The suggestion popups are dismissed before the gated picker/menu block.
+// Their hides were bare (unlike the isolated picker hides added later and
+// the account-switch/server-switch seams): a throwing mention hide aborted
+// openPersonalNotes() after AppState.currentChannel was reassigned, so the
+// slash popup, emoji/sticker pickers, context menu and thread panels all
+// survived over a view that was never repainted for Personal Notes.
+test('a throwing suggestion-popup hide does not block the local fallback open or the other dismissals', async () => {
+  mount();
+  installSpies();
+  setupState('chan-a');
+  window.MentionAutocomplete = { hide() { mentionHides += 1; throw new Error('boom'); } };
+  const { openPersonalNotes } = await freshModule();
+
+  await openPersonalNotes();
+
+  assert.equal(document.getElementById('content-title')?.textContent, 'Personal Notes', 'notes view repainted despite the throwing mention hide');
+  assert.equal(AppState.currentChannel?.id, 'personal-notes', 'notes open completed despite the throwing mention hide');
+  assert.equal(mentionHides, 1, 'mention popup hide attempted exactly once');
+  assert.equal(slashHides, 1, 'slash popup still hidden after the mention hide threw');
+  assert.equal(emojiHides, 1, 'emoji picker still hidden after the mention hide threw');
+  assert.equal(stickerHides, 1, 'sticker picker still hidden after the mention hide threw');
+  assert.equal(contextMenuHides, 1, 'context menu still hidden after the mention hide threw');
+  assert.equal(threadPanelCloses, 1, 'thread panels still closed after the mention hide threw');
 });
