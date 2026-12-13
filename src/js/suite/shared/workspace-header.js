@@ -9,6 +9,14 @@
  * @module suite/shared/workspace-header
  */
 
+import {
+    registerHistoryDismiss,
+    unregisterHistoryDismiss,
+} from '../../ui/history-dismiss.js';
+
+/** Shared history-dismiss registry key for the export dropdown. */
+const HISTORY_DISMISS_KEY = 'suite-export-dropdown';
+
 const SAFE_ICON = /^[a-z0-9-]+$/;
 
 function icon(name) {
@@ -54,8 +62,20 @@ export function renderExportDropdown(formats, onExport) {
         item.type = 'button';
         item.setAttribute('role', 'menuitem');
         item.addEventListener('click', () => {
-            closeMenu();
-            if (typeof onExport === 'function') onExport(format);
+            // Hide first so long exports never block UI, but hold the Back
+            // guard while the export runs, then release it in a finally: a
+            // synchronous navigation in onExport pushes its route entry
+            // above the marker, so the guard leaves the marker alone instead
+            // of popping back over it (the app-picker pattern), and a
+            // throwing export can never strand the guard.
+            closeMenu(false, { releaseGuard: false });
+            try {
+                if (typeof onExport === 'function') onExport(format);
+            } finally {
+                if (menu.classList.contains('hidden')) {
+                    unregisterHistoryDismiss(HISTORY_DISMISS_KEY);
+                }
+            }
         });
         menu.appendChild(item);
     }
@@ -66,15 +86,21 @@ export function renderExportDropdown(formats, onExport) {
     // repeated open/close cycles cannot accumulate handlers.
     function onKeydown(event) {
         if (event.key !== 'Escape' || menu.classList.contains('hidden')) return;
-        closeMenu();
-        toggle.focus();
+        closeMenu(true);
     }
 
-    function closeMenu() {
+    // Every close path funnels through here (Escape, toggle, outside click,
+    // item pick, Back dismissal): drop the Back guard so its marker entry is
+    // popped without replaying navigation. On a Back dismissal the guard has
+    // already cleared the registry, so unregistering is a no-op there. Pick
+    // paths pass releaseGuard:false and release after the export runs.
+    function closeMenu(restoreFocus = false, { releaseGuard = true } = {}) {
+        if (releaseGuard) unregisterHistoryDismiss(HISTORY_DISMISS_KEY);
         menu.classList.add('hidden');
         toggle.setAttribute('aria-expanded', 'false');
         document.removeEventListener('click', onDocClick, true);
         document.removeEventListener('keydown', onKeydown, true);
+        if (restoreFocus) toggle.focus();
     }
 
     function openMenu() {
@@ -82,6 +108,11 @@ export function renderExportDropdown(formats, onExport) {
         toggle.setAttribute('aria-expanded', 'true');
         document.addEventListener('click', onDocClick, true);
         document.addEventListener('keydown', onKeydown, true);
+        // Arm the Back guard on reveal: Back closes the menu (focus returns
+        // to the trigger like Escape, via closeMenu(true)) instead of
+        // replaying the suite hash route underneath it. closeMenu()
+        // unregisters.
+        registerHistoryDismiss(HISTORY_DISMISS_KEY, () => closeMenu(true));
     }
 
     function onDocClick(event) {
