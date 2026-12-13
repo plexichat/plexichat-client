@@ -174,6 +174,43 @@ export function resetSharedInviteProbes() {
   inviteProbeInFlight.clear();
 }
 
+// In-flight deep-link handlings shared by the two handleInviteCode twins.
+// Each twin kept a private per-code set, so a duplicate dispatched
+// through the sibling twin (in any form of the same code) slipped past
+// the guard: the twins shared the probe above, then both confirmed
+// and both redeemed. The claim is keyed by the normalized
+// code (like the probe and the dead-invite registry) and held for the
+// whole probe/confirm/redeem sequence, so only the first caller across
+// both twins owns it; a different code still proceeds concurrently and
+// the claim releases when the handling settles.
+const inviteHandlingInFlight = new Set();
+
+function inviteHandlingKey(code) {
+  return normalizeInviteCode(code) || String(code ?? '');
+}
+
+/**
+ * Claim handling of one normalized invite code, if nobody holds it.
+ * @param {unknown} code - bare code or /invite/ link form
+ * @returns {boolean} true when the caller now owns the handling
+ */
+export function claimInviteHandling(code) {
+  const key = inviteHandlingKey(code);
+  if (inviteHandlingInFlight.has(key)) return false;
+  inviteHandlingInFlight.add(key);
+  return true;
+}
+
+/** Release a claim taken with {@link claimInviteHandling}. */
+export function releaseInviteHandling(code) {
+  inviteHandlingInFlight.delete(inviteHandlingKey(code));
+}
+
+/** Drop every in-flight invite handling (tests); claims release on settle. */
+export function resetInviteHandling() {
+  inviteHandlingInFlight.clear();
+}
+
 /**
  * Park a freshly bound join button whose invite this session already
  * refused, so a re-rendered embed never resurrects an enabled button for

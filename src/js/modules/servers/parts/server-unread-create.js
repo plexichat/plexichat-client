@@ -40,7 +40,7 @@ import {
 } from './server-membership.js';
 
 import { describeInviteError, isDefinitiveInviteRefusal, takeJoinError } from '../invite-error.js';
-import { deadInviteParkingMessage, getSharedInviteProbe, isDeadInviteParked, normalizeInviteCode, parkDeadInvite } from '../join-button-feedback.js';
+import { claimInviteHandling, deadInviteParkingMessage, getSharedInviteProbe, isDeadInviteParked, normalizeInviteCode, parkDeadInvite, releaseInviteHandling } from '../join-button-feedback.js';
 
 async function refreshUnreadCounts() {
     const result = await PlexiAPI.getAllUnreadCounts();
@@ -365,18 +365,16 @@ async function createServer(name, description, template) {
     return result;
 }
 
-// Module-scoped per-code in-flight set, mirroring the guarded
-// joinServer twins: this deep-link handler probes the invite, asks for
-// confirmation and then redeems it, and none of that was guarded
-// against a second concurrent invocation for the same normalized code
-// (a re-fired initial-route pass, a duplicate deep-link dispatch).
-// Two concurrent calls both probed, both confirmed, and the second
-// redeemed again after the first had already joined -- spending
-// another invite use and double-toasting. The duplicate returns
-// promptly while the first caller owns the probe/confirm/redeem; a
-// different code may still proceed concurrently, and the entry is
-// released in `finally` so a later retry may handle the code again.
-const handleInviteCodeInFlight = new Set();
+// Shared per-code in-flight claim (join-button-feedback.js),
+// mirroring the guarded joinServer twins: this deep-link handler
+// probes the invite, asks for confirmation and then redeems it, and
+// none of that was guarded against a second concurrent invocation for
+// the same normalized code (a re-fired initial-route pass, a duplicate
+// deep-link dispatch, or the server-actions twin handling the same
+// code). The duplicate returns promptly while the first caller owns
+// the probe/confirm/redeem; a different code may still proceed
+// concurrently, and the claim is released in `finally` so a later
+// retry may handle the code again.
 
 async function handleInviteCode(code) {
     if (!code) return;
@@ -391,8 +389,7 @@ async function handleInviteCode(code) {
         );
         return;
     }
-    if (handleInviteCodeInFlight.has(inviteCode)) return;
-    handleInviteCodeInFlight.add(inviteCode);
+    if (!claimInviteHandling(inviteCode)) return;
     try {
         const invite = await getSharedInviteProbe(inviteCode, (inviteCode) => PlexiAPI.getInvite(inviteCode));
         if (invite.error) {
@@ -423,7 +420,7 @@ async function handleInviteCode(code) {
         console.error('Error handling invite:', err);
         window.showToast('Failed to process invite', 'error');
     } finally {
-        handleInviteCodeInFlight.delete(inviteCode);
+        releaseInviteHandling(inviteCode);
     }
 }
 
