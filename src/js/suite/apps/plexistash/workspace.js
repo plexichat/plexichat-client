@@ -38,6 +38,7 @@ import { sharePanelIds } from './share-panel-ids.js';
 import { safeAvatarUrl } from './media-url.js';
 import { safeMediaUrl } from './media-url.js';
 import { createInlineRename, openDeleteDialog } from './dialogs.js';
+import { createIcon, extractSearchUsers, formatBytes } from './workspace-helpers.js';
 import { renderStashEmptyState } from './empty-states.js';
 import { attachFocusTrap, focusFirst } from './focus-trap.js';
 import { inertDialogSiblings } from '../../../ui/dialog-inert.js';
@@ -344,13 +345,6 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
             $('.plexistash-file-value').textContent =
                 `${type}${size ? ` · ${formatBytes(size)}` : ''}`;
         }
-    }
-
-    function formatBytes(bytes) {
-        const value = Number(bytes) || 0;
-        if (value < 1024) return `${value} B`;
-        if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`;
-        return `${(value / (1024 * 1024)).toFixed(1)} MB`;
     }
 
     function renderVersions(versions) {
@@ -1199,40 +1193,9 @@ if (event.key === 'Enter' || event.key === ' ') {
     };
 }
 
-function createIcon(name) {
-    const icon = document.createElement('i');
-    icon.className = `ph ph-${String(name || 'file').replace(/^ph-/, '')}`;
-    icon.setAttribute('aria-hidden', 'true');
-    return icon;
-}
-
 function escapeHtmlText(text) {
     // Use the statically imported escaper, never the mutable `window.escapeHtml`
     // bridge (which also fails to escape single quotes). A clobbered or missing
     // bridge must not downgrade escaping of the share-panel title.
     return escapeHtml(text == null ? '' : text);
-}
-
-/**
- * Normalize the possible user-search response shapes into
- * ``{id, username, display_name}`` entries. The global search endpoint has no
- * documented stable envelope, so every reasonable key is tolerated.
- * @param {*} result ApiResponse from searchUsersGlobal (or a plain array).
- * @returns {Array<{id: string|number, username: string, display_name?: string}>}
- */
-function extractSearchUsers(result) {
-    const raw = Array.isArray(result)
-        ? result
-        : (result?.items || result?.results || result?.users || result?.data?.items || result?.data?.users || []);
-    if (!Array.isArray(raw)) return [];
-    const users = [];
-    for (const user of raw) {
-        if (!user || typeof user !== 'object') continue;
-        const id = user.id ?? user.user_id ?? user.userId;
-        if (id === undefined || id === null || id === '') continue;
-        const username = String(user.username || user.name || '').trim() || `User ${id}`;
-        const displayName = String(user.display_name || user.full_name || '').trim();
-        users.push({ id, username, display_name: displayName });
-    }
-    return users;
 }

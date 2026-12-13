@@ -125,7 +125,7 @@ test('re-opening a previewed version builds zero sections and reads zero op type
     're-open builds no section elements (was 13: heading, summary, ul, 10 li)');
   assert.equal(aliceOpTypeReads, 0,
     're-open reads no op_type (ops list text is retained, not rebuilt)');
-  assert.equal(previewOf(panel).querySelector('.plexiscribe-history-preview-ops'), firstOpsList,
+  assert.ok(previewOf(panel).querySelector('.plexiscribe-history-preview-ops') === firstOpsList,
     'the retained ops list node itself is re-mounted');
   assert.equal(previewOf(panel).querySelector('.plexiscribe-history-preview-title').textContent, firstHeading);
   assert.equal(
@@ -157,7 +157,7 @@ test('re-opening a snapshot preview reuses the snippet instead of re-deriving it
   previewButton(panel, 1).click();
   assert.equal(createElementCalls, 0,
     'snapshot re-open builds nothing (was 5 elements plus a full-document snapshotSnippet pass)');
-  assert.equal(previewOf(panel).querySelector('.plexiscribe-history-preview-snippet'), firstSnippet,
+  assert.ok(previewOf(panel).querySelector('.plexiscribe-history-preview-snippet') === firstSnippet,
     'the retained snippet node is re-mounted verbatim');
   assert.equal(previewOf(panel).querySelectorAll('.plexiscribe-history-preview-ops li').length, 1);
 });

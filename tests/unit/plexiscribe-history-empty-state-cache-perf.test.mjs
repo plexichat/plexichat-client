@@ -104,7 +104,7 @@ test('repeat no-match keystrokes reuse the retained empty paragraph without remo
     'repeat no-match render creates no fragment (was 1/1/1 per keystroke)');
   assert.equal(counts.mounts, 0,
     'repeat no-match render does not remount the identical paragraph');
-  assert.equal(list.querySelector('.plexiscribe-history-empty'), firstEmpty,
+  assert.ok(list.querySelector('.plexiscribe-history-empty') === firstEmpty,
     'the retained empty paragraph node itself stays mounted');
   assert.equal(firstEmpty.textContent, 'No versions match that filter.');
 
@@ -118,7 +118,7 @@ test('repeat no-match keystrokes reuse the retained empty paragraph without remo
   assert.equal(createElementCalls, 0,
     're-entering the empty state reuses the retained paragraph (zero builds)');
   assert.equal(counts.mounts, 1, 'rows -> empty transition mounts exactly once');
-  assert.equal(list.querySelector('.plexiscribe-history-empty'), firstEmpty,
+  assert.ok(list.querySelector('.plexiscribe-history-empty') === firstEmpty,
     'the same retained empty paragraph node is re-mounted');
 });
 
@@ -134,7 +134,7 @@ test('an initially empty history builds its empty paragraph once across keystrok
   typeFilter(panel, 'ab');
   assert.equal(createElementCalls, 0,
     'keystrokes against an empty history rebuild no paragraph');
-  assert.equal(list.querySelector('.plexiscribe-history-empty'), firstEmpty,
+  assert.ok(list.querySelector('.plexiscribe-history-empty') === firstEmpty,
     'the retained empty-history paragraph stays mounted');
 });
 

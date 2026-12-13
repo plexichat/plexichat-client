@@ -123,10 +123,14 @@ test('the personal-notes fallback dismisses both popups on its direct channel as
   const assignAt = notesSrc.indexOf("id: localNotesId,");
   assert.notEqual(assignAt, -1, 'fallback assigns the synthetic notes channel directly');
 
-  const mentionHideAt = notesSrc.indexOf('window.MentionAutocomplete?.hide()', assignAt);
-  const slashHideAt = notesSrc.indexOf('window.SlashCommands?.hide()', assignAt);
-  assert.notEqual(mentionHideAt, -1, 'fallback hides the mention popup');
-  assert.notEqual(slashHideAt, -1, 'fallback hides the slash popup');
-  assert.equal(slashHideAt > mentionHideAt, true,
+  // Accept both the plain and the optional call (`hide()` / `hide?.()`): the
+  // fallback guards against a picker that never loaded.
+  const mention = /window\.MentionAutocomplete\?\.hide\??\.\(\)/.exec(notesSrc);
+  const slash = /window\.SlashCommands\?\.hide\??\.\(\)/.exec(notesSrc);
+  assert.notEqual(mention, null, 'fallback hides the mention popup');
+  assert.notEqual(slash, null, 'fallback hides the slash popup');
+  assert.equal(mention.index > assignAt, true,
+    'the mention dismissal follows the direct channel assignment');
+  assert.equal(slash.index > mention.index, true,
     'the slash dismissal sits beside the mention dismissal, mirroring selectChannel');
 });

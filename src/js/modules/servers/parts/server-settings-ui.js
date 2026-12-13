@@ -55,6 +55,10 @@ import {
 } from '../../../ui/modal.js';
 
 import {
+  resetServerSettingsFormState,
+} from './server-settings-form-reset.js';
+
+import {
   applyServerSettingsTabSemantics,
   resolveServerSettingsTabIndex,
   selectServerSettingsTab,
@@ -373,7 +377,6 @@ function openServerSettings(server) {
                         <div class="settings-panel" id="panel-automod">
                             <h2>AutoMod</h2>
                             <p class="settings-description">Automatically moderate content in your server with configurable filters, spam detection, and AI moderation.</p>
-                            
                             <div class="automod-header">
                                 <button class="btn btn-primary" id="create-automod-rule-btn">Add Rule</button>
                             </div>
@@ -744,13 +747,11 @@ function openServerSettings(server) {
             panels: [...modal.querySelectorAll('.settings-panel')],
             dividers: [...modal.querySelectorAll('.settings-divider')],
         });
-        
         // Setup event handlers
         modal.querySelector('.modal-overlay').addEventListener('click', () => closeModal('server-settings-modal'));
         modal.querySelectorAll('[data-close]').forEach(btn => {
             btn.addEventListener('click', () => closeModal('server-settings-modal'));
         });
-        
         // ESC key to close
         document.addEventListener('keydown', (e) => {
             if (e.key === 'Escape' && !modal.classList.contains('hidden')) {
@@ -1107,36 +1108,7 @@ function openServerSettings(server) {
     document.getElementById('edit-server-description').value = server.description || '';
     document.getElementById('edit-server-verification').value = server.verification_level || 0;
     document.getElementById('edit-server-notifications').value = server.default_message_notifications || 0;
-    document.getElementById('server-settings-error').textContent = '';
-    clearFieldError('edit-server-name', 'server-settings-error');
-    clearFieldError('edit-server-max-reactions', 'server-settings-error');
-    // The reused modal keeps its hidden emoji/sticker pickers across
-    // sessions: a failed upload in the previous visit flagged them
-    // aria-invalid against their inline errors, and a fresh pick alone
-    // would clear that -- reopening (possibly for another server) must
-    // not resurface the stale message when the user returns to the tab.
-    clearFieldError('emoji-upload-input', 'emoji-upload-error');
-    clearFieldError('sticker-upload-input', 'sticker-upload-error');
-    // Same stale-flag leak for the remaining flagged sub-forms of the
-    // reused modal: webhook create/test and the bot-request form only
-    // cleared on a fresh submit, and their tab loaders rebuild the
-    // selects programmatically (no input/change to clear the flag).
-    // The AutoMod editor likewise kept a failed save's flags -- and its
-    // draft values -- across sessions; resetAutomodEditor clears all
-    // three flagged fields and hides the editor.
-    clearFieldError('webhook-channel-select', 'webhook-create-error');
-    clearFieldError('webhook-name-input', 'webhook-create-error');
-    clearFieldError('webhook-test-id', 'webhook-test-id-error');
-    clearFieldError('webhook-test-token', 'webhook-test-token-error');
-    clearFieldError('bot-request-app-select', 'bot-request-app-error');
-    // The sibling status copy of those same sub-forms is written on every
-    // attempt (bot-request-result takes error/could-not-determine/success
-    // text; webhook-create-result takes the created text) and neither tab
-    // loader clears it, so it resurfaced on reopen -- possibly for another
-    // server -- even with the field flags above cleared.
-    document.getElementById('webhook-create-result').textContent = '';
-    document.getElementById('bot-request-result').textContent = '';
-    resetAutomodEditor();
+    resetServerSettingsFormState();
 
     // Hide tabs based on permissions
     const serverId = server.id;
