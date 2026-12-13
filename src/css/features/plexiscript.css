@@ -1041,19 +1041,6 @@
   gap: 4px;
 }
 
-/* Debug workbench step controls (debug-workbench.js renderStepControls()):
-   the Step into/over/out and Resume buttons are appended into
-   .ps-wb-step-controls one after another with no whitespace text nodes
-   between them, and .ps-wb-step-controls had no CSS rule anywhere, so
-   the .btn buttons rendered flush against each other -- unlike the
-   watch form above and the legacy .plexiscript-debug-watch-add row,
-   which are flex rows with a 4px gap. Lay the strip out the same way. */
-.ps-wb-step-controls {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
 /* ==================== Responsive ==================== */
 @media (width <= 768px) {
   .plexiscript-toolbar {
