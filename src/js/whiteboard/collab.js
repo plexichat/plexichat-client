@@ -131,6 +131,19 @@ export function createCollab(ctx) {
 
   // ---- Snapshot persistence ---------------------------------------------
 
+  // Announce a failed snapshot flush. The announcement itself reads/calls
+  // the window.showToast global, so a throwing accessor or toast must be
+  // swallowed here: persistSnapshot is void-called by the snapshot timer
+  // and autosave callers, and a rejection there would lose the
+  // stay-dirty-for-retry contained below.
+  function announceSaveFailure(detail) {
+    try {
+      if (typeof window.showToast === "function") {
+        window.showToast("Whiteboard save failed: " + detail, "error");
+      }
+    } catch { /* best-effort announcement; the board stays dirty */ }
+  }
+
   async function persistSnapshot() {
     if (state.readOnly || !state.artifactId || state.closed) return;
     // Skip when nothing changed since the last flush: serializing the canvas
@@ -160,32 +173,17 @@ export function createCollab(ctx) {
           // A transport failure (offline, DNS, abort) rejects rather than
           // returning {error}. Keep `dirty` set so the next autosave retries the
           // board, and surface the failure instead of an unhandled rejection.
-          if (typeof window.showToast === "function") {
-            window.showToast(
-              "Whiteboard save failed: " + ((err && err.message) || "network error"),
-              "error",
-            );
-          }
+          announceSaveFailure((err && err.message) || "network error");
           return;
         }
         if (res && res.error) {
-          if (typeof window.showToast === "function") {
-            window.showToast(
-              "Whiteboard save failed: " + (res.error.message || "error"),
-              "error",
-            );
-          }
+          announceSaveFailure(res.error.message || "error");
           return;
         }
         if (state.artifact) state.artifact.payload = payload;
       }
     } catch (err) {
-      if (typeof window.showToast === "function") {
-        window.showToast(
-          "Whiteboard save failed: " + ((err && err.message) || "network error"),
-          "error",
-        );
-      }
+      announceSaveFailure((err && err.message) || "network error");
       return;
     }
     state.dirty = false;

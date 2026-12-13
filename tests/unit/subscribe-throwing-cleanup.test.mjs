@@ -1852,3 +1852,306 @@ test('whiteboard collab sends keep the sendArtifactOp capability check inside it
     assert.equal((text.match(/\[Whiteboard\] sendArtifactOp failed/g) || []).length, 4,
         'whiteboard-collab: one labelled warn per send site');
 });
+
+// ── Whiteboard collab sends + snapshot persistence: accessor edges ─────────
+//
+// The pins above cover the throwing accessor/send itself at each guarded
+// site. Still open around the same sites: the early returns that run BEFORE
+// any accessor read (read-only presence, no artifact, throttled cursor,
+// skipped snapshot flush) must stay silent under a throwing accessor; the
+// broadcastMutation wrappers that feed broadcastOp must survive a throwing
+// send per kind; a non-function sendArtifactOp is a silent capability miss;
+// and persistSnapshot's failure announcement is itself a global read — a
+// throwing window.showToast accessor or a throwing toast must not defeat
+// the toast-and-stay-dirty path by rejecting into the void-called flush
+// (startSnapshotTimer and every `void persistSnapshot()` caller).
+
+function installThrowingWindowAccessor(name, boom) {
+    Object.defineProperty(window, name, {
+        configurable: true,
+        get() { throw boom; },
+    });
+}
+
+function restoreWindowValue(name, value) {
+    try { delete window[name]; } catch { /* accessor already gone */ }
+    window[name] = value;
+}
+
+for (const mood of ['announce-readonly', 'announce-no-artifact', 'leave-no-artifact', 'cursor-throttled']) {
+    test(`whiteboard collab ${mood} never reads a throwing WebSocketManager accessor`, () => {
+        const boom = new Error(`${mood} accessor boom`);
+        let collab;
+        let state;
+        if (mood === 'announce-readonly') {
+            ({ collab, state } = collabHarness({ readOnly: true }));
+        } else if (mood === 'cursor-throttled') {
+            ({ collab, state } = collabHarness({ lastCursorSent: Date.now() }));
+        } else {
+            ({ collab, state } = collabHarness({ artifactId: null }));
+        }
+        const stampedAt = state.lastCursorSent;
+        installThrowingWindowAccessor('WebSocketManager', boom);
+        const { warns, restore } = captureWarns();
+        try {
+            assert.doesNotThrow(() => {
+                if (mood === 'announce-readonly' || mood === 'announce-no-artifact') collab.announcePresence();
+                else if (mood === 'leave-no-artifact') collab.leavePresence();
+                else collab.sendCursor({ x: 1, y: 2 });
+            }, `${mood}: the early return runs before any accessor read`);
+            assert.equal(warns.length, 0, `${mood}: no warning for a site that never sends`);
+            assert.equal(state.lastCursorSent, stampedAt, `${mood}: throttle stamp untouched`);
+        } finally {
+            restore();
+            restoreWindowValue('WebSocketManager', undefined);
+        }
+    });
+}
+
+test('whiteboard collab broadcastOp treats a non-function sendArtifactOp as a silent capability miss', () => {
+    const { collab } = collabHarness();
+    window.WebSocketManager = { sendArtifactOp: 'not-a-function' };
+    const { warns, restore } = captureWarns();
+    try {
+        assert.doesNotThrow(() => collab.broadcastOp('stroke', { points: [] }));
+        assert.equal(warns.length, 0, 'a non-function method is a plain capability miss, not a warning');
+    } finally {
+        restore();
+        window.WebSocketManager = undefined;
+    }
+});
+
+function mutationCollab(stateExtra = {}) {
+    const state = {
+        artifactId: 7,
+        artifact: { id: 7, payload: {} },
+        closed: false,
+        readOnly: false,
+        dirty: true,
+        color: '#ffffff',
+        lastCursorSent: 0,
+        peers: new Map(),
+        participants: new Map(),
+        textElements: [{ id: 't1' }],
+        frames: [{ id: 'f1' }],
+        connectors: [{ id: 'c1' }],
+        ...stateExtra,
+    };
+    const collab = createCollab({
+        MODAL_ID: 'wb',
+        SNAPSHOT_INTERVAL_MS: 1000,
+        CURSOR_THROTTLE_MS: 16,
+        MAX_CURSORS_AGE_MS: 60000,
+        state,
+        $: () => null,
+        currentUserId: () => 'me',
+        currentUserName: () => 'Me',
+        colorForPeer: () => '#ffffff',
+        serializeBoard: () => '{}',
+        applySnapshotDataUrl() {},
+        loadBoardFromPayload() {},
+        applyView() {},
+        shapeById: (id) => (id === 's1' ? { id: 's1' } : null),
+        replayStrokes() {},
+        drawRemoteStroke() {},
+        applyRemoteImage() {},
+        applyRemoteNote() {},
+        applyRemoteTemplate() {},
+        renderCursors() {},
+    });
+    return { collab, state };
+}
+
+const MUTATION_KINDS = [
+    { kind: 'shape', id: 's1', op: 'shape_update' },
+    { kind: 'text', id: 't1', op: 'text_update' },
+    { kind: 'frame', id: 'f1', op: 'frame_update' },
+    { kind: 'connector', id: 'c1', op: 'connector_update' },
+];
+
+for (const { kind, id, op } of MUTATION_KINDS) {
+    test(`whiteboard collab broadcastMutation(${kind}) survives a throwing sendArtifactOp`, () => {
+        const { collab } = mutationCollab();
+        const boom = new Error(`mutation ${kind} send boom`);
+        const attempts = [];
+        window.WebSocketManager = {
+            sendArtifactOp: (artifactId, sentOp) => { attempts.push([artifactId, sentOp]); throw boom; },
+        };
+        const { warns, restore } = captureWarns();
+        try {
+            assert.doesNotThrow(() => collab.broadcastMutation(kind, id));
+            assert.deepEqual(attempts, [[7, op]], `${kind}: the ${op} send was attempted exactly once`);
+            assert.equal(warns.length, 1, `${kind}: exactly one warn for the throwing send`);
+            assert.match(String(warns[0][0]), /\[Whiteboard\] sendArtifactOp failed/);
+            assert.equal(warns[0][1], boom);
+        } finally {
+            restore();
+            window.WebSocketManager = undefined;
+        }
+    });
+}
+
+test('whiteboard collab broadcastMutation stays silent while read-only under a throwing accessor', () => {
+    const { collab } = mutationCollab({ readOnly: true });
+    installThrowingWindowAccessor('WebSocketManager', new Error('mutation read-only boom'));
+    const { warns, restore } = captureWarns();
+    try {
+        assert.doesNotThrow(() => collab.broadcastMutation('text', 't1'));
+        assert.equal(warns.length, 0, 'the read-only early return runs before any accessor read');
+    } finally {
+        restore();
+        restoreWindowValue('WebSocketManager', undefined);
+    }
+});
+
+test('whiteboard collab broadcastMutation sends nothing for an unknown element id', () => {
+    const { collab } = mutationCollab();
+    const attempts = [];
+    window.WebSocketManager = {
+        sendArtifactOp: (artifactId, sentOp) => { attempts.push(sentOp); },
+    };
+    const { warns, restore } = captureWarns();
+    try {
+        assert.doesNotThrow(() => collab.broadcastMutation('text', 'missing'));
+        assert.doesNotThrow(() => collab.broadcastMutation('shape', 'missing'));
+        assert.deepEqual(attempts, [], 'no element, no send');
+        assert.equal(warns.length, 0);
+    } finally {
+        restore();
+        window.WebSocketManager = undefined;
+    }
+});
+
+test('whiteboard persistSnapshot announces an error-result upload and stays dirty', async () => {
+    const { collab, state } = collabHarness();
+    const toasts = [];
+    const originalShowToast = window.showToast;
+    window.showToast = (message, kind) => { toasts.push({ message, kind }); };
+    window.PlexiAPI = {
+        updateArtifact: async () => ({ error: { message: 'quota exceeded' } }),
+    };
+    const payloadBefore = state.artifact.payload;
+    const { warns, restore } = captureWarns();
+    try {
+        await assert.doesNotReject(() => collab.persistSnapshot());
+        assert.equal(state.dirty, true, 'an error-result upload stays dirty for retry');
+        assert.equal(state.artifact.payload, payloadBefore, 'a failed upload does not replace the board payload');
+        assert.equal(toasts.length, 1, 'the save failure is announced once');
+        assert.match(toasts[0].message, /Whiteboard save failed: quota exceeded/);
+        assert.equal(toasts[0].kind, 'error');
+        assert.equal(warns.length, 0, 'persistSnapshot reports via toast, not console.warn');
+    } finally {
+        restore();
+        window.showToast = originalShowToast;
+        window.PlexiAPI = undefined;
+    }
+});
+
+for (const mood of ['api-accessor', 'transport-reject', 'error-result']) {
+    test(`whiteboard persistSnapshot survives a throwing showToast on the ${mood} failure path`, async () => {
+        const { collab, state } = collabHarness();
+        const originalShowToast = window.showToast;
+        const toastBoom = new Error('showToast boom');
+        if (mood === 'api-accessor') {
+            installThrowingWindowAccessor('PlexiAPI', new Error('PlexiAPI accessor boom'));
+            installThrowingWindowAccessor('showToast', toastBoom);
+        } else if (mood === 'transport-reject') {
+            window.PlexiAPI = {
+                updateArtifact: async () => { throw new Error('offline'); },
+            };
+            window.showToast = () => { throw toastBoom; };
+        } else {
+            window.PlexiAPI = {
+                updateArtifact: async () => ({ error: { message: 'nope' } }),
+            };
+            window.showToast = () => { throw toastBoom; };
+        }
+        const { warns, restore } = captureWarns();
+        try {
+            await assert.doesNotReject(() => collab.persistSnapshot(),
+                `${mood}: a throwing toast must not reject into the void-called flush`);
+            assert.equal(state.dirty, true, `${mood}: the failed snapshot stays dirty for retry`);
+            assert.equal(warns.length, 0, `${mood}: persistSnapshot never warns`);
+        } finally {
+            restore();
+            restoreWindowValue('showToast', originalShowToast);
+            restoreWindowValue('PlexiAPI', undefined);
+        }
+    });
+}
+
+function persistHarness(stateExtra, serializeBoard) {
+    const state = {
+        artifactId: 7,
+        artifact: { id: 7, payload: {} },
+        closed: false,
+        readOnly: false,
+        dirty: true,
+        color: '#ffffff',
+        lastCursorSent: 0,
+        peers: new Map(),
+        participants: new Map(),
+        ...stateExtra,
+    };
+    const collab = createCollab({
+        MODAL_ID: 'wb',
+        SNAPSHOT_INTERVAL_MS: 1000,
+        CURSOR_THROTTLE_MS: 16,
+        MAX_CURSORS_AGE_MS: 60000,
+        state,
+        $: () => null,
+        currentUserId: () => 'me',
+        currentUserName: () => 'Me',
+        colorForPeer: () => '#ffffff',
+        serializeBoard,
+        applySnapshotDataUrl() {},
+        loadBoardFromPayload() {},
+        applyView() {},
+        shapeById: () => null,
+        replayStrokes() {},
+        drawRemoteStroke() {},
+        applyRemoteImage() {},
+        applyRemoteNote() {},
+        applyRemoteTemplate() {},
+        renderCursors() {},
+    });
+    return { collab, state };
+}
+
+for (const mood of ['readonly', 'closed', 'not-dirty', 'no-artifact']) {
+    test(`whiteboard persistSnapshot ${mood} skip never reads throwing PlexiAPI/showToast accessors`, async () => {
+        let serializes = 0;
+        const extra = mood === 'readonly' ? { readOnly: true }
+            : mood === 'closed' ? { closed: true }
+            : mood === 'not-dirty' ? { dirty: false }
+            : { artifactId: null };
+        const { collab, state } = persistHarness(extra, () => { serializes += 1; return '{}'; });
+        installThrowingWindowAccessor('PlexiAPI', new Error('PlexiAPI accessor boom'));
+        installThrowingWindowAccessor('showToast', new Error('showToast accessor boom'));
+        const dirtyBefore = state.dirty;
+        try {
+            await assert.doesNotReject(() => collab.persistSnapshot(), `${mood}: the skip must not reject`);
+            assert.equal(serializes, 0, `${mood}: the skip runs before serializeBoard`);
+            assert.equal(state.dirty, dirtyBefore, `${mood}: dirty flag untouched by the skip`);
+        } finally {
+            restoreWindowValue('showToast', () => {});
+            restoreWindowValue('PlexiAPI', undefined);
+        }
+    });
+}
+
+test('whiteboard persistSnapshot never reads PlexiAPI when serializeBoard yields no board data', async () => {
+    let serializes = 0;
+    const { collab, state } = persistHarness({}, () => { serializes += 1; return ''; });
+    const originalShowToast = window.showToast;
+    installThrowingWindowAccessor('PlexiAPI', new Error('PlexiAPI accessor boom'));
+    installThrowingWindowAccessor('showToast', new Error('showToast accessor boom'));
+    try {
+        await assert.doesNotReject(() => collab.persistSnapshot());
+        assert.equal(serializes, 1, 'the board was serialized once before the bail-out');
+        assert.equal(state.dirty, true, 'no board data leaves the snapshot pending');
+    } finally {
+        restoreWindowValue('showToast', originalShowToast);
+        restoreWindowValue('PlexiAPI', undefined);
+    }
+});
