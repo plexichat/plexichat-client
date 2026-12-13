@@ -5,8 +5,8 @@
 // (attribute strings, activeElement identity, spy calls) -- no DOM deep-diff.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { Window } from 'happy-dom';
+import { readMessageUiSource } from './helpers/message-ui-source.mjs';
 
 const window = new Window({ url: 'https://plexichat.example' });
 globalThis.window = window;
@@ -148,10 +148,7 @@ test('result count is announced politely', () => {
 });
 
 test('loading state toggles aria-busy on the results container', () => {
-    const src = readFileSync(
-        new URL('../../src/js/modules/messages/message-ui.js', import.meta.url),
-        'utf8',
-    );
+    const src = readMessageUiSource();
     assert.equal(/setAttribute\(['"]aria-busy['"]\s*,\s*['"]true['"]\)/.test(src), true);
     assert.equal(/setAttribute\(['"]aria-busy['"]\s*,\s*['"]false['"]\)/.test(src), true);
 });

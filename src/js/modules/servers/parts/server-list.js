@@ -5,6 +5,11 @@
  * entry point so the historical "import './servers'" path stays stable.
  */
 
+// Shared activity state, imported first: it is a dependency-free leaf, so it
+// is evaluated before any module on the server-list/server-unread-create
+// cycle can read the binding.
+import { serverActivity } from './server-activity.js';
+
 import {
   _queuePrefetch,
   showServerContextMenu,
@@ -166,9 +171,6 @@ async function loadServers() {
     await cacheServers(AppState.servers);
     window.renderServerList();
 }
-
-// Server activity tracking
-const serverActivity = new Map();
 
 /**
  * Check if the current user has a permission in a server
@@ -352,6 +354,19 @@ async function renderServerList() {
     restoreServerRailFocusAfterRender(document, focusedServerId);
 }
 
+// The unread path appends a `.activity-dot` child to the same server tile
+// while its icon is still loading (renderServerList appends it right after
+// starting the load; a gateway markServerActivity can append it at any time).
+// Assigning `textContent` deletes that child, but the `has-activity` class
+// stays behind, so the next render thinks the dot is already there and never
+// re-adds it: the unread cue vanished for good. Swap only the fallback text
+// and keep the dot element.
+function setServerIconText(item, text) {
+    const activityDot = item.querySelector('.activity-dot');
+    item.textContent = text;
+    if (activityDot) item.appendChild(activityDot);
+}
+
 function updateServerIcon(item, server) {
     if (server.icon_url) {
         const serverIconUrl = typeof getServerIconUrl === 'function' ? getServerIconUrl(server.id) : null;
@@ -365,11 +380,11 @@ function updateServerIcon(item, server) {
                     item.style.backgroundImage = `url(${serverIconUrl})`;
                     item.style.backgroundSize = 'cover';
                     item.style.backgroundPosition = 'center';
-                    item.textContent = '';
+                    setServerIconText(item, '');
                     item.classList.add('has-icon');
                 };
                 img.onerror = () => {
-                    item.textContent = server.name.charAt(0).toUpperCase();
+                    setServerIconText(item, server.name.charAt(0).toUpperCase());
                     item.classList.remove('has-icon');
                     item.style.backgroundImage = '';
                 };
@@ -377,10 +392,22 @@ function updateServerIcon(item, server) {
             }
         }
     } else {
-        item.textContent = server.name.charAt(0).toUpperCase();
+        setServerIconText(item, server.name.charAt(0).toUpperCase());
         item.classList.remove('has-icon');
         item.style.backgroundImage = '';
     }
+}
+
+// The rail only shows an activity dot on servers that are not current:
+// renderServerList() and markServerActivity() both drop the dot and the shared
+// map marker as soon as a server becomes active. The direct switch path used
+// to skip that rule, so a server selected from the rail kept its unread dot
+// (and map entry) until an unrelated unread event re-rendered the rail.
+function clearRailActivity(item, serverId) {
+    if (!item) return;
+    item.classList.remove('has-activity');
+    item.querySelector('.activity-dot')?.remove();
+    if (serverId != null) serverActivity.delete(String(serverId));
 }
 
 async function _selectServer(serverId, autoSelectDefault = true) {
@@ -401,15 +428,44 @@ async function _selectServer(serverId, autoSelectDefault = true) {
     
     // Clear all typing state when switching servers
     window.MessageState?.clearAllTypingState?.();
-    
+
+    // Body-level popups opened under the outgoing server must not survive
+    // into the next one: the emoji/sticker pickers, the context menu and
+    // the @mention / slash suggestion popups live outside the composer
+    // container this switch hides, and their callbacks/handlers captured
+    // the old server's channel, messages and members (a picker callback
+    // still inserting into the shared composer, mention results still
+    // naming the old server's members). Mirrors the channel-deletion and
+    // same-tab account-switch seams. The already-Home second click below
+    // also closes the open DM chat, so it counts as a switch too.
+    const previousServerId = AppState.currentServer?.id ?? null;
+    const nextServerId = serverId === 'home' ? null : serverId;
+    const closesOpenChat =
+        serverId === 'home' && AppState.currentServer === null && !autoSelectDefault;
+    if (String(previousServerId ?? '') !== String(nextServerId ?? '') || closesOpenChat) {
+        try { window.EmojiPicker?.hide?.(); } catch { /* emoji picker unavailable */ }
+        try { window.StickerPicker?.hide?.(); } catch { /* sticker picker unavailable */ }
+        try { window.ContextMenu?.hide?.(); } catch { /* context menu unavailable */ }
+        try { window.MentionAutocomplete?.hide?.(); } catch { /* mention popup unavailable */ }
+        try { window.SlashCommands?.hide?.(); } catch { /* slash popup unavailable */ }
+        // The per-channel thread drawer/pane are the same shape: body-level
+        // overlays bound to the outgoing channel's thread. The Home paths
+        // below return to Welcome without ever calling selectChannel (the
+        // seam that closes them there), so close them here too; a later
+        // selectChannel on a server switch re-calling this is a no-op.
+        try { window.closeThreadPanels?.(); } catch { /* thread panels unavailable */ }
+    }
+
     if (serverId === 'home') {
         // If we are already on the home screen, a second click should
         // close any open chat and return to the welcome/home page rather
         // than re-opening the most recent DM (see #home-double-click).
         if (AppState.currentServer === null && !autoSelectDefault) {
             AppState.currentChannel = null;
-            document.querySelector('.server-item.home')?.classList.add('active');
-            document.querySelector('.server-item.home')?.setAttribute('aria-current', 'page');
+            const homeRailItem = document.querySelector('.server-item.home');
+            homeRailItem?.classList.add('active');
+            homeRailItem?.setAttribute('aria-current', 'page');
+            clearRailActivity(homeRailItem);
             document.getElementById('channel-header').querySelector('h2').textContent = 'Direct Messages';
             document.getElementById('members-sidebar')?.classList.add('hidden');
             mobileMembersBtn?.classList.add('hidden');
@@ -427,8 +483,10 @@ async function _selectServer(serverId, autoSelectDefault = true) {
         }
         AppState.currentServer = null;
         AppState.currentChannel = null;
-        document.querySelector('.server-item.home')?.classList.add('active');
-        document.querySelector('.server-item.home')?.setAttribute('aria-current', 'page');
+        const homeRailItem = document.querySelector('.server-item.home');
+        homeRailItem?.classList.add('active');
+        homeRailItem?.setAttribute('aria-current', 'page');
+        clearRailActivity(homeRailItem);
         document.getElementById('channel-header').querySelector('h2').textContent = 'Direct Messages';
         document.getElementById('members-sidebar')?.classList.add('hidden');
         mobileMembersBtn?.classList.add('hidden');
@@ -482,6 +540,7 @@ async function _selectServer(serverId, autoSelectDefault = true) {
     const activeServerItem = document.querySelector(`[data-server-id="${escapeCssSelector(serverId)}"]`);
     activeServerItem?.classList.add('active');
     activeServerItem?.setAttribute('aria-current', 'page');
+    clearRailActivity(activeServerItem, serverId);
     
     const header = document.getElementById('channel-header');
     if (header) {
@@ -510,6 +569,10 @@ async function _selectServer(serverId, autoSelectDefault = true) {
                 AppState.permissions = AppState.permissions || {};
                 AppState.permissions[serverId] = perms;
                 updateServerManagementControls();
+                // The composer gate reads these permissions, and the channel
+                // may already have been auto-selected while this request was
+                // in flight (loadChannels selects inside the same batch).
+                window.updateMessageInputStatus?.();
             }
         }),
         loadChannels(serverId, autoSelectDefault),
@@ -653,7 +716,25 @@ function renderChannelList(serverId) {
     const { categories, uncategorized, byCategory } = getCachedChannelGroups(serverId, channels);
     
     list.innerHTML = '';
-    
+
+    // Build into a detached fragment and mount once, collecting rows and
+    // the active index as createChannelItem() returns them. Appending
+    // every row/header to the live list and then re-scanning it with
+    // querySelectorAll('.channel-item') was O(rows) live insertions plus
+    // an O(subtree) scan on every render -- the same cost the fragment
+    // fix in modules/servers/channels.js removed from that renderer.
+    const fragment = document.createDocumentFragment();
+    const channelRows = [];
+    let activeIndex = -1;
+    const appendChannel = (channel) => {
+        const item = createChannelItem(channel);
+        if (activeIndex < 0 && AppState.currentChannel
+            && String(item.dataset.channelId) === String(AppState.currentChannel?.id)) {
+            activeIndex = channelRows.length;
+        }
+        channelRows.push(item);
+        fragment.appendChild(item);
+    };
     const addChannelBtn = document.createElement('div');
     addChannelBtn.className = 'channel-category';
     addChannelBtn.innerHTML = `
@@ -669,28 +750,22 @@ function renderChannelList(serverId) {
             window.openModal('create-channel-modal');
         }
     });
-    list.appendChild(addChannelBtn);
-    
-    uncategorized.forEach(channel => {
-        list.appendChild(createChannelItem(channel));
-    });
-    
+    fragment.appendChild(addChannelBtn);
+
+    uncategorized.forEach(appendChannel);
+
     categories.forEach(category => {
         const catEl = document.createElement('div');
         catEl.className = 'channel-category';
         catEl.innerHTML = `<span class="channel-category-name">${escapeHtml(category.name)}</span>`;
-        list.appendChild(catEl);
-        
-        (byCategory.get(category.id) || emptyChannelBucket()).forEach(channel => {
-            list.appendChild(createChannelItem(channel));
-        });
+        fragment.appendChild(catEl);
+
+        (byCategory.get(category.id) || emptyChannelBucket()).forEach(appendChannel);
     });
+    list.appendChild(fragment);
     // A re-render rebuilds every channel row. Derive the sole tab stop
     // from the active channel so the list keeps exactly one Tab stop and
     // the row Tab reaches is the one marked active.
-    const channelRows = Array.from(list.querySelectorAll('.channel-item'));
-    const activeIndex = channelRows.findIndex(
-        (row) => String(row.dataset.channelId) === String(AppState.currentChannel?.id));
     applyChannelRovingTabindex(channelRows, activeIndex);
 
 }
@@ -700,6 +775,12 @@ function createChannelItem(channel) {
     item.className = 'channel-item';
     item.dataset.channelId = channel.id;
     item.setAttribute('role', 'button');
+    // The row is the only focusable trigger for its actions menu (Edit
+    // Channel / Create Invite / Slowmode / Mark as Read / Export Transcript /
+    // Delete Channel). Advertise the popup and expose the standard Shift+F10 /
+    // ContextMenu-key invocation so keyboard and screen-reader users can reach
+    // those actions without a right-click.
+    item.setAttribute('aria-haspopup', 'menu');
     const muteState = channelRowMuteState(channel);
     const muteRemaining = muteState.muted && muteState.mutedUntil
         ? formatChannelMuteRemaining(muteState.mutedUntil)
@@ -758,6 +839,20 @@ function createChannelItem(channel) {
             event.preventDefault();
             item.click();
         }
+    });
+
+    // A keyboard invocation reports clientX/clientY as 0,0. Anchor the menu to
+    // the focused row instead of pinning it to the viewport corner, matching
+    // the member, message, friend and voice-participant context menus.
+    item.addEventListener('keydown', (e) => {
+        if (e.key !== 'ContextMenu' && !(e.key === 'F10' && e.shiftKey)) return;
+        e.preventDefault();
+        const rect = typeof item.getBoundingClientRect === 'function'
+            ? item.getBoundingClientRect()
+            : null;
+        const x = rect ? rect.left + 16 : e.clientX;
+        const y = rect ? rect.top + Math.min(rect.height, 20) : e.clientY;
+        showChannelContextMenu({ clientX: x, clientY: y, preventDefault() {} }, channel);
     });
     
     item.addEventListener('contextmenu', (e) => showChannelContextMenu(e, channel));

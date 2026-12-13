@@ -7,6 +7,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { readMessageUiSource } from './helpers/message-ui-source.mjs';
 
 function src(rel) {
   return readFileSync(new URL(`../../${rel}`, import.meta.url), 'utf8');
@@ -19,17 +20,17 @@ const CASES = [
     label: 'Close manage roles dialog',
   },
   {
-    file: 'src/js/modules/messages/message-ui.js',
+    file: 'src/js/modules/messages/message-ui-search.js',
     heading: '<h2>Search Messages</h2>',
     label: 'Close message search dialog',
   },
   {
-    file: 'src/js/modules/messages/message-ui.js',
+    file: 'src/js/modules/messages/message-ui-dialogs.js',
     heading: '<h2>Report Content</h2>',
     label: 'Close report content dialog',
   },
   {
-    file: 'src/js/modules/messages/message-ui.js',
+    file: 'src/js/modules/messages/message-ui-dialogs.js',
     heading: '<h2>Message Read By</h2>',
     label: 'Close message readers dialog',
   },
@@ -52,8 +53,11 @@ for (const { file, heading, label } of CASES) {
 }
 
 test('no unnamed icon-only close button remains in the patched surfaces', () => {
-  for (const file of ['src/js/members.js', 'src/js/modules/messages/message-ui.js']) {
-    const text = src(file);
+  const surfaces = [
+    ['src/js/members.js', src('src/js/members.js')],
+    ['src/js/modules/messages/message-ui*.js', readMessageUiSource()],
+  ];
+  for (const [file, text] of surfaces) {
     const unnamed = text.match(/<button class="close-btn" data-close>&times;<\/button>/g) || [];
     assert.equal(unnamed.length, 0, `${file} still has an unnamed dismiss button`);
   }

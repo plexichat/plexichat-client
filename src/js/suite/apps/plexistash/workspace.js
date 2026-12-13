@@ -38,6 +38,7 @@ import { sharePanelIds } from './share-panel-ids.js';
 import { safeAvatarUrl } from './media-url.js';
 import { safeMediaUrl } from './media-url.js';
 import { createInlineRename, openDeleteDialog } from './dialogs.js';
+import { createIcon, extractSearchUsers, formatBytes } from './workspace-helpers.js';
 import { renderStashEmptyState } from './empty-states.js';
 import { attachFocusTrap, focusFirst } from './focus-trap.js';
 import { inertDialogSiblings } from '../../../ui/dialog-inert.js';
@@ -346,13 +347,6 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
         }
     }
 
-    function formatBytes(bytes) {
-        const value = Number(bytes) || 0;
-        if (value < 1024) return `${value} B`;
-        if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`;
-        return `${(value / (1024 * 1024)).toFixed(1)} MB`;
-    }
-
     function renderVersions(versions) {
         const listEl = $('.plexistash-versions');
         const statusElV = $('.plexistash-versions-status');
@@ -612,6 +606,23 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
     }
 
     async function renderShareBody(body, ids) {
+        // Rebuilding the panel body detaches whatever held focus inside it
+        // (a Revoke button after a revoke, Grant access after a grant, or
+        // the search field when another row was operated) and dumps focus
+        // on <body>. Snapshot its kind/slot before the rebuild and restore
+        // it onto the rebuilt successor below; focus outside the body
+        // (e.g. the close button on first open) is left untouched.
+        const focusBefore = (() => {
+            const active = document.activeElement;
+            if (!active || !body.contains(active)) return null;
+            if (active.id === ids.search) return { kind: 'search' };
+            if (active.classList?.contains('plexistash-share-perms')) return { kind: 'perms' };
+            const revokes = body.querySelectorAll('.plexistash-share-list .plexistash-share button');
+            const slot = Array.prototype.indexOf.call(revokes, active);
+            if (slot >= 0) return { kind: 'revoke', slot };
+            if (active.closest?.('.plexistash-share-searchrow')) return { kind: 'search' };
+            return null;
+        })();
         body.innerHTML = '';
 
         // ---- "Shared with" section ----------------------------------------
@@ -739,6 +750,10 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
         }
 
         function showUserSearchFailure(query) {
+            // Clearing the list detaches a focused option (or the retry
+            // button itself after a click), dumping focus on <body>; park
+            // it on the combobox search field that owns the listbox.
+            const hadListFocus = resultsEl.contains(document.activeElement);
             resultsEl.innerHTML = '';
             const failed = document.createElement('li');
             failed.className = 'plexistash-share-result-empty';
@@ -759,6 +774,7 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
             resultsEl.classList.remove('hidden');
             searchInput.setAttribute('aria-expanded', 'false');
             setUserSearchBusy(false);
+            if (hadListFocus) searchInput.focus?.();
         }
 
         async function runSearch(query) {
@@ -770,10 +786,23 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
 // The server caps this search; report the full result count when it is
 // supplied, otherwise the mounted rows are the whole set.
 const total = Number(result?.total ?? result?.count ?? result?.pagination?.total) || users.length;
+                // The landing rebuild below replaces every option node, so
+                // an option the user Tabbed/arrowed onto during the
+                // debounce/flight window would be detached and focus dumped
+                // on <body>. Capture its stable user id first and restore
+                // or park below; focus outside the list is never touched.
+                const activeBeforeLanding = document.activeElement;
+                const hadListFocus = !!activeBeforeLanding
+                    && activeBeforeLanding !== resultsEl
+                    && resultsEl.contains(activeBeforeLanding);
+                const focusedUserId = hadListFocus
+                    ? (activeBeforeLanding.dataset?.userId ?? null)
+                    : null;
                 resultsEl.innerHTML = '';
                 if (!users.length) {
                     if (result?.error) {
                         showUserSearchFailure(query);
+                        if (hadListFocus) searchInput.focus?.();
                         return;
                     }
                     const none = document.createElement('li');
@@ -790,6 +819,7 @@ const total = Number(result?.total ?? result?.count ?? result?.pagination?.total
                     resultsEl.classList.remove('hidden');
                     searchInput.setAttribute('aria-expanded', 'false');
                     setUserSearchBusy(false);
+                    if (hadListFocus) searchInput.focus?.();
                     return;
                 }
                 for (const user of users) {
@@ -819,8 +849,17 @@ entry.tabIndex = users.indexOf(user) === 0 ? 0 : -1;
                     idBadge.textContent = String(user.id);
                     entry.append(avatarIcon, label, idBadge);
                     const pick = () => {
+                        // setSelected() clears the results list, detaching
+                        // a keyboard-focused option and dumping focus on
+                        // <body>; return it to the combobox search field
+                        // that owns the listbox. An unfocused pick (e.g.
+                        // the user was on the permission select) steals
+                        // nothing.
+                        const hadFocus = document.activeElement === entry
+                            || entry.contains(document.activeElement);
                         setSelected(user);
                         searchInput.value = '';
+                        if (hadFocus) searchInput.focus?.();
                     };
                     entry.addEventListener('click', pick);
                     entry.addEventListener('keydown', (event) => {
@@ -843,6 +882,17 @@ if (event.key === 'Enter' || event.key === ' ') {
                 resultsEl.classList.remove('hidden');
                 searchInput.setAttribute('aria-expanded', 'true');
                 setUserSearchBusy(false);
+                if (hadListFocus) {
+                    const restored = [...resultsEl.querySelectorAll('.plexistash-share-result')]
+                        .find((node) => node.dataset.userId === focusedUserId);
+                    if (restored) {
+                        [...resultsEl.querySelectorAll('.plexistash-share-result')]
+                            .forEach((node) => { node.tabIndex = node === restored ? 0 : -1; });
+                        restored.focus?.();
+                    } else {
+                        searchInput.focus?.();
+                    }
+                }
             } catch {
                 showUserSearchFailure(query);
             }
@@ -853,6 +903,9 @@ if (event.key === 'Enter' || event.key === ' ') {
             if (query.length < 2) {
                 userSearchGate.cancel();
                 userSearchSeq += 1;
+                // Collapsing hides the list; park a focused option's focus
+                // on the owning search field instead of stranding it.
+                if (resultsEl.contains(document.activeElement)) searchInput.focus?.();
                 resultsEl.classList.add('hidden');
                 resultsEl.innerHTML = '';
                 searchInput.setAttribute('aria-expanded', 'false');
@@ -947,6 +1000,27 @@ if (event.key === 'Enter' || event.key === ' ') {
 
         body.appendChild(addSection);
 
+        function restoreShareFocus() {
+            if (!focusBefore) return;
+            // If the user deliberately moved focus somewhere still alive in
+            // the dialog while grants loaded, do not steal it back.
+            const activeNow = document.activeElement;
+            if (activeNow && activeNow !== document.body && body.contains(activeNow)) return;
+            if (focusBefore.kind === 'revoke') {
+                const btns = body.querySelectorAll('.plexistash-share-list .plexistash-share button');
+                const btn = btns[btns.length
+                    ? Math.min(Math.max(focusBefore.slot, 0), btns.length - 1)
+                    : -1];
+                (btn || searchInput).focus?.();
+            } else if (focusBefore.kind === 'perms') {
+                perms.focus?.();
+            } else {
+                // Search field itself, or Grant access (whose picker is
+                // cleared by the rebuild): land on the new search field.
+                searchInput.focus?.();
+            }
+        }
+
         // ---- Load current grants ------------------------------------------
         const result = await getStashItem(state.itemId);
         sharedStatus.remove();
@@ -958,6 +1032,7 @@ if (event.key === 'Enter' || event.key === ' ') {
             none.className = 'plexistash-panel-note';
             none.textContent = 'Not shared with anyone yet.';
             sharedSection.appendChild(none);
+            restoreShareFocus();
             return;
         }
         const list = document.createElement('ul');
@@ -1010,6 +1085,7 @@ if (event.key === 'Enter' || event.key === ' ') {
             list.appendChild(entry);
         });
         sharedSection.appendChild(list);
+        restoreShareFocus();
     }
 
     // ---- Bootstrap --------------------------------------------------------
@@ -1117,40 +1193,9 @@ if (event.key === 'Enter' || event.key === ' ') {
     };
 }
 
-function createIcon(name) {
-    const icon = document.createElement('i');
-    icon.className = `ph ph-${String(name || 'file').replace(/^ph-/, '')}`;
-    icon.setAttribute('aria-hidden', 'true');
-    return icon;
-}
-
 function escapeHtmlText(text) {
     // Use the statically imported escaper, never the mutable `window.escapeHtml`
     // bridge (which also fails to escape single quotes). A clobbered or missing
     // bridge must not downgrade escaping of the share-panel title.
     return escapeHtml(text == null ? '' : text);
-}
-
-/**
- * Normalize the possible user-search response shapes into
- * ``{id, username, display_name}`` entries. The global search endpoint has no
- * documented stable envelope, so every reasonable key is tolerated.
- * @param {*} result ApiResponse from searchUsersGlobal (or a plain array).
- * @returns {Array<{id: string|number, username: string, display_name?: string}>}
- */
-function extractSearchUsers(result) {
-    const raw = Array.isArray(result)
-        ? result
-        : (result?.items || result?.results || result?.users || result?.data?.items || result?.data?.users || []);
-    if (!Array.isArray(raw)) return [];
-    const users = [];
-    for (const user of raw) {
-        if (!user || typeof user !== 'object') continue;
-        const id = user.id ?? user.user_id ?? user.userId;
-        if (id === undefined || id === null || id === '') continue;
-        const username = String(user.username || user.name || '').trim() || `User ${id}`;
-        const displayName = String(user.display_name || user.full_name || '').trim();
-        users.push({ id, username, display_name: displayName });
-    }
-    return users;
 }

@@ -5,8 +5,8 @@
 // project to scalar/boolean values - no deep-diff of happy-dom DOM objects.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import { Window } from 'happy-dom';
+import { workspaceGridSource } from './helpers/workspace-grid-source.mjs';
 
 const window = new Window();
 globalThis.window = window;
@@ -126,7 +126,7 @@ test('one announcement per move and identical consecutive text is suppressed in 
     assert.equal(written.length, 2, 'one announcement per subsequent move');
     assert.equal(written[1], 'Moved Alpha before Beta');
     assert.equal(h.sheetTabs.querySelectorAll('[aria-live]').length, 1, 'no second live region');
-    const source = fs.readFileSync(new URL('../../src/js/suite/apps/plexisum/workspace/grid.js', import.meta.url), 'utf8');
+    const source = workspaceGridSource();
     assert.match(source, /function announceSheetReorder\(message\)/);
     assert.match(source, /message === lastSheetReorderAnnouncement/, 'identical consecutive text is suppressed');
 });

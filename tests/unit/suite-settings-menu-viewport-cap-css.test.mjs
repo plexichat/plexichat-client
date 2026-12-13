@@ -1,12 +1,15 @@
 /**
  * Narrow-viewport guard for the right-anchored suite settings dropdown.
  *
- * `.suite-settings-menu` is `position: absolute; right: 0` with a 210px
- * min-width and no left edge or width cap. The `.suite-settings` anchor sits at
- * the right end of the suite header; on a narrow viewport the dropdown's left
- * edge is pushed off-screen and its first items are unreachable
- * (WCAG 1.4.10 reflow). The fix keeps 210px as the preferred floor and caps the
- * used width to the viewport minus the 16px gutters:
+ * `.suite-settings-menu` is `position: absolute; right: 0`. The
+ * `.suite-settings` anchor sits at the right end of the suite header; on a
+ * narrow viewport the dropdown's left edge is pushed off-screen and its
+ * first items are unreachable (WCAG 1.4.10 reflow). The bare 210px
+ * min-width also defeated the earlier max-width below a 226px viewport
+ * (min-width wins over max-width). The fix keeps 210px as the preferred
+ * floor, capped with min(), and caps the used width to the viewport minus
+ * the 16px gutters:
+ *   min-width: min(210px, calc(100vw - 16px));
  *   max-width: calc(100vw - 16px);
  *
  * Reads the stylesheet directly — scalar/attribute assertions only, no DOM
@@ -36,7 +39,9 @@ test('the settings dropdown is still right-anchored with a 210px floor', () => {
     const block = blockFor('.suite-settings-menu');
     assert.match(block, /position:\s*absolute\s*;/);
     assert.match(block, /right:\s*0\s*;/);
-    assert.match(block, /min-width:\s*210px\s*;/);
+    // The 210px floor is capped with min() so the bare floor cannot win
+    // over max-width on sub-226px viewports (min-width beats max-width).
+    assert.match(block, /min-width:\s*min\(210px,\s*calc\(100vw\s*-\s*16px\)\)\s*;/);
 });
 
 test('the settings dropdown is capped to the viewport minus both gutters', () => {

@@ -38,17 +38,53 @@ function getFocusable(modal) {
  */
 function syncInertState() {
     document.querySelectorAll('[data-modal-inerted]').forEach((el) => {
-        el.removeAttribute('inert');
-        el.removeAttribute('aria-hidden');
+        if (el.getAttribute('data-modal-prior-inert') !== '1') el.removeAttribute('inert');
+        const priorAriaHidden = el.getAttribute('data-modal-prior-aria-hidden');
+        if (priorAriaHidden === null || priorAriaHidden === '') el.removeAttribute('aria-hidden');
+        else el.setAttribute('aria-hidden', priorAriaHidden);
+        el.removeAttribute('data-modal-prior-inert');
+        el.removeAttribute('data-modal-prior-aria-hidden');
         el.removeAttribute('data-modal-inerted');
     });
     const top = modalStack[modalStack.length - 1];
     if (!top || top.parentElement !== document.body) return;
     Array.from(document.body.children).forEach((el) => {
         if (el === top) return;
+        // Remember what was already inert (a dialog from ui/dialog.js may be
+        // open underneath): restoring must not un-hide the page while that
+        // lower layer still owns it.
+        el.setAttribute('data-modal-prior-inert', el.hasAttribute('inert') ? '1' : '0');
+        el.setAttribute('data-modal-prior-aria-hidden', el.getAttribute('aria-hidden') ?? '');
         el.setAttribute('inert', '');
         el.setAttribute('aria-hidden', 'true');
         el.setAttribute('data-modal-inerted', '');
+    });
+}
+
+/**
+ * Stamp the state classes the always-loaded modal CSS keys on, derived
+ * from the modal's own markup: `modal-content-has-body` on frames that
+ * contain a `.modal-body` (modals.css makes only that body scroll) and
+ * `modal-header-has-close` on headers carrying a close control
+ * (buttons.css drops the theme-next rule under such headers). Static
+ * markup and JS templates stamp the same classes where they build the
+ * nodes; this re-sync on open covers dialogs built after first paint.
+ * Replaces descendant :has() scans over every modal frame/header.
+ * @param {Element} modal
+ */
+export function stampModalChrome(modal) {
+    if (!modal?.querySelectorAll) return;
+    modal.querySelectorAll('.modal-content').forEach((content) => {
+        content.classList.toggle(
+            'modal-content-has-body',
+            !!content.querySelector?.('.modal-body'),
+        );
+    });
+    modal.querySelectorAll('.modal-header').forEach((header) => {
+        header.classList.toggle(
+            'modal-header-has-close',
+            !!header.querySelector?.('.close-btn, .icon-btn, .modal-close'),
+        );
     });
 }
 
@@ -59,6 +95,7 @@ function syncInertState() {
 export function openModal(modalId) {
     const modal = document.getElementById(modalId);
     if (modal) {
+        stampModalChrome(modal);
         // Remember where focus came from so closeModal can put it back. Without
         // this, closing a dialog dropped focus to <body> and keyboard users
         // had to tab from the top of the document to recover their place.
@@ -150,6 +187,9 @@ export function setupModalCloseHandlers() {
     if (document.documentElement.dataset.modalCloseHandlersBound === 'true') return;
     document.documentElement.dataset.modalCloseHandlersBound = 'true';
     document.querySelectorAll('.modal').forEach(modal => {
+        // Stamp static frames/headers once at boot so modals shown by
+        // direct class toggles (not openModal) carry the state classes.
+        stampModalChrome(modal);
         const overlay = modal.querySelector('.modal-overlay');
         if (overlay) {
             overlay.addEventListener('click', () => {
@@ -192,6 +232,11 @@ export function setupModalCloseHandlers() {
         if (e.key !== 'Tab') return;
         const top = modalStack[modalStack.length - 1];
         if (!top) return;
+        // A higher layer (for example a dialog from ui/dialog.js) inerted this
+        // modal and owns keyboard interaction now. Trapping here would swallow
+        // Tab and try to focus a control inside the inert subtree, stranding
+        // keyboard users inside the dialog on top.
+        if (top.hasAttribute('inert') || top.getAttribute('aria-hidden') === 'true') return;
         const focusables = getFocusable(top);
         if (focusables.length === 0) {
             e.preventDefault();
@@ -229,7 +274,7 @@ export function showForceUsernameChangeModal() {
 
         modal.innerHTML = `
             <div class="modal-overlay"></div>
-            <div class="modal-content modal-warning">
+            <div class="modal-content modal-warning modal-content-has-body">
                 <div class="modal-header">
                     <h2>Username Change Required</h2>
                 </div>
@@ -354,8 +399,8 @@ export function showRateLimitModal(info = {}) {
 
     modal.innerHTML = `
         <div class="modal-overlay"></div>
-        <div class="modal-content modal-warning">
-            <div class="modal-header">
+        <div class="modal-content modal-warning modal-content-has-body">
+            <div class="modal-header modal-header-has-close">
                 <h2>Woah there, slow down</h2>
                 <button class="close-btn" data-close aria-label="Close rate limit dialog" title="Close rate limit dialog">&times;</button>
             </div>
@@ -423,7 +468,7 @@ export function showAccountSuspendedModal(reason = 'Your account has been suspen
 
         modal.innerHTML = `
             <div class="modal-overlay"></div>
-            <div class="modal-content modal-danger">
+            <div class="modal-content modal-danger modal-content-has-body">
                 <div class="modal-header">
                     <h2>Account Suspended</h2>
                 </div>
@@ -474,8 +519,8 @@ export async function showAutoModAuditModal(violationId) {
 
     modal.innerHTML = `
         <div class="modal-overlay"></div>
-        <div class="modal-content">
-            <div class="modal-header">
+        <div class="modal-content modal-content-has-body">
+            <div class="modal-header modal-header-has-close">
                 <h2>AutoMod Audit</h2>
                 <button class="close-btn" data-close aria-label="Close AutoMod audit dialog" title="Close AutoMod audit dialog">&times;</button>
             </div>

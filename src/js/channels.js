@@ -299,30 +299,68 @@ async function deleteChannel(channelId) {
     }
 }
 
+// Module-scoped in-flight flag: createChannelInvite is reached from the
+// channel context menu and from the invite modal's expiry/max-uses change
+// handlers, so a button-local guard alone would miss re-entrant calls from
+// the other entry points. Mirror createServerInvite in server-membership.js:
+// a double click / quick settings change must not start a second create
+// that leaves a duplicate (orphaned) invite behind.
+let channelInviteCreateInFlight = false;
+
 async function createChannelInvite(channelId) {
+    if (channelInviteCreateInFlight) return;
     const maxAge = parseInt(document.getElementById('invite-max-age')?.value || '86400');
     const maxUses = parseInt(document.getElementById('invite-max-uses')?.value || '0');
-    
-    const result = await PlexiAPI.createInvite(channelId, maxAge, maxUses);
-    if (result.error) {
-        window.showToast('Failed to create invite: ' + result.error.message, 'error');
-        return;
+
+    // Disable the Generate button synchronously before the first await so
+    // a re-entrant call sees the guard; release in finally on success,
+    // refusal and transport failure.
+    const generateBtn = document.getElementById('generate-new-invite-btn');
+    if (generateBtn?.disabled) return;
+    channelInviteCreateInFlight = true;
+    if (generateBtn) {
+        generateBtn.disabled = true;
+        generateBtn.setAttribute('aria-busy', 'true');
     }
-    
-    // The Invite modal is shared with the server-invite flow. Record this
-    // invite's own scope (and drop any earlier server scope) so changing
-    // Expires After / Max Uses regenerates the link shown here instead of a
-    // stale server invite.
-    AppState.currentInviteCode = result.code;
-    AppState.currentInviteServerId = null;
-    AppState.currentInviteChannelId = channelId;
-    
-    const inviteLink = document.getElementById('invite-link');
-    if (inviteLink) {
-        inviteLink.value = `${window.location.origin}/invite/${result.code}`;
+    let created = false;
+    try {
+        const result = await PlexiAPI.createInvite(channelId, maxAge, maxUses);
+        if (result.error) {
+            window.showToast('Failed to create invite: ' + result.error.message, 'error');
+            return;
+        }
+        created = true;
+
+        // The Invite modal is shared with the server-invite flow. Record this
+        // invite's own scope (and drop any earlier server scope) so changing
+        // Expires After / Max Uses regenerates the link shown here instead of a
+        // stale server invite.
+        AppState.currentInviteCode = result.code;
+        AppState.currentInviteServerId = null;
+        AppState.currentInviteChannelId = channelId;
+
+        const inviteLink = document.getElementById('invite-link');
+        if (inviteLink) {
+            inviteLink.value = `${window.location.origin}/invite/${result.code}`;
+        }
+
+        window.openModal('create-invite-modal');
+    } catch (err) {
+        // request() throws on a transport failure; the fire-and-forget
+        // callers dropped the rejection, so the user saw no feedback.
+        // Only report a failed create: a throw after the invite exists
+        // (display/modal setup) is not a failed create.
+        if (!created) {
+            const reason = typeof err?.message === 'string' ? err.message.trim() : '';
+            window.showToast('Failed to create invite: ' + (reason || 'request failed'), 'error');
+        }
+    } finally {
+        channelInviteCreateInFlight = false;
+        if (generateBtn) {
+            generateBtn.disabled = false;
+            generateBtn.removeAttribute('aria-busy');
+        }
     }
-    
-    window.openModal('create-invite-modal');
 }
 
 function openEditChannelModal(channel) {
@@ -404,6 +442,30 @@ function handleChannelDelete(data) {
     
     if (AppState.currentChannel?.id === data.id) {
         AppState.currentChannel = null;
+        // Deleting the open channel is a channel switch that bypasses
+        // selectChannel: dismiss the suggestion popups here too. Their
+        // hide() cancels the pending mention debounce (60ms) and the
+        // deferred blur dismissal (150ms); without it the mention timer
+        // resurrects the body-appended dropdown over the Welcome screen
+        // with the deleted channel's roster, and the slash list keeps
+        // results Enter could still confirm.
+        try { window.MentionAutocomplete?.hide(); } catch { /* mention popup unavailable */ }
+        try { window.SlashCommands?.hide(); } catch { /* slash popup unavailable */ }
+        // The body-level pickers and context menu are not inside the
+        // composer container hidden below, so hiding that container does
+        // not dismiss them: left open, the emoji/sticker pickers float
+        // over Welcome with a callback that still writes into the shared
+        // composer (or sends to a channel that no longer exists), and an
+        // open context menu keeps handlers for the deleted channel's
+        // messages. Their hide() also cancels a pending show (lazy chunk
+        // load / requestAnimationFrame), so nothing resurrects them here.
+        try { window.EmojiPicker?.hide(); } catch { /* emoji picker unavailable */ }
+        try { window.StickerPicker?.hide(); } catch { /* sticker picker unavailable */ }
+        try { window.ContextMenu?.hide(); } catch { /* context menu unavailable */ }
+        // Same bypass: the per-channel thread drawer/pane overlays live
+        // outside the containers hidden below and would float over Welcome
+        // still bound to the deleted channel's thread.
+        try { window.closeThreadPanels?.(); } catch { /* thread panels unavailable */ }
         document.getElementById('welcome-screen')?.classList.remove('hidden');
         document.getElementById('messages-list')?.classList.add('hidden');
         document.getElementById('message-input-container')?.classList.add('hidden');

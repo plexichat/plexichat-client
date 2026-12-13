@@ -116,7 +116,11 @@
 
 .plexiscript-tb-btn:active {
   background: var(--accent);
-  color: var(--color-primary-contrast, #fff);
+
+  /* The fallback is #000 (the --color-primary-contrast luminance), not
+     #fff: white sat below AA on every themed --accent fill, so the
+     pressed toolbar ink vanished if the token was ever absent. */
+  color: var(--color-primary-contrast, #000);
 }
 
 .plexiscript-tb-btn.active {
@@ -497,6 +501,73 @@
   box-shadow: inset 0 2px 0 var(--accent);
 }
 
+/* Windows High Contrast / `forced-colors: active`: the open-file tab is
+   marked only by its author fill (#0f172a) and the inset box-shadow top
+   edge above - every tab keeps the same neutral 1px border. forced-colors
+   collapses author backgrounds to the system Canvas colour and strips
+   box-shadows, so the active tab then looks identical to its siblings and
+   the WCAG 1.4.1 top-edge cue disappears. Redraw the tab with the
+   Highlight / HighlightText system colours plus a real 2px CanvasText top
+   border (the same 2px edge, as a border that survives forced-colors), so
+   the open file stays distinguishable, leaving the normal theme untouched. */
+@media (forced-colors: active) {
+  .plexiscript-file-tab.active {
+    background: Highlight;
+    color: HighlightText;
+    border-top: 2px solid CanvasText;
+  }
+}
+
+/* Windows High Contrast / `forced-colors: active`: the pressed toolbar
+   toggle (Line Numbers / Word Wrap / Minimap / Split editor, toggled
+   with `.active` in toolbar.js/minimap.js and synced via aria-pressed
+   in toggle-aria.js) is marked only with an author indigo wash,
+   --accent ink and the inset box-shadow bottom bar on
+   `.plexiscript-tb-btn.active` above. The base button sets
+   `border: none`, so forced-colors collapses the wash to Canvas, the
+   ink to CanvasText and strips the box-shadow bar, leaving the on
+   toggle visually identical to its idle siblings. Redraw it with
+   Highlight / HighlightText plus a real 2px CanvasText border (the
+   edge other border-none pressed controls use in forced-colors, e.g.
+   `.whiteboard-tool-btn.active` and `.suite-rail-item.active`); the
+   fixed 30px box is border-box, so the outer geometry is unchanged.
+   The normal theme is untouched. This is the PlexiScript toolbar
+   sibling of the whiteboard-tool and PlexiSum format-button fixes. */
+@media (forced-colors: active) {
+  .plexiscript-tb-btn.active {
+    background: Highlight;
+    color: HighlightText;
+    border: 2px solid CanvasText;
+  }
+}
+
+/* Keyboard focus for the file tabs. Each tab is a focusable
+   div[role=tab] with a roving tabindex (project-files.js) and had no
+   component :focus-visible rule, so it drew the global outward
+   outline (2px at a 2px offset, reaching 4px out). But
+   .plexiscript-file-tabs is an overflow-x:auto scrollport with a
+   2px gap and 0 bottom padding: the bottom arm is clipped whole at
+   the strip's bottom edge and each side arm is painted over by the
+   neighbouring tab, leaving only the top arm visible. Draw the 2px
+   --ring marker inset inside the tab instead (the PlexiScribe
+   ribbon-tab / emoji-tab treatment for the same geometry); the
+   global forced-colors outline (!important) still wins once shadows
+   are stripped. The .active top edge and the .drop-target leading
+   edge carry box-shadows, so their focused variants restate them
+   alongside the inset ring. */
+.plexiscript-file-tab:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--ring, var(--accent));
+}
+
+.plexiscript-file-tab.active:focus-visible {
+  box-shadow: inset 0 2px 0 var(--accent), inset 0 0 0 2px var(--ring, var(--accent));
+}
+
+.plexiscript-file-tab.drop-target:focus-visible {
+  box-shadow: inset 3px 0 0 var(--accent), inset 0 0 0 2px var(--ring, var(--accent));
+}
+
 .plexiscript-file-tab-label {
   cursor: pointer;
 }
@@ -570,6 +641,29 @@
   padding: 12px;
   color: var(--text-primary);
   font-family: system-ui, sans-serif;
+}
+
+/* The IntelliSense overlays mounted through intellisense-ux.js
+   (completions, signature help and hover docs) are placed by
+   positionNearCaret(), which clamps using the panel's measured
+   offsetHeight - but none of the three carried a max-height, so a
+   panel taller than the viewport minus its 8px margins could not be
+   fitted at all: resolveNearCaretPosition() floors the top at the
+   margin and the bottom still ran past the fold with no scrollport,
+   leaving the last completion rows (and the detail strip) unreachable.
+   The completion list alone is 20 rows plus the detail strip inside
+   24px of vertical padding, several hundred pixels on a short
+   viewport. Cap the three overlays to the viewport minus 16px
+   gutters (vh fallback first, as in components/context-menu.css) so
+   the measured height positionNearCaret() clamps is itself capped
+   and the overlay scrolls internally. The other .plexiscript-overlay
+   panels keep their own 60vh/70vh caps and are not in this group. */
+.plexiscript-ux-completions,
+.plexiscript-ux-signature,
+.plexiscript-ux-hover {
+  max-height: calc(100vh - 16px);
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
 }
 
 .plexiscript-commit-panel {
@@ -936,6 +1030,30 @@
   color: var(--error);
 }
 
+/* Debug workbench watch form (debug-workbench.js): the expression input
+   and its Add submit button are concatenated in the markup with no
+   whitespace between them, and .ps-wb-watch-form had no CSS rule anywhere,
+   so the button rendered flush against the input -- unlike the sibling
+   .plexiscript-debug-watch-add row in the legacy debug panel above, which
+   is a flex row with a 4px gap. Lay the form out the same way. */
+.ps-wb-watch-form {
+  display: flex;
+  gap: 4px;
+}
+
+/* Debug workbench step controls (debug-workbench.js renderStepControls()):
+   the Step into/over/out and Resume buttons are appended into
+   .ps-wb-step-controls one after another with no whitespace text nodes
+   between them, and .ps-wb-step-controls had no CSS rule anywhere, so
+   the .btn buttons rendered flush against each other -- unlike the
+   watch form above and the legacy .plexiscript-debug-watch-add row,
+   which are flex rows with a 4px gap. Lay the strip out the same way. */
+.ps-wb-step-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
 /* ==================== Responsive ==================== */
 @media (width <= 768px) {
   .plexiscript-toolbar {
@@ -1125,6 +1243,18 @@
   background: rgb(239 68 68 / 0.08);
   color: var(--text-primary);
   font-size: var(--text-xs);
+
+  /* Wrap instead of painting past the confirm at narrow widths: the
+     row is a span plus two nowrap `.btn-sm` buttons inside the commit
+     panel capped at `calc(100vw - 40px)`, and the span (`flex: 1`, no
+     `min-width: 0`) is floored at its longest word ("replaced."). At
+     a 320px viewport the confirm's content box is ~206px (280px panel
+     minus overlay/confirm padding and borders and its 12px side
+     margins) against a ~210px floor measured in DejaVu Sans, the
+     widest common `system-ui` face, so Cancel painted past the
+     confirm's border instead of dropping to a second line. Wrapping
+     is a no-op whenever that floor fits, which is every wider layout. */
+  flex-wrap: wrap;
 }
 .plexiscript-restore-confirm span { flex: 1; }
 

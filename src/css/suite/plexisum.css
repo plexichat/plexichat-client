@@ -189,9 +189,40 @@
     font-weight: 600;
 }
 
+/* Windows High Contrast / `forced-colors: active`: the active sheet tab is
+   marked only by an author background (`--bg-elevated`), an ink change, a
+   `border-bottom-color` matching that background, and a subtle
+   font-weight bump (600) - every tab keeps the same real 1px border.
+   forced-colors collapses author backgrounds to the system Canvas colour,
+   forces text and border colours to CanvasText, and strips shadows, so
+   the active tab then looks identical to its siblings apart from the
+   weight and the open-sheet selection disappears. Redraw it with the
+   Highlight / HighlightText system colours plus a real 2px CanvasText
+   bottom border (the same bottom edge the active rule repaints, as a
+   border that survives forced-colors), leaving the normal theme
+   untouched. */
+@media (forced-colors: active) {
+    .plexisum-sheet-tab.is-active {
+        background: Highlight;
+        color: HighlightText;
+        border-bottom: 2px solid CanvasText;
+    }
+}
+
 .plexisum-sheet-add {
     border-radius: var(--radius-sm);
     min-width: 32px;
+}
+
+/* Only the workspace tabs are drag-reorderable (grid.js sets the reflected
+   `draggable` attribute); local-viewer tabs stay click-only. Advertise the
+   grab affordance on the drag-enabled tabs without mislabelling the rest. */
+.plexisum-sheet-tab[draggable='true'] {
+    cursor: grab;
+}
+
+.plexisum-sheet-tab[draggable='true']:active {
+    cursor: grabbing;
 }
 
 /* Share / range / versions panels */
@@ -320,7 +351,26 @@
 .plexisum-context-menu {
     position: fixed;
     z-index: var(--z-overlay);
-    min-width: 170px;
+
+    /* openContextMenu() in editing.js places this fixed menu with
+       clampContextMenuToViewport(), which clamps left/top against the
+       measured offsetWidth/offsetHeight but cannot shrink the box:
+       maxTop floors at its 8px inset, so a menu taller than the
+       viewport minus both insets still ran past the bottom fold with
+       no scrollport, leaving the last cell actions (Clear contents,
+       Format cells…) unreachable. The nine-item cell menu alone floors
+       at 287px (9 rows at the inherited 21px line box + 8px row
+       padding, 8x2px gaps, 8px menu padding, 2px borders), past a
+       280px-tall viewport's 264px between the insets. Cap the used
+       width and height to the viewport minus both 8px gutters (the
+       min-width floor capped too, so it cannot win below 186px) and
+       scroll vertically, so the measured size the clamp reads is
+       itself capped - the components/context-menu.css treatment. */
+    min-width: min(170px, calc(100vw - 16px));
+    max-width: calc(100vw - 16px);
+    max-height: calc(100vh - 16px);
+    max-height: calc(100dvh - 16px);
+    overflow-y: auto;
     padding: var(--space-xs);
     background: var(--bg-elevated);
     border: 1px solid var(--border);
@@ -405,6 +455,28 @@
     border-color: var(--accent);
     color: var(--accent-ink);
     box-shadow: inset 0 -2px 0 currentcolor;
+}
+
+/* Windows High Contrast / `forced-colors: active`: the pressed formatting
+   toggle (Bold / Italic / Underline and the alignment buttons, synced with
+   aria-pressed in workspace/format-aria.js) is marked only with an author
+   wash, an accent border-color and ink, plus the inset bottom bar above.
+   The idle button carries `border: 1px solid transparent`, and border
+   colours have no alpha exemption under forced-colors, so that transparent
+   edge is forced to an opaque CanvasText box on every button; the active
+   wash collapses to Canvas, its ink/border to CanvasText, and the inset
+   box-shadow bar is stripped, so the pressed toggle looks identical to
+   idle. Redraw it with Highlight / HighlightText plus a real 1px CanvasText
+   border (the same 1px edge every button already carries, so the geometry
+   is unchanged). The normal theme is untouched. This is the formatting-
+   toolbar sibling of the PlexiScribe ribbon-button fix and of the sheet-tab
+   fix above in this file. */
+@media (forced-colors: active) {
+    .plexisum-format-btn.is-active {
+        background: Highlight;
+        color: HighlightText;
+        border: 1px solid CanvasText;
+    }
 }
 
 .plexisum-format-select {
@@ -509,6 +581,20 @@
 .plexisum-format-rule-row.is-editing {
     border-color: var(--accent);
     background: var(--accent-soft, var(--bg-hover));
+}
+
+/* Conditional-format rule actions (panels-formatting.js renderRules()):
+   the up/down/Edit/Delete .btn buttons are appended into the
+   .plexisum-format-rule-actions span one after another with no
+   whitespace text nodes between them, and that span had no CSS rule
+   anywhere, so the buttons rendered flush against each other -- the
+   parent row's gap only separates the label from this span, not the
+   buttons inside it. Lay them out like the sibling action rows
+   (.plexisum-comment-actions / .plexisum-filter-actions below). */
+.plexisum-format-rule-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
 }
 
 /* ── data validation panel ─────────────────────────────────────────────── */
@@ -712,6 +798,27 @@
 .plexisum-col-header:focus-visible {
     background: var(--bg-hover);
     color: var(--text-primary);
+}
+
+/* Keyboard focus for the column-header buttons. Their grouped
+   :focus-visible rule above sets only background/ink, so the ring came
+   from the global reset outline (2px wide at a 2px offset, reaching
+   4px out) - but .plexisum-column-headers packs them at a 2px gap
+   with only 3px of vertical padding inside an overflow-x:auto strip:
+   the next button paints over a focused button's entire right outline
+   arm (its band spans 2-4px out, exactly where the sibling begins),
+   and the top/bottom arms run past the 3px padding into the
+   scrollport's clipped edge. Draw the same 2px --ring marker as an
+   inset shadow inside the button instead (the ribbon / message
+   hover-toolbar treatment for the same clipped geometry):
+   layout-neutral, it cannot be covered or clipped, and the global
+   forced-colors outline (!important) still wins once shadows are
+   stripped. No col-header state carries a box-shadow (hover is
+   background/ink, .is-filtered is background/border/ink), so the
+   inset ring clobbers nothing. */
+.plexisum-col-header:focus-visible {
+    outline: none;
+    box-shadow: inset 0 0 0 2px var(--ring, var(--accent));
 }
 
 .plexisum-col-header.is-filtered {
@@ -927,10 +1034,14 @@
     color: var(--text-primary);
 }
 
+/* The selected cell is a button label on the --accent fill, so its ink
+   fallback must match --text-on-accent's luminance (#000 via
+   --color-primary-contrast), not white: white sat at 1.72:1-2.34:1 on
+   --accent in every theme if the token was absent, below WCAG AA. */
 .plexisum-cellpicker-cell.is-selected {
     border-color: var(--accent);
     background: var(--accent);
-    color: var(--text-on-accent, #fff);
+    color: var(--text-on-accent, #000);
 }
 
 /* WCAG 1.4.1 (Use of Color): the picked cell was marked only by its accent
@@ -944,7 +1055,7 @@
     content: "\f33e";
     font-family: Phosphor, sans-serif;
     font-size: var(--text-2xs);
-    color: var(--text-on-accent, #fff);
+    color: var(--text-on-accent, #000);
     margin-right: 2px;
 }
 
@@ -1123,6 +1234,30 @@
 .plexisum-wizard-step-chip.is-done {
     border-color: var(--success);
     color: var(--success);
+}
+
+/* Windows High Contrast / `forced-colors: active`: the chart-wizard step
+   chips mark the current step only with an accent border-color/ink plus a
+   600 weight bump, and completed steps only with a success
+   border-color/ink. forced-colors collapses every author border and ink
+   colour to CanvasText, so a completed step becomes indistinguishable
+   from an upcoming one and the current step reads apart from its
+   siblings only by weight. Redraw the current step with the
+   Highlight / HighlightText pair plus the real 1px CanvasText edge every
+   chip already carries (the sheet-tab and format-button treatment in
+   this file), and give completed steps the Highlight ink the sibling
+   suite status pills use for their good/done tone. Normal theming is
+   untouched. */
+@media (forced-colors: active) {
+    .plexisum-wizard-step-chip.is-active {
+        background: Highlight;
+        color: HighlightText;
+        border: 1px solid CanvasText;
+    }
+
+    .plexisum-wizard-step-chip.is-done {
+        color: Highlight;
+    }
 }
 
 .plexisum-wizard-step {
@@ -1445,13 +1580,23 @@
     background: var(--bg-primary);
 }
 
-/* Workbook ribbon: labelled command groups instead of a 30-button wrap. */
+/* Workbook ribbon: labelled command groups instead of a 30-button wrap.
+   The 4px horizontal padding is load-bearing for keyboard focus: the
+   ribbon is an overflow-x:auto scrollport and its first group has
+   padding-left: 0, so the first .btn sits exactly at the clip edge.
+   The .btn:focus-visible ring (--focus-ring) reaches 4px out, so with
+   0 horizontal padding that button's left arm was clipped whole.
+   4px puts the arm flush inside the clip edge (the suite-ribbon
+   narrow-breakpoint treatment); the 6px vertical padding already
+   clears the same reach, the last group keeps its 12px right padding,
+   and the 4px row gap lets interior side arms reach flush to the
+   neighbouring button. */
 .plexisum-ribbon {
     display: flex;
     align-items: stretch;
     gap: 0;
     overflow-x: auto;
-    padding: 6px 0;
+    padding: 6px 4px;
     border-top: 1px solid var(--border);
     border-bottom: 1px solid var(--border);
 }

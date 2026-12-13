@@ -44,15 +44,19 @@ export function createCollab(ctx) {
     const now = Date.now();
     if (now - state.lastCursorSent < CURSOR_THROTTLE_MS) return;
     state.lastCursorSent = now;
-    if (typeof window.WebSocketManager !== "undefined" &&
-        typeof window.WebSocketManager.sendArtifactOp === "function") {
-      window.WebSocketManager.sendArtifactOp(state.artifactId, "cursor", {
-        x: pos.x,
-        y: pos.y,
-        color: state.color,
-        name: currentUserName(),
-        actor_id: currentUserId(),
-      });
+    try {
+      if (typeof window.WebSocketManager !== "undefined" &&
+          typeof window.WebSocketManager.sendArtifactOp === "function") {
+        window.WebSocketManager.sendArtifactOp(state.artifactId, "cursor", {
+          x: pos.x,
+          y: pos.y,
+          color: state.color,
+          name: currentUserName(),
+          actor_id: currentUserId(),
+        });
+      }
+    } catch (error) {
+      console.warn("[Whiteboard] sendArtifactOp failed:", error);
     }
   }
 
@@ -127,6 +131,19 @@ export function createCollab(ctx) {
 
   // ---- Snapshot persistence ---------------------------------------------
 
+  // Announce a failed snapshot flush. The announcement itself reads/calls
+  // the window.showToast global, so a throwing accessor or toast must be
+  // swallowed here: persistSnapshot is void-called by the snapshot timer
+  // and autosave callers, and a rejection there would lose the
+  // stay-dirty-for-retry contained below.
+  function announceSaveFailure(detail) {
+    try {
+      if (typeof window.showToast === "function") {
+        window.showToast("Whiteboard save failed: " + detail, "error");
+      }
+    } catch { /* best-effort announcement; the board stays dirty */ }
+  }
+
   async function persistSnapshot() {
     if (state.readOnly || !state.artifactId || state.closed) return;
     // Skip when nothing changed since the last flush: serializing the canvas
@@ -140,21 +157,41 @@ export function createCollab(ctx) {
       (state.artifact && state.artifact.payload) || {},
       { board: boardData },
     );
-    if (typeof window.PlexiAPI !== "undefined" &&
-        typeof window.PlexiAPI.updateArtifact === "function") {
-      const res = await window.PlexiAPI.updateArtifact(state.artifactId, {
-        payload: payload,
-      });
-      if (res && res.error) {
-        if (typeof window.showToast === "function") {
-          window.showToast(
-            "Whiteboard save failed: " + (res.error.message || "error"),
-            "error",
-          );
+    // The PlexiAPI capability check itself can throw (a throwing
+    // window/updateArtifact accessor); treat that like the transport
+    // failure below — toast, stay dirty, and never reject into the
+    // void-called snapshot flush.
+    try {
+      if (typeof window.PlexiAPI !== "undefined" &&
+          typeof window.PlexiAPI.updateArtifact === "function") {
+        let res;
+        try {
+          res = await window.PlexiAPI.updateArtifact(state.artifactId, {
+            payload: payload,
+          });
+        } catch (err) {
+          // A transport failure (offline, DNS, abort) rejects rather than
+          // returning {error}. Keep `dirty` set so the next autosave retries the
+          // board, and surface the failure instead of an unhandled rejection.
+          announceSaveFailure((err && err.message) || "network error");
+          return;
         }
-        return;
+        if (res && res.error) {
+          announceSaveFailure(res.error.message || "error");
+          return;
+        }
+        if (state.artifact) state.artifact.payload = payload;
       }
-      if (state.artifact) state.artifact.payload = payload;
+    } catch (err) {
+      // Reading err.message can itself throw (a hostile error shape from
+      // an accessor or a first-level getter fallthrough); keep the
+      // fallback detail rather than rejecting into the void-called flush.
+      let detail = "network error";
+      try {
+        detail = (err && err.message) || "network error";
+      } catch { /* hostile error shape; keep the fallback detail */ }
+      announceSaveFailure(detail);
+      return;
     }
     state.dirty = false;
   }
@@ -169,9 +206,13 @@ export function createCollab(ctx) {
   // Send a whiteboard op to other subscribers (single, shared helper).
   function broadcastOp(opType, payload) {
     if (state.readOnly) return;
-    if (typeof window.WebSocketManager !== "undefined" &&
-        typeof window.WebSocketManager.sendArtifactOp === "function") {
-      window.WebSocketManager.sendArtifactOp(state.artifactId, opType, payload);
+    try {
+      if (typeof window.WebSocketManager !== "undefined" &&
+          typeof window.WebSocketManager.sendArtifactOp === "function") {
+        window.WebSocketManager.sendArtifactOp(state.artifactId, opType, payload);
+      }
+    } catch (error) {
+      console.warn("[Whiteboard] sendArtifactOp failed:", error);
     }
   }
 
@@ -392,24 +433,32 @@ export function createCollab(ctx) {
 
   function announcePresence() {
     if (state.readOnly || !state.artifactId) return;
-    if (typeof window.WebSocketManager !== "undefined" &&
-        typeof window.WebSocketManager.sendArtifactOp === "function") {
-      var id = currentUserId();
-      window.WebSocketManager.sendArtifactOp(state.artifactId, "presence", {
-        name: currentUserName(),
-        color: colorForPeer(id),
-        actor_id: id,
-      });
+    try {
+      if (typeof window.WebSocketManager !== "undefined" &&
+          typeof window.WebSocketManager.sendArtifactOp === "function") {
+        var id = currentUserId();
+        window.WebSocketManager.sendArtifactOp(state.artifactId, "presence", {
+          name: currentUserName(),
+          color: colorForPeer(id),
+          actor_id: id,
+        });
+      }
+    } catch (error) {
+      console.warn("[Whiteboard] sendArtifactOp failed:", error);
     }
   }
 
   function leavePresence() {
     if (!state.artifactId) return;
-    if (typeof window.WebSocketManager !== "undefined" &&
-        typeof window.WebSocketManager.sendArtifactOp === "function") {
-      window.WebSocketManager.sendArtifactOp(state.artifactId, "presence_leave", {
-        actor_id: currentUserId(),
-      });
+    try {
+      if (typeof window.WebSocketManager !== "undefined" &&
+          typeof window.WebSocketManager.sendArtifactOp === "function") {
+        window.WebSocketManager.sendArtifactOp(state.artifactId, "presence_leave", {
+          actor_id: currentUserId(),
+        });
+      }
+    } catch (error) {
+      console.warn("[Whiteboard] sendArtifactOp failed:", error);
     }
   }
 

@@ -29,6 +29,11 @@ export function getFocusable(root) {
     return Array.from(root.querySelectorAll(FOCUSABLE_SELECTOR)).filter((el) => {
         if (el.disabled) return false;
         if (el.getAttribute('aria-hidden') === 'true') return false;
+        // A control under an aria-hidden ancestor is removed from the
+        // accessibility tree even when the control itself carries no marker,
+        // so the trap must never land on it (same guard as
+        // isFocusReturnTarget below and ui/dialog-stack.js).
+        if (el.closest?.('[aria-hidden="true"]')) return false;
         if (el.closest('[hidden]') || el.closest('[inert]')) return false;
         // happy-dom has no layout; treat "no explicit hidden ancestor" as
         // focusable there. Browsers additionally check offsetParent.

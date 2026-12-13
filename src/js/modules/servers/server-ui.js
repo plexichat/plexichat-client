@@ -252,6 +252,9 @@ async function selectServer(serverId, autoSelectDefault = true) {
                 AppState.permissions = AppState.permissions || {};
                 AppState.permissions[serverId] = perms;
                 updateServerManagementControls();
+                // The composer gate reads these permissions; refresh it now
+                // that the map is authoritative for this server.
+                window.updateMessageInputStatus?.();
             }
         }),
         typeof loadChannels === 'function' ? loadChannels(serverId, autoSelectDefault) : Promise.resolve(),

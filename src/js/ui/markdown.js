@@ -25,14 +25,49 @@ export const MARKDOWN_CACHE_CAP = 256;
 export const markdownCache = new Map();
 export const markdownCacheStats = { hits: 0, misses: 0 };
 
+export const MARKDOWN_KEY_MEMO_CAP = 256;
+export const markdownKeyMemo = new Map();
+export const markdownKeyMemoStats = { builds: 0, hits: 0 };
+let _markdownKeyMemoOrigin = null;
+
 function _markdownCacheKey(text, options) {
     let origin = '';
     try {
         origin = (typeof window !== 'undefined' && window.location && window.location.origin) || '';
     } catch { /* non-browser context: no origin to fold in */ }
-    // JSON encoding of [origin, fullText, options] is unambiguous even when
-    // the message itself contains the separator or quote characters.
-    return JSON.stringify([origin, String(text), options == null ? null : options]);
+    // A changed origin invalidates every memoized key, even though the origin
+    // is part of each key -- this keeps stale-origin keys from lingering.
+    if (_markdownKeyMemoOrigin !== origin) {
+        markdownKeyMemo.clear();
+        _markdownKeyMemoOrigin = origin;
+    }
+    const src = String(text);
+    // The composite key is a pure function of (origin, fullText, options) and
+    // the common render passes no options. Keying the memo by the SOURCE
+    // string lets the engine reuse the hash it already cached on that string,
+    // so a repeat render is O(1) instead of re-running JSON.stringify over
+    // the whole message on every cache hit. A hit returns the exact key
+    // string markdownCache was populated with, so its hash is cached too.
+    // FIFO eviction: the hit path stays a single lookup, matching the
+    // deliberate policy of the escape memo in ui/sanitize.js.
+    if (options == null) {
+        const memoized = markdownKeyMemo.get(src);
+        if (memoized !== undefined) {
+            markdownKeyMemoStats.hits += 1;
+            return memoized;
+        }
+        markdownKeyMemoStats.builds += 1;
+        const key = JSON.stringify([origin, src, null]);
+        if (markdownKeyMemo.size >= MARKDOWN_KEY_MEMO_CAP) {
+            const oldest = markdownKeyMemo.keys().next().value;
+            if (oldest !== undefined) markdownKeyMemo.delete(oldest);
+        }
+        markdownKeyMemo.set(src, key);
+        return key;
+    }
+    // Options-bearing renders are rare (renderer flags) and an options bag has
+    // no cheap identity, so they keep the unambiguous JSON key as-is.
+    return JSON.stringify([origin, src, options]);
 }
 
 function _memoMarkdown(cache, cap, key, compute) {

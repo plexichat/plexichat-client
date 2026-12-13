@@ -191,13 +191,28 @@ function labeledSelect(label, options, value, onChange) {
  * @returns {HTMLElement}
  */
 export function renderFilterBar({ filters, collections = [], onChange } = {}) {
-    const current = normalizeFilters(filters);
+    // Keep the latest emitted state instead of closing over the render-time
+    // snapshot: two controls can change before the caller re-renders, and the
+    // debounced owner edit may land after a later select/checkbox change. Each
+    // of those used to emit `{ ...snapshot, patch }` and revert the other.
+    let latest = normalizeFilters(filters);
+    const current = latest;
+    let flushPendingOwner = () => {};
     const root = document.createElement('div');
     root.className = 'plexisuite-filter-bar';
     root.setAttribute('role', 'group');
     root.setAttribute('aria-label', 'Filter items');
 
-    const emit = (patch) => onChange?.(normalizeFilters({ ...current, ...patch }));
+    const emit = (patch) => {
+        latest = normalizeFilters({ ...latest, ...patch });
+        onChange?.(latest);
+    };
+    // Synchronous controls commit immediately. Fold a queued owner edit into
+    // the state first so it is neither lost nor able to clobber this change.
+    const commit = (patch) => {
+        flushPendingOwner();
+        emit(patch);
+    };
 
     const owner = document.createElement('label');
     owner.className = 'plexisuite-filter-field';
@@ -215,6 +230,11 @@ export function renderFilterBar({ filters, collections = [], onChange } = {}) {
     // launcher does not re-fetch the whole domain list on every keystroke.
     const ownerDebouncer = createFilterInputDebouncer((value) => emit({ owner: value }));
     ownerInput.addEventListener('input', () => ownerDebouncer.schedule(ownerInput.value));
+    flushPendingOwner = () => {
+        if (!ownerDebouncer.pending) return;
+        ownerDebouncer.cancel();
+        latest = normalizeFilters({ ...latest, owner: ownerInput.value });
+    };
     root.cancelPendingFilterInput = () => ownerDebouncer.cancel();
     owner.append(ownerTitle, ownerInput);
     root.appendChild(owner);
@@ -224,14 +244,14 @@ export function renderFilterBar({ filters, collections = [], onChange } = {}) {
         { value: 'file', label: 'File' },
         { value: 'note', label: 'Note' },
         { value: 'link', label: 'Link' },
-    ], current.type, (value) => emit({ type: value })));
+    ], current.type, (value) => commit({ type: value })));
 
     root.appendChild(labeledSelect('Date', [
         { value: 'any', label: 'Any time' },
         { value: 'today', label: 'Today' },
         { value: 'week', label: 'This week' },
         { value: 'month', label: 'This month' },
-    ], current.date, (value) => emit({ date: value })));
+    ], current.date, (value) => commit({ date: value })));
 
     const collectionOptions = [{ value: '', label: 'Any collection' }];
     if (Array.isArray(collections)) {
@@ -240,14 +260,14 @@ export function renderFilterBar({ filters, collections = [], onChange } = {}) {
         }
     }
     root.appendChild(labeledSelect('Collection', collectionOptions, current.collection,
-        (value) => emit({ collection: value })));
+        (value) => commit({ collection: value })));
 
     const pinnedLabel = document.createElement('label');
     pinnedLabel.className = 'plexisuite-filter-field plexisuite-filter-pinned';
     const pinned = document.createElement('input');
     pinned.type = 'checkbox';
     pinned.checked = current.pinned;
-    pinned.addEventListener('change', () => emit({ pinned: pinned.checked }));
+    pinned.addEventListener('change', () => commit({ pinned: pinned.checked }));
     pinnedLabel.append(pinned, document.createTextNode(' Pinned only'));
     root.appendChild(pinnedLabel);
 
@@ -271,7 +291,10 @@ export function renderFilterBar({ filters, collections = [], onChange } = {}) {
         clear.type = 'button';
         clear.className = 'btn btn-link btn-sm plexisuite-filter-clear';
         clear.textContent = 'Clear filters';
-        clear.addEventListener('click', () => onChange?.(createFilterState()));
+        clear.addEventListener('click', () => {
+            ownerInput.value = '';
+            commit(createFilterState());
+        });
         feedback.appendChild(clear);
     }
     root.appendChild(feedback);

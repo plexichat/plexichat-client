@@ -45,8 +45,8 @@ export function showReportUserModal(userId, username = null) {
         modal.className = "modal";
         modal.innerHTML = `
             <div class="modal-overlay"></div>
-            <div class="modal-content">
-                <div class="modal-header">
+            <div class="modal-content modal-content-has-body">
+                <div class="modal-header modal-header-has-close">
                     <h2>Report User</h2>
                     <button class="close-btn" data-close aria-label="Close report user dialog" title="Close report user dialog">&times;</button>
                 </div>

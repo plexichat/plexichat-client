@@ -4,13 +4,14 @@
  */
 
 import { PlexiAPI } from '../../api.js';
-import { applyTheme, applyAccentColor, applyLayoutMode } from '../utils.js';
+import { applyTheme, applyAccentColor, applyLayoutMode, allowDmsFromToChecked } from '../utils.js';
 import { readStorage, writeStorage } from '../../storage.js';
 import { settingFlag } from '../../ui/theme.js';
 import { normalizeFontSize, findInputByValue } from '../appearance/safe-style.js';
 import {
     DM_NOTIFICATION_KEY,
     MENTION_NOTIFICATION_KEY,
+    DAILY_DIGEST_KEY,
     readNotificationPreference,
     writeNotificationPreference,
 } from '../notification-preferences.js';
@@ -117,6 +118,17 @@ export async function loadCloudSettingsForSettingsPage() {
             if (mentionNotifInput) mentionNotifInput.checked = enabled;
         }
 
+        // The daily digest is opt-in, so a missing cloud value must not fall
+        // back to the enabled default the DM/mention mirrors use.
+        if (settings.daily_digest !== undefined) {
+            const enabled = settingFlag(settings.daily_digest);
+            if (enabled !== readNotificationPreference(DAILY_DIGEST_KEY, false)) {
+                writeNotificationPreference(DAILY_DIGEST_KEY, enabled);
+            }
+            const digestInput = document.getElementById('daily-digest');
+            if (digestInput) digestInput.checked = enabled;
+        }
+
         if (settings.allow_friend_requests !== undefined) {
             const allowFr = settingFlag(settings.allow_friend_requests);
             const frInput = document.getElementById('allow-friend-requests');
@@ -189,7 +201,11 @@ export async function loadCloudSettingsForSettingsPage() {
             }
             if (msgResult.allow_dms_from !== undefined) {
                 const dmInput = document.getElementById('allow-dms');
-                if (dmInput) dmInput.checked = msgResult.allow_dms_from === 'everyone' || msgResult.allow_dms_from === 'friends';
+                // Hydrate through the same mapping the change handler writes
+                // back with: only 'everyone' is checked. Showing 'friends' as
+                // checked made the toggle lie about the stored privacy value
+                // and the next off/on round-trip widened DMs to everyone.
+                if (dmInput) dmInput.checked = allowDmsFromToChecked(msgResult.allow_dms_from);
             }
             if (msgResult.compact_messages_enabled !== undefined) {
                 const cmInput = document.getElementById('compact-messages');

@@ -10,12 +10,10 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-
-const SRC = new URL('../../src/js/modules/messages/message-ui.js', import.meta.url);
+import { readMessageUiSource } from './helpers/message-ui-source.mjs';
 
 function source() {
-  return readFileSync(SRC, 'utf8');
+  return readMessageUiSource();
 }
 
 function healthNoteTag() {

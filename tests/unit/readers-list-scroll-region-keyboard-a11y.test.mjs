@@ -9,9 +9,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { readMessageUiSource } from './helpers/message-ui-source.mjs';
 
 const HTML_PATH = new URL('../../src/app.html', import.meta.url);
-const JS_PATH = new URL('../../src/js/modules/messages/message-ui.js', import.meta.url);
 const CSS_PATH = new URL('../../src/css/features/messages.css', import.meta.url);
 
 function htmlTag(source) {
@@ -37,7 +37,7 @@ test('readers list scroll region is keyboard focusable and named (app.html)', as
 });
 
 test('readers list scroll region is keyboard focusable and named (message-ui.js)', async () => {
-    assertA11y(jsTag(await readFile(JS_PATH, 'utf8')), 'message-ui.js');
+    assertA11y(jsTag(readMessageUiSource()), 'message-ui.js');
 });
 
 test('readers list remains a real height-bounded scroll viewport', async () => {

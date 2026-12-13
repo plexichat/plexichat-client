@@ -7,6 +7,10 @@
  */
 
 import { inertDialogSiblings } from '../../ui/dialog-inert.js';
+import {
+    registerHistoryDismiss,
+    unregisterHistoryDismiss,
+} from '../../ui/history-dismiss.js';
 
 // ---- Focus return ---------------------------------------------------------
 //
@@ -23,6 +27,25 @@ const FOCUS_RETURN_SELECTOR = [
     '[tabindex]:not([tabindex="-1"])',
 ].join(', ');
 
+/**
+ * True only when the node is actually rendered. The attribute checks below
+ * cannot see an ancestor hidden by CSS: the settings menu, for example, is
+ * closed with the `hidden` class immediately after its "Keyboard shortcuts"
+ * item opens this overlay, so the remembered opener still looks focusable.
+ * Calling focus() on a display:none node is a silent no-op and focus falls
+ * to <body>. Ask the platform about the node's rendered visibility, and keep
+ * the previous attribute-only behaviour for plain stubs that model neither.
+ */
+function isRendered(node) {
+    if (typeof node.checkVisibility === 'function') {
+        return node.checkVisibility({ checkVisibilityCSS: true });
+    }
+    if (typeof node.getClientRects === 'function') {
+        return node.getClientRects().length > 0;
+    }
+    return true;
+}
+
 /** True only for a still-connected, visible programmatic focus target. */
 function isFocusReturnTarget(node, doc) {
     if (!node || typeof node.focus !== 'function') return false;
@@ -38,6 +61,7 @@ function isFocusReturnTarget(node, doc) {
     if (typeof node.hasAttribute === 'function' && node.hasAttribute('hidden')) return false;
     if (typeof node.closest === 'function' && node.closest('[hidden]')) return false;
     if (node.style && node.style.display === 'none') return false;
+    if (!isRendered(node)) return false;
     return true;
 }
 
@@ -174,6 +198,11 @@ export function createShortcutOverlay({
     const doClose = (restoreFocus = false) => {
         if (!isOpen) return;
         isOpen = false;
+        // Drop the Back guard on every close path (Escape, close button,
+        // backdrop, toggle): its marker entry is popped without replaying
+        // navigation. On a Back dismissal the guard has already cleared the
+        // registry, so this is a no-op there.
+        unregisterHistoryDismiss('suite-shortcuts-overlay');
         root.classList.add('hidden');
         // Release the page behind the overlay on every dismissal path.
         // The handle is reset so a repeated close can never double-restore.
@@ -195,6 +224,10 @@ export function createShortcutOverlay({
         isOpen = true;
         previousFocus = doc.activeElement || null;
         root.classList.remove('hidden');
+        // Arm the Back guard on reveal: Back closes the overlay (restoring
+        // focus like Escape, via doClose(true)) instead of replaying the
+        // suite hash route underneath it. doClose unregisters.
+        registerHistoryDismiss('suite-shortcuts-overlay', () => doClose(true));
         close.focus();
         // Move focus into the dialog before hiding the page behind it.
         // The opener is a sibling of this overlay, so inerting first would

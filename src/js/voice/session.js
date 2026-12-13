@@ -1,4 +1,5 @@
 import { stringifySnowflakeIds, normalizeIceServers, redactVoiceCredentialsForLog } from './ids.js';
+import { readStorage } from '../storage.js';
 // Voice state and the method groups merged onto VoiceManager by voice.js.
 // Signalling, speaking detection and reconnects.
 
@@ -186,6 +187,14 @@ handleSpeakingUpdate(data) {
 _setupSpeakingDetection() {
          if (!this.localStream) return;
 
+         // Re-read the saved acoustic-defense preference for this
+         // session (setAcousticDefenseEnabled writes storage before
+         // calling here, so a mid-session toggle still takes effect):
+         // the cached flag is otherwise only seeded at init/cleanup,
+         // so a change from another tab after the last cleanup would
+         // leave this session's analyser/threshold on the old value.
+         this._acousticDefenseEnabled = readStorage('plexichat-acoustic-defense', 'false') === 'true';
+
          if (this.speakingCheckInterval) {
              clearInterval(this.speakingCheckInterval);
              this.speakingCheckInterval = null;
@@ -371,6 +380,32 @@ _addRemoteAudio(peerId, stream) {
             document.body.appendChild(audioEl);
         }
         audioEl.srcObject = stream;
+        // A peer joining after a speaker switch would otherwise play on
+        // the default sink while every earlier peer uses the chosen
+        // device. Apply the latest requested sink here; setOutputDevice
+        // serialized switches do not cover elements born after they ran.
+        // Fire-and-forget: this runs from ontrack, not the switch chain.
+        // Seed from the saved picker preference on the first element of a
+        // session that has seen no switch yet: _outputDeviceId is only
+        // recorded by setOutputDevice, so without this a reload left every
+        // joining peer (mesh and SFU alike) on the default sink while the
+        // picker named the saved device. An explicit switch to '' records
+        // a string, so the seed never resurrects it.
+        if (this._outputDeviceId === undefined) {
+            this._outputDeviceId = readStorage('plexichat-voice-speaker', '') || '';
+        }
+        const outputDeviceId = this._outputDeviceId;
+        if (outputDeviceId && typeof audioEl.setSinkId === 'function' &&
+            audioEl.sinkId !== outputDeviceId) {
+            try {
+                const applied = audioEl.setSinkId(outputDeviceId);
+                if (applied && typeof applied.catch === 'function') {
+                    applied.catch((e) => console.warn('Failed to set output device:', e));
+                }
+            } catch (e) {
+                console.warn('Failed to set output device:', e);
+            }
+        }
     },
 
 _removeRemoteStream(peerId) {
@@ -430,6 +465,19 @@ _showLocalVideo(stream) {
         }
         videoEl.srcObject = stream;
         container.classList.remove('hidden');
+    },
+
+_hideLocalVideo() {
+        const videoEl = document.getElementById('voice-video-local');
+        if (videoEl) {
+            videoEl.srcObject = null;
+            videoEl.remove();
+        }
+
+        const container = document.getElementById('voice-video-container');
+        if (container && container.children.length === 0) {
+            container.classList.add('hidden');
+        }
     },
 
 _showRemoteVideo(peerId, stream) {

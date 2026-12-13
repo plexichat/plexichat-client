@@ -10,11 +10,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { workspaceGridSource } from './helpers/workspace-grid-source.mjs';
 
 const univer = readFileSync(new URL('../../src/css/suite/plexisum-univer.css', import.meta.url), 'utf8');
 const variables = readFileSync(new URL('../../src/css/base/variables.css', import.meta.url), 'utf8');
 const reset = readFileSync(new URL('../../src/css/base/reset.css', import.meta.url), 'utf8');
-const gridJs = readFileSync(new URL('../../src/js/suite/apps/plexisum/workspace/grid.js', import.meta.url), 'utf8');
+const gridJs = workspaceGridSource();
 
 /** Declaration block of a standalone rule (skips a comma-selector predecessor). */
 function standaloneBlock(source, selector) {

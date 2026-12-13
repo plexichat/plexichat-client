@@ -298,8 +298,36 @@
 
 .psr-choice.is-active {
     background: var(--accent, #4a90e2);
-    color: var(--bg-primary, #fff);
+
+    /* Was var(--bg-primary, #fff): --bg-primary is near-white in the light
+       theme, so the 0.8rem Yours/Server/Both label sat at 1.75:1 on the
+       --accent fill (and the #fff fallback at 1.72:1-2.34:1 in every theme).
+       Bind the ink to the canonical on-accent token instead -- black,
+       >= 8.99:1 on every themed accent fill; the #000 fallback keeps that
+       guarantee if this sheet is ever loaded without variables.css. */
+    color: var(--color-primary-contrast, #000);
     box-shadow: inset 0 -2px 0 var(--accent, #4a90e2);
+}
+
+/* Windows High Contrast / `forced-colors: active`: the pressed conflict
+   choice (Yours / Server / Both, toggled with `.is-active` and mirrored to
+   aria-pressed in workspace-conflict.js) is marked on the button itself only
+   with an author accent fill, the on-accent ink and the inset box-shadow
+   bottom bar above. forced-colors collapses the fill to Canvas, the ink to
+   CanvasText and strips the box-shadow bar, and the idle choice already
+   carries the same 1px border, so the pressed button looks identical to its
+   idle siblings (the `.psr-row.is-local`/`.is-server` cell outline covers
+   only the local/server choices, not Both). Redraw the pressed button with
+   Highlight / HighlightText plus a real 1px CanvasText border -- the same
+   1px edge every choice carries, so the geometry is unchanged. The normal
+   theme is untouched. This is the PlexiSum conflict-choice sibling of the
+   PlexiScript toolbar-button and PlexiSum format-button fixes. */
+@media (forced-colors: active) {
+    .psr-choice.is-active {
+        background: Highlight;
+        color: HighlightText;
+        border: 1px solid CanvasText;
+    }
 }
 
 .psr-audit {
@@ -691,7 +719,7 @@
     color: var(--text-secondary, #666);
 }
 
-.plexisum-export-option:has(input:disabled) {
+.plexisum-export-option.plexisum-export-option-disabled {
     opacity: 0.55;
     cursor: not-allowed;
 }
@@ -880,12 +908,19 @@
     border: 0 !important;
 }
 
+/* Keyboard focus inside the PlexiSum local viewer and dialogs. --accent is
+   the mint *fill* token: ~1.86:1 on the near-white light-theme dialog surface,
+   below WCAG 1.4.11's 3:1 floor for a non-text focus indicator. --ring aliases
+   --accent in the dark themes and deepens to --accent-ink in the light theme.
+   The export and shortcut dialogs are capped scrollports (`overflow-y: auto`,
+   88vh), so the previous +2px offset also let the scrollport clip the ring at
+   its edges; the inset offset keeps it inside the focused element. */
 .plexisum-local-viewer :focus-visible,
 .plexisum-import-dialog :focus-visible,
 .plexisum-export-dialog :focus-visible,
 .pssh-dialog :focus-visible {
-    outline: 2px solid var(--accent, #4a90e2);
-    outline-offset: 2px;
+    outline: 2px solid var(--ring, var(--accent, #4a90e2));
+    outline-offset: -2px;
 }
 
 .plexisum-sheet-tab[tabindex="-1"] {

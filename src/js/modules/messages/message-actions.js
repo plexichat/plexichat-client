@@ -7,6 +7,7 @@
 import { escapeHtml, escapeAttribute, escapeCssSelector, setSafeInnerHtml } from './message-sanitize.js';
 import { inertDialogSiblings } from '../../ui/dialog-inert.js';
 import { openModal, closeModal } from '../../ui/modal.js';
+import { stampCompactGroupLastRow } from './message-grouping.js';
 
 let convertModalRestoreInert = () => {};
 
@@ -261,7 +262,7 @@ const MessageActions = {
             modal = document.createElement("div");
             modal.id = "pinned-messages-modal";
             modal.className = "modal hidden";
-            modal.innerHTML = `<div class="modal-overlay"></div><div class="modal-content"><div class="modal-header"><h2>Pinned Messages</h2><button class="close-btn" data-close aria-label="${escapeAttribute(pinnedMessagesCloseLabel())}" title="${escapeAttribute(pinnedMessagesCloseLabel())}">&times;</button></div><div class="pinned-messages-list" id="pinned-messages-list" tabindex="0" role="region" aria-label="Pinned messages"></div></div>`;
+            modal.innerHTML = `<div class="modal-overlay"></div><div class="modal-content"><div class="modal-header modal-header-has-close"><h2>Pinned Messages</h2><button class="close-btn" data-close aria-label="${escapeAttribute(pinnedMessagesCloseLabel())}" title="${escapeAttribute(pinnedMessagesCloseLabel())}">&times;</button></div><div class="pinned-messages-list" id="pinned-messages-list" tabindex="0" role="region" aria-label="Pinned messages"></div></div>`;
             document.body.appendChild(modal);
             modal.querySelector(".modal-overlay").addEventListener("click", () => closeModal("pinned-messages-modal"));
             modal.querySelectorAll("[data-close]").forEach(btn => btn.addEventListener("click", () => closeModal("pinned-messages-modal")));
@@ -444,11 +445,14 @@ const MessageActions = {
         if (!modal) {
             modal = document.createElement("div");
             modal.id = "report-message-modal";
-            modal.className = "modal";
-            modal.innerHTML = `<div class="modal-overlay"></div><div class="modal-content"><div class="modal-header"><h2>Report Message</h2><button class="close-btn" data-close aria-label="${escapeAttribute(reportMessageCloseLabel())}" title="${escapeAttribute(reportMessageCloseLabel())}">&times;</button></div><div class="modal-body"><p style="color:var(--text-muted);margin-bottom:16px;">Report this message for violating community guidelines.</p><div class="report-message-preview"><div class="report-preview-author"></div><div class="report-preview-content" role="region" aria-label="Reported message preview" tabindex="0"></div></div><div class="form-group"><label for="report-msg-category">Category</label><select id="report-msg-category" class="form-input"><option value="" disabled selected>Select a category…</option><option value="harassment">Harassment</option><option value="hate_speech">Hate Speech</option><option value="threats">Threats</option><option value="spam">Spam</option><option value="inappropriate">Inappropriate</option><option value="illegal">Illegal</option><option value="impersonation">Impersonation</option><option value="other">Other</option></select></div><div class="form-group"><label for="report-msg-reason">Reason</label><input type="text" id="report-msg-reason" class="form-input" maxlength="500"></div><div class="form-group"><label for="report-msg-details">Additional Details</label><textarea id="report-msg-details" class="form-input" rows="3"></textarea></div></div><div class="modal-actions"><button class="btn btn-secondary" data-close>Cancel</button><button class="btn btn-danger" id="submit-msg-report-btn">Submit Report</button></div></div>`;
+            modal.className = "modal hidden";
+            modal.innerHTML = `<div class="modal-overlay"></div><div class="modal-content modal-content-has-body"><div class="modal-header modal-header-has-close"><h2>Report Message</h2><button class="close-btn" data-close aria-label="${escapeAttribute(reportMessageCloseLabel())}" title="${escapeAttribute(reportMessageCloseLabel())}">&times;</button></div><div class="modal-body"><p style="color:var(--text-muted);margin-bottom:16px;">Report this message for violating community guidelines.</p><div class="report-message-preview"><div class="report-preview-author"></div><div class="report-preview-content" role="region" aria-label="Reported message preview" tabindex="0"></div></div><div class="form-group"><label for="report-msg-category">Category</label><select id="report-msg-category" class="form-input"><option value="" disabled selected>Select a category…</option><option value="harassment">Harassment</option><option value="hate_speech">Hate Speech</option><option value="threats">Threats</option><option value="spam">Spam</option><option value="inappropriate">Inappropriate</option><option value="illegal">Illegal</option><option value="impersonation">Impersonation</option><option value="other">Other</option></select></div><div class="form-group"><label for="report-msg-reason">Reason</label><input type="text" id="report-msg-reason" class="form-input" maxlength="500"></div><div class="form-group"><label for="report-msg-details">Additional Details</label><textarea id="report-msg-details" class="form-input" rows="3"></textarea></div></div><div class="modal-actions"><button class="btn btn-secondary" data-close>Cancel</button><button class="btn btn-danger" id="submit-msg-report-btn">Submit Report</button></div></div>`;
             document.body.appendChild(modal);
-            modal.querySelector(".modal-overlay").addEventListener("click", () => modal.classList.add("hidden"));
-            modal.querySelectorAll("[data-close]").forEach(btn => btn.addEventListener("click", () => modal.classList.add("hidden")));
+            // Route every dismissal through the shared stack so it owns the
+            // Tab trap, Escape and focus restoration (like the other dialogs
+            // in this module).
+            modal.querySelector(".modal-overlay").addEventListener("click", () => closeModal("report-message-modal"));
+            modal.querySelectorAll("[data-close]").forEach(btn => btn.addEventListener("click", () => closeModal("report-message-modal")));
         }
         modal.querySelector(".report-preview-author").textContent = message.author_username || `User ${String(message.author_id).slice(-4)}`;
         modal.querySelector(".report-preview-content").textContent = message.content ? (message.content.length > 200 ? message.content.slice(0, 200) + "..." : message.content) : "(No text content)";
@@ -464,7 +468,10 @@ const MessageActions = {
         categoryEl.value = "";
         categoryEl.removeAttribute("aria-invalid");
         document.getElementById("submit-msg-report-btn").onclick = () => this.submitMessageReport(modal);
-        modal.classList.remove("hidden");
+        // Join the shared modal stack: it moves focus into the dialog, traps
+        // Tab, owns Escape for the topmost layer and restores the opener on
+        // close. Toggling `.hidden` directly left all of that to chance.
+        openModal("report-message-modal");
         // The "Report Message" context-menu action opens this dialog appended
         // to document.body, far from the message row that triggered it. Focus
         // used to stay on the trigger, so keyboard users had to Tab through the
@@ -483,7 +490,7 @@ const MessageActions = {
         try {
             const r = await window.PlexiAPI?.reportMessage(mid, cid, reason, cat, det || null, sid);
             if (r?.error) { if (typeof showToast === 'function') window.showToast("Failed: " + r.error.message, "error"); }
-            else { if (typeof showToast === 'function') window.showToast("Report submitted.", "success"); modal.classList.add("hidden"); }
+            else { if (typeof showToast === 'function') window.showToast("Report submitted.", "success"); closeModal("report-message-modal"); }
         } catch { if (typeof showToast === 'function') window.showToast("Failed", "error"); }
         finally { btn.disabled = false; btn.textContent = "Submit Report"; }
     },
@@ -559,6 +566,7 @@ const MessageActions = {
         const index = messages.findIndex((m) => String(m.id) === String(message.id));
         const newEl = window.MessageRenderer.createMessageElement(message, messages, index >= 0 ? index : messages.length - 1, { setupMessageEventHandlers: window.setupMessageEventHandlers });
         el.replaceWith(newEl);
+        stampCompactGroupLastRow(newEl);
     },
 
     /** Refresh the artifacts pane if it is currently open. */
@@ -633,8 +641,8 @@ const MessageActions = {
             modal.className = "modal hidden";
             modal.innerHTML = `
                 <div class="modal-overlay"></div>
-                <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="convert-to-artifact-title">
-                    <div class="modal-header">
+                <div class="modal-content modal-content-has-body" role="dialog" aria-modal="true" aria-labelledby="convert-to-artifact-title">
+                    <div class="modal-header modal-header-has-close">
                         <h2 id="convert-to-artifact-title">Convert to artifact</h2>
                         <button class="icon-btn" data-close aria-label="Close"><i class="ph ph-x"></i></button>
                     </div>

@@ -21,6 +21,19 @@ document.addEventListener("DOMContentLoaded", function () {
         mobileMenuBtn.setAttribute("aria-expanded", isOpen ? "true" : "false");
     }
 
+    // Browser Back dismissal (ui/history-dismiss.js): that module owns the
+    // shared marker-history guard, but this classic script cannot import it.
+    // The module publishes a window bridge on pages that load it (settings
+    // does, via entry-settings -> mobile.js) before DOMContentLoaded fires;
+    // without it the drawer keeps its previous Back behaviour unchanged.
+    function historyDismiss() {
+        if (typeof window === 'undefined' || !window) return null;
+        var bridge = window.__pcxHistoryDismiss;
+        if (!bridge || typeof bridge.register !== 'function'
+            || typeof bridge.unregister !== 'function') return null;
+        return bridge;
+    }
+
     /**
      * The hamburger trigger sits outside the settings sidebar in DOM order, so
      * opening the drawer left focus on the button and keyboard users had to Tab
@@ -51,17 +64,44 @@ document.addEventListener("DOMContentLoaded", function () {
         if (typeof panel.focus === 'function') panel.focus();
     }
 
+    /**
+     * Close the drawer through one path so every dismissal (trigger re-tap,
+     * overlay tap, Escape) keeps the same invariants. Opening moved focus
+     * inside the panel, and the closed drawer is only translated off-screen,
+     * so a dismissal that leaves focus where it was strands keyboard users on
+     * an invisible control; hand it back to the trigger instead -- the same
+     * restore the main mobile drawers do in mobile.js.
+     */
+    function closeSidebar() {
+        if (!sidebar || !sidebar.classList.contains("open")) return;
+        sidebar.classList.remove("open");
+        overlay.classList.remove("active");
+        syncExpanded();
+        // Coming through the UI (trigger/overlay/Escape) removes the Back
+        // guard's marker entry; coming through Back itself, the guard has
+        // already cleared the registry, so this unregister is a no-op.
+        var dismissGuard = historyDismiss();
+        if (dismissGuard) dismissGuard.unregister("settings-sidebar");
+        if (mobileMenuBtn && typeof mobileMenuBtn.focus === 'function') {
+            mobileMenuBtn.focus();
+        }
+    }
+
     function toggleSidebar() {
         var isOpen = sidebar.classList.contains("open");
         if (isOpen) {
-            sidebar.classList.remove("open");
-            overlay.classList.remove("active");
+            closeSidebar();
         } else {
             sidebar.classList.add("open");
             overlay.classList.add("active");
             // Move focus off the trigger into the freshly opened drawer so
             // keyboard users can reach the settings nav and dismiss it.
             focusSidebarOnOpen(sidebar);
+            // Arm the Back guard: one marker history entry backs this drawer,
+            // so Back closes it (via closeSidebar) instead of replaying the
+            // settings-section entry underneath navigation.js.
+            var dismissGuard = historyDismiss();
+            if (dismissGuard) dismissGuard.register("settings-sidebar", closeSidebar);
         }
         syncExpanded();
     }
@@ -70,9 +110,16 @@ document.addEventListener("DOMContentLoaded", function () {
         syncExpanded(); // closed at rest
         mobileMenuBtn.addEventListener("click", toggleSidebar);
     }
-    overlay.addEventListener("click", function () {
-        sidebar.classList.remove("open");
-        overlay.classList.remove("active");
-        syncExpanded();
+    overlay.addEventListener("click", closeSidebar);
+
+    // The drawer has no close control of its own and focus is moved inside
+    // it on open, so without an Escape path a keyboard user could escape
+    // only by tabbing back out to the trigger behind the overlay. Mirror
+    // mobile.js: Escape closes the drawer, but yields while a modal dialog
+    // is open because ui/modal.js owns Escape for its topmost modal.
+    document.addEventListener("keydown", function (event) {
+        if (event.key !== "Escape") return;
+        if (document.querySelector(".modal:not(.hidden)")) return;
+        closeSidebar();
     });
 });

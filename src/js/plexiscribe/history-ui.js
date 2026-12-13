@@ -84,6 +84,77 @@ export function createHistoryUi(ctx) {
     // predicate and the row renderer used to each repeat on EVERY filter
     // keystroke (O(total ops) per keystroke for an unchanged string).
     const summaries = versions.map((version) => summarizeVersion(version));
+    // Same lifetime argument for the version timestamp text: it is a pure
+    // function of the fixed `version.created_at`, but renderList() runs on
+    // every filter keystroke, the label-change handler repaints it, and
+    // showPreview() formats it again on open. Formatting once here (one
+    // cached Intl formatter, one format per version) removes those
+    // per-keystroke / per-open Intl.DateTimeFormat.format() calls; the
+    // per-op timestamps in the preview are handled separately below,
+    // formatted lazily on first preview since most versions are never
+    // previewed.
+    const formattedCreatedAt = versions.map((version) => formatTimestamp(version.created_at));
+    // The filter predicate's haystack is the same kind of panel-fixed pure
+    // function of actor + summary + generated label, but renderList() used
+    // to rebuild it -- one string concatenation and one full toLowerCase()
+    // per version -- on EVERY keystroke (measured: 250 versions cost 250
+    // haystack lowercasings and ~30k re-lowered characters per keystroke).
+    // Lowercase each haystack once here, beside the summaries it derives
+    // from, so a keystroke only runs includes() against the retained
+    // string. The retained array is bounded by MAX_HISTORY_VERSIONS and the
+    // actor/summary/label lengths already capped in grouping/summarizing,
+    // and it dies with the panel like the caches above.
+    const filterHaystacks = versions.map((version, i) =>
+      (version.actor + ' ' + summaries[i] + ' ' + version.label).toLowerCase());
+    // Per-op preview timestamps have the same panel lifetime, but are only
+    // needed for the one version being previewed -- most versions are never
+    // previewed, so formatting them all up front would waste the work the
+    // version-timestamp cache above just saved. Format a version's op
+    // timestamps lazily on its first preview and cache them keyed by the
+    // version object (WeakMap, so the cache dies with the panel): re-opening
+    // the same version (A -> B -> A) then costs zero Intl format calls
+    // instead of one per op on every open.
+    const formattedOpTimes = new WeakMap();
+    // The built preview sections (heading, summary, snapshot snippet, ops
+    // list) are likewise pure functions of the fixed version for the panel
+    // lifetime, but showPreview() rebuilt every one on EVERY open --
+    // including re-opening a version already previewed (A -> B -> A): one
+    // createElement per op plus one text concatenation per op, and, for a
+    // snapshot, snapshotSnippet()'s two regex passes over the ENTIRE
+    // snapshot document to produce at most 241 chars (measured ~7.3ms per
+    // open on a 175k-char snapshot). Cache the built sections keyed by the
+    // version object (WeakMap, so the cache dies with the panel) and
+    // re-append the retained nodes on later opens, exactly like the cached
+    // rows above: a re-open then costs zero createElement calls, zero
+    // snapshotSnippet passes, and zero op_type reads. The sections carry no
+    // listeners and are never mutated after build (the heading uses the
+    // fixed generated label/actor/timestamp, as before), so moving them
+    // between the fragment and the preview pane cannot go stale.
+    const previewSections = new WeakMap();
+    // Row elements have the same panel lifetime: renderList() runs on every
+    // filter keystroke, and a row's elements, listeners, and label field are
+    // pure functions of its (fixed) version, summary, and formatted
+    // timestamp. Cache each built row by version index and re-append the
+    // retained node on later renders instead of rebuilding ~7 elements and
+    // 3 listeners per visible row per keystroke (140 createElement calls
+    // for a 20-version keystroke). The rename handler already refreshes the
+    // retained label/buttons in place, so a reused row never shows a stale
+    // name, and an uncommitted label-field value survives filtering. The
+    // cache dies with the panel and is keyed by index into this panel's
+    // fixed `versions` array.
+    const rowCache = new Map();
+    // The no-results paragraph is likewise a pure function of its message
+    // (two fixed strings for the panel lifetime), but renderList() built a
+    // fresh one -- createElement, class/text writes, fragment, and a list
+    // remount -- on EVERY keystroke while the filter matched nothing
+    // (measured: 1 createElement + 1 fragment + 1 mount per no-match
+    // keystroke, replacing a paragraph with identical text). Retain one
+    // node per message and track the message currently mounted, so a
+    // repeat no-match render neither rebuilds nor remounts it. Showing
+    // rows again clears the tracked message, so the retained node
+    // remounts (with zero builds) when the filter stops matching again.
+    const emptyNodes = new Map();
+    let shownEmptyMessage = null;
     // Null-prototype label map: version keys are attacker-influenced strings,
     // so inherited Object.prototype keys must never be readable as labels.
     const labels = state.historyLabels || (state.historyLabels = Object.create(null));
@@ -139,54 +210,80 @@ export function createHistoryUi(ctx) {
     preview.setAttribute('aria-label', 'Version preview');
     panel.appendChild(preview);
 
-    function showPreview(version) {
-      preview.innerHTML = '';
-      const heading = document.createElement('div');
-      heading.className = 'plexiscribe-history-preview-title';
-      heading.textContent = version.label + ' · ' +
-        (formatTimestamp(version.created_at) || 'unknown time') + ' · by ' + version.actor;
-      preview.appendChild(heading);
+    function showPreview(version, summaryText, formattedTime) {
+      // Build into a detached fragment and mount once: the preview pane is
+      // live in the already-mounted panel, so appending each section to it
+      // forced repeated style/layout invalidations for nodes built detached
+      // anyway. Reuse the summary precomputed for the row (summaries array)
+      // instead of re-walking every op with summarizeVersion() per open, and
+      // reuse the version timestamp formatted once for the panel instead of
+      // re-formatting it on every open. The sections themselves are built
+      // only on this version's first preview and then retained in
+      // previewSections (see above), so re-opens mount the identical nodes
+      // with no rebuilding; the caller always passes this panel's fixed
+      // summary/timestamp for the version, so the first build captures the
+      // same values every later open would have rebuilt.
+      const fragment = document.createDocumentFragment();
+      let sections = previewSections.get(version);
+      if (!sections) {
+        sections = [];
+        const heading = document.createElement('div');
+        heading.className = 'plexiscribe-history-preview-title';
+        heading.textContent = version.label + ' · ' +
+          ((formattedTime !== undefined ? formattedTime : formatTimestamp(version.created_at)) || 'unknown time') + ' · by ' + version.actor;
+        sections.push(heading);
 
-      const summary = document.createElement('div');
-      summary.className = 'plexiscribe-history-preview-summary';
-      summary.textContent = summarizeVersion(version);
-      preview.appendChild(summary);
+        const summary = document.createElement('div');
+        summary.className = 'plexiscribe-history-preview-summary';
+        summary.textContent = summaryText !== undefined ? summaryText : summarizeVersion(version);
+        sections.push(summary);
 
-      if (version.snapshot) {
-        const snippet = document.createElement('p');
-        snippet.className = 'plexiscribe-history-preview-snippet';
-        snippet.textContent = snapshotSnippet(version) || '(empty document)';
-        preview.appendChild(snippet);
+        if (version.snapshot) {
+          const snippet = document.createElement('p');
+          snippet.className = 'plexiscribe-history-preview-snippet';
+          snippet.textContent = snapshotSnippet(version) || '(empty document)';
+          sections.push(snippet);
+        }
+
+        const opsList = document.createElement('ul');
+        opsList.className = 'plexiscribe-history-preview-ops';
+        const opsFragment = document.createDocumentFragment();
+        let opTimes = formattedOpTimes.get(version);
+        if (!opTimes) {
+          opTimes = version.ops.map((entry) => formatTimestamp(entry.created_at) || 'recent');
+          formattedOpTimes.set(version, opTimes);
+        }
+        for (let i = version.ops.length - 1; i >= 0; i -= 1) {
+          const entry = version.ops[i];
+          const op = entry.op || entry;
+          const item = document.createElement('li');
+          item.textContent = (op.op_type || 'edit') + ' · ' +
+            (entry.actor_id != null ? 'user ' + entry.actor_id : '') + ' · ' +
+            opTimes[i];
+          opsFragment.appendChild(item);
+        }
+        opsList.appendChild(opsFragment);
+        sections.push(opsList);
+        previewSections.set(version, sections);
       }
-
-      const opsList = document.createElement('ul');
-      opsList.className = 'plexiscribe-history-preview-ops';
-      version.ops.slice().reverse().forEach((entry) => {
-        const op = entry.op || entry;
-        const item = document.createElement('li');
-        item.textContent = (op.op_type || 'edit') + ' · ' +
-          (entry.actor_id != null ? 'user ' + entry.actor_id : '') + ' · ' +
-          (formatTimestamp(entry.created_at) || 'recent');
-        opsList.appendChild(item);
-      });
-      preview.appendChild(opsList);
+      for (const section of sections) fragment.appendChild(section);
+      preview.replaceChildren(fragment);
       preview.classList.remove('hidden');
     }
 
     function renderList(query) {
-      list.innerHTML = '';
       const needle = String(query || '').trim().toLowerCase();
-      // Carry the precomputed summary alongside each version so the filter
-      // and the row below share one value instead of deriving it twice.
+      // Carry the precomputed summary and formatted timestamp alongside each
+      // version so the filter and the row below share one value instead of
+      // deriving either twice.
       const visible = [];
       for (let i = 0; i < versions.length; i++) {
         const version = versions[i];
         const summary = summaries[i];
-        if (needle &&
-            !(version.actor + ' ' + summary + ' ' + version.label).toLowerCase().includes(needle)) {
+        if (needle && !filterHaystacks[i].includes(needle)) {
           continue;
         }
-        visible.push({ version, summary });
+        visible.push({ version, summary, formattedTime: formattedCreatedAt[i], index: i });
       }
       const emptyMessage = visible.length ? '' : (versions.length
         ? 'No versions match that filter.'
@@ -196,16 +293,40 @@ export function createHistoryUi(ctx) {
       // empties the text rather than removing the region.
       syncHistoryEmptyStatus(emptyStatus, emptyMessage);
 
+      // Build into a detached fragment and mount once with
+      // replaceChildren(fragment): renderList() runs on every filter
+      // keystroke against the already-mounted panel, so clearing with
+      // innerHTML and then appending the fragment forced two live
+      // mutations per keystroke for rows that were built detached anyway.
+      // replaceChildren() swaps the old rows for the new fragment in one.
       if (!visible.length) {
-        const empty = document.createElement('p');
-        empty.className = 'plexiscribe-history-empty';
-        // Visible mirror for sighted users only. Announcements belong to the
-        // retained emptyStatus region, never to this per-render paragraph.
-        empty.textContent = emptyMessage;
-        list.appendChild(empty);
+        // An identical empty state is already mounted: neither rebuild nor
+        // remount its retained paragraph for this keystroke.
+        if (shownEmptyMessage !== emptyMessage) {
+          let empty = emptyNodes.get(emptyMessage);
+          if (!empty) {
+            empty = document.createElement('p');
+            empty.className = 'plexiscribe-history-empty';
+            // Visible mirror for sighted users only. Announcements belong to
+            // the retained emptyStatus region, never to this paragraph.
+            empty.textContent = emptyMessage;
+            emptyNodes.set(emptyMessage, empty);
+          }
+          const fragment = document.createDocumentFragment();
+          fragment.appendChild(empty);
+          list.replaceChildren(fragment);
+          shownEmptyMessage = emptyMessage;
+        }
         return;
       }
-      visible.forEach(({ version, summary }) => {
+      shownEmptyMessage = null;
+      const fragment = document.createDocumentFragment();
+      visible.forEach(({ version, summary, formattedTime, index }) => {
+        const cachedRow = rowCache.get(index);
+        if (cachedRow) {
+          fragment.appendChild(cachedRow);
+          return;
+        }
         const row = document.createElement('div');
         row.className = 'plexiscribe-history-row';
         const meta = document.createElement('div');
@@ -213,7 +334,7 @@ export function createHistoryUi(ctx) {
         const displayLabel = labelOf(version, labels);
         const label = document.createElement('span');
         label.className = 'plexiscribe-history-label';
-        label.textContent = displayLabel + (version.created_at ? ' · ' + formatTimestamp(version.created_at) : '');
+        label.textContent = displayLabel + (version.created_at ? ' · ' + formattedTime : '');
         const actor = document.createElement('span');
         actor.className = 'plexiscribe-history-actor';
         actor.textContent = 'by user ' + version.actor + ' · ' + summary;
@@ -227,7 +348,7 @@ export function createHistoryUi(ctx) {
         previewBtn.className = 'btn btn-secondary btn-sm';
         previewBtn.textContent = 'Preview';
         previewBtn.setAttribute('aria-label', 'Preview ' + displayLabel);
-        previewBtn.addEventListener('click', () => showPreview(version));
+        previewBtn.addEventListener('click', () => showPreview(version, summary, formattedTime));
         actions.appendChild(previewBtn);
 
         let restoreBtn = null;
@@ -266,7 +387,7 @@ export function createHistoryUi(ctx) {
             delete labels[versionLabelKey];
           }
           const named = labelOf(version, labels);
-          label.textContent = named + (version.created_at ? ' · ' + formatTimestamp(version.created_at) : '');
+          label.textContent = named + (version.created_at ? ' · ' + formattedTime : '');
           previewBtn.setAttribute('aria-label', 'Preview ' + named);
           // The visible label and the Preview button were refreshed here, but
           // the Restore button and the label field kept the names built from
@@ -278,8 +399,10 @@ export function createHistoryUi(ctx) {
         });
         actions.appendChild(labelInput);
         row.appendChild(actions);
-        list.appendChild(row);
+        rowCache.set(index, row);
+        fragment.appendChild(row);
       });
+      list.replaceChildren(fragment);
     }
 
     filter.addEventListener('input', () => renderList(filter.value));

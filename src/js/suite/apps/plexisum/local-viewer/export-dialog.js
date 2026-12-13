@@ -118,6 +118,10 @@ export function renderExportDialog({
         summary.textContent = `${EXPORT_FORMATS.find((f) => f.value === selectedFormat)?.label || selectedFormat} · ${scopeNote}`;
         workbookRadio.disabled = selectedFormat === 'plexisum';
         workbookOption.disabled = workbookRadio.disabled;
+        // Stamp the scope label beside the radio it disables (the CSS
+        // keys the dimmed/not-allowed cue on this class, not a :has() scan).
+        const workbookLabel = workbookRadio.closest?.('label') || workbookRadio.parentElement;
+        workbookLabel?.classList?.toggle?.('plexisum-export-option-disabled', workbookRadio.disabled === true);
     }
 
     panel.appendChild(radioGroup(doc, {

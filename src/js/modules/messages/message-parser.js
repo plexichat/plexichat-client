@@ -5,7 +5,8 @@
  */
 
 import { escapeHtml, sanitizeCssColor, setSafeInnerHtml, stripDangerousMarkup, sanitizeMessageHtml } from './message-sanitize.js';
-import { runJoinRequest } from '../servers/join-button-feedback.js';
+import { JOIN_BUTTON_LABELS, runJoinRequest, applyDeadInviteParking, getSharedInviteProbe, isDeadInviteParked, parkDeadInvite } from '../servers/join-button-feedback.js';
+import { describeInviteError, isDefinitiveInviteRefusal } from '../servers/invite-error.js';
 import { bindOpenServerButtons } from './server-invite-actions.js';
 import { pollOptionTabStop } from './poll-roving-tabindex.js';
 
@@ -50,6 +51,17 @@ const MessageParser = {
      * still drop them all.
      */
     _mediaRetryTimers: new Map(),
+
+    /**
+     * One-shot IntersectionObservers waiting to start a secure-media load,
+     * keyed by element id. `<img loading="lazy">` only defers the browser's
+     * own fetch of `src`; loadSecureMedia fetches the media blob in JS and
+     * assigns an object URL afterwards, so without this every image in the
+     * virtual list's off-screen buffer was downloaded eagerly.
+     */
+    _mediaVisibilityObservers: new Map(),
+    /** How far outside the viewport an attachment starts loading. */
+    MEDIA_LAZY_ROOT_MARGIN: '300px',
 
     _getEmojiLookupMap() {
         const currentServerId = AppState.currentServer?.id;
@@ -274,7 +286,20 @@ const MessageParser = {
         // General URLs
         html = html.replace(rx.url, (match, url) => {
             if (url.includes('/invite/')) {
-                const inviteCode = url.split('/invite/').pop().split(/[?#]/)[0];
+                // The URL token is a greedy [^\s<"']+ match, so sentence
+                // punctuation and wrappers ride along: ".../invite/CODE1.",
+                // "(.../invite/CODE1)", ".../invite/CODE1/" and markdown
+                // "[join](.../invite/CODE1)". Invite codes are alphanumeric
+                // (the QR scanners capture exactly that charset), so strip
+                // the trailing punctuation/slash/closers or the probe looks
+                // up a code that never existed and the preview stays blank.
+                // One combined pass keeps the slash in the same class, so
+                // interleaved "CODE1./" cannot strand the period, and
+                // backtick/star/tilde/angle wrappers (code spans, emphasis,
+                // <autolinks>) strip with the sentence punctuation. Mirrors
+                // normalizeInviteCode in join-button-feedback.js.
+                const inviteCode = url.split('/invite/').pop().split(/[?#]/)[0]
+                    .replace(/[/.,!?;:'")\]}>*`~_]+$/, '');
                 if (inviteCode && inviteCode.length >= 4) {
                     const placeholderId = `invite-embed-${Math.random().toString(36).substr(2, 9)}`;
                     setTimeout(() => this.autoRenderInviteEmbed(placeholderId, inviteCode), 0);
@@ -297,8 +322,23 @@ const MessageParser = {
         const container = document.getElementById(elementId);
         if (!container || !window.PlexiAPI) return;
 
+        // An invite already parked as dead this session (join modal, deep
+        // link, QR scan, or an earlier embed probe) must not be re-probed
+        // on every re-render: leave the placeholder link, whose deep-link
+        // handler explains the parked reason.
+        if (isDeadInviteParked(inviteCode)) return;
+
+        // Share one in-flight probe per code across concurrent renders
+        // and across surfaces (a deep-link handling racing this render
+        // probes the same code); the shared entry drops itself when
+        // the probe settles. See getSharedInviteProbe.
+        const probe = getSharedInviteProbe(inviteCode, (inviteCode) => window.PlexiAPI.getInvite(inviteCode));
+
         try {
-            const invite = await window.PlexiAPI.getInvite(inviteCode);
+            const invite = await probe;
+            if (invite?.error && isDefinitiveInviteRefusal(invite.error)) {
+                parkDeadInvite(inviteCode, describeInviteError(invite.error));
+            }
             if (invite && !invite.error) {
                 const embed = {
                     type: 'server_invite',
@@ -310,13 +350,18 @@ const MessageParser = {
                     fields: [{ name: 'Members', value: String(invite.member_count || '?') }]
                 };
 
-                const html = typeof MessageRenderer !== 'undefined' && MessageRenderer.renderServerInviteEmbed
-                    ? MessageRenderer.renderServerInviteEmbed(embed)
-                    : '';
+                // Render through this parser's own parked-aware embed
+                // renderer. MessageRenderer has no renderServerInviteEmbed
+                // delegate, so routing through it blanked every bare-link
+                // preview; renderServerInviteEmbed re-checks the dead-invite
+                // registry at render time, so an invite parked while the
+                // probe above was in flight renders unavailable, not Join.
+                const html = this.renderServerInviteEmbed(embed);
                 setSafeInnerHtml(container, stripDangerousMarkup(html));
 
                 const btn = container.querySelector('.join-server-btn');
                 if (btn) {
+                    applyDeadInviteParking(btn, inviteCode);
                     btn.addEventListener('click', async (e) => {
                         e.stopPropagation();
                         if (typeof window.joinServer === 'function') {
@@ -324,6 +369,7 @@ const MessageParser = {
                                 btn,
                                 () => window.joinServer(inviteCode),
                                 (message) => window.showToast(message, 'error'),
+                                inviteCode,
                             );
                             if (outcome === 'joined') btn.classList.add('success');
                         }
@@ -369,6 +415,51 @@ const MessageParser = {
         this._cancelMediaRetryTimer(id);
         if (!window.PlexiAPI) return;
 
+        // Defer the authenticated fetch until the attachment is near the
+        // viewport. Resolving nothing here means the observer owns the load.
+        const load = () => { void this._startSecureMediaLoad(el, url, type); };
+        if (this._observeMediaVisibility(id, el, load)) return;
+        await this._startSecureMediaLoad(el, url, type);
+    },
+
+    /**
+     * Watch `el` until it is near the viewport, then run `load` once.
+     *
+     * @returns {boolean} true when the load was deferred (an observer is now
+     *   pending), false when the caller must load immediately (no
+     *   IntersectionObserver, or an observer for this id is already pending).
+     */
+    _observeMediaVisibility(id, el, load) {
+        if (this._mediaVisibilityObservers.has(id)) return true;
+        const Observer = typeof IntersectionObserver !== 'undefined' ? IntersectionObserver : null;
+        if (!Observer || !el || typeof el.nodeType !== 'number') return false;
+        const observer = new Observer((entries) => {
+            // A teardown disconnects and forgets this observer; a callback that
+            // was already queued must not start the load afterwards.
+            if (this._mediaVisibilityObservers.get(id) !== observer) return;
+            if (!entries.some((entry) => entry.isIntersecting)) return;
+            this._cancelMediaVisibilityObserver(id);
+            load();
+        }, { rootMargin: this.MEDIA_LAZY_ROOT_MARGIN });
+        this._mediaVisibilityObservers.set(id, observer);
+        observer.observe(el);
+        return true;
+    },
+
+    _cancelMediaVisibilityObserver(id) {
+        if (!this._mediaVisibilityObservers) return;
+        const observer = this._mediaVisibilityObservers.get(id);
+        if (!observer) return;
+        this._mediaVisibilityObservers.delete(id);
+        try { observer.disconnect(); } catch { /* already disconnected */ }
+    },
+
+    /**
+     * Fetch and apply one attachment's media. Split from loadSecureMedia so
+     * the visibility observer can start exactly the same work later.
+     */
+    async _startSecureMediaLoad(el, url, type) {
+        if (!el || !window.PlexiAPI) return;
         try {
             const result = await window.PlexiAPI.fetchMediaSecure(url);
             if (result.error) {
@@ -386,7 +477,7 @@ const MessageParser = {
                 setSafeInnerHtml(el, "<code>" + escapeHtml(preview) + "</code>");
             }
         } catch (err) {
-            console.error(`Error loading secure media for ${id}:`, err);
+            console.error(`Error loading secure media for ${el.id}:`, err);
             this._showMediaLoadError(el, type);
         }
     },
@@ -439,12 +530,20 @@ const MessageParser = {
     },
 
     /**
-     * Drop every outstanding loadSecureMedia poll timer.
+     * Drop every outstanding loadSecureMedia poll timer and visibility
+     * observer. A repaint invalidates the markup both belong to.
      */
     _cancelMediaRetryTimers() {
-        if (!this._mediaRetryTimers) return;
-        for (const timer of this._mediaRetryTimers.values()) clearTimeout(timer);
-        this._mediaRetryTimers.clear();
+        if (this._mediaRetryTimers) {
+            for (const timer of this._mediaRetryTimers.values()) clearTimeout(timer);
+            this._mediaRetryTimers.clear();
+        }
+        if (this._mediaVisibilityObservers) {
+            for (const observer of this._mediaVisibilityObservers.values()) {
+                try { observer.disconnect(); } catch { /* already disconnected */ }
+            }
+            this._mediaVisibilityObservers.clear();
+        }
     },
 
     renderPoll(message) {
@@ -593,6 +692,11 @@ const MessageParser = {
         let actionButton;
         if (isOwn) actionButton = `<button class="btn btn-secondary btn-sm" disabled>You sent this</button>`;
         else if (isJoined) actionButton = `<button class="btn btn-success btn-sm open-server-btn" type="button" data-server-id="${safeServerId}">Already Joined</button>`;
+        // A parked dead invite must not reappear as an enabled Join button
+        // on this stored-embed path: binders patch the main message list,
+        // but other surfaces render this HTML without that binder. Parked
+        // wins over Join only -- own/joined above keep their actions.
+        else if (isDeadInviteParked(embed.invite_code)) actionButton = `<button class="btn btn-primary btn-sm join-server-btn" type="button" data-invite-code="${safeInviteCode}" disabled>${escapeHtml(JOIN_BUTTON_LABELS.unavailable)}</button>`;
         else actionButton = `<button class="btn btn-primary btn-sm join-server-btn" type="button" data-invite-code="${safeInviteCode}">Join Server</button>`;
         return sanitizeMessageHtml(`<div class="message-embed server-invite-embed${isOwn ? ' greyed-out' : ''}" style="border-left-color:${color}"><div class="embed-content">${thumbnailHtml}<div class="embed-body"><div class="embed-header"><span class="embed-title">${serverName}</span></div>${description ? `<div class="embed-description">${description}</div>` : ''}<div class="embed-fields"><div class="embed-field inline"><span class="field-name">Members</span><span class="field-value">${memberCount}</span></div></div><div class="embed-actions">${actionButton}</div></div></div></div>`);
     },

@@ -164,6 +164,39 @@
     margin-top: 20px;
 }
 
+/* AutoMod editor actions row: the editor section in
+   server-settings-ui.js puts Cancel/Save Rule in `.form-actions`, but the
+   global rule above sets only a top margin -- no display or gap. The two
+   inline-flex .btn buttons were therefore separated solely by the
+   collapsible whitespace between them in the JS template string (~4px),
+   unlike the sibling .modal-actions row (flex, var(--space-3) gap) and the
+   snippet/plexiscribe form-actions rows (flex with a gap). Scope a flex
+   row with the shared gap token to the editor's actions row only, so the
+   single-button .form-actions rows elsewhere stay untouched, and let the
+   pair wrap instead of overflowing at very narrow widths. */
+#automod-editor-section .form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-md);
+}
+
+/* Application editor actions row: settings.html puts the Create/Edit
+   Application form's Cancel/Save buttons in `.form-actions` inside
+   #app-form, but the global rule above sets only a top margin -- no
+   display or gap. The two inline-flex .btn buttons were therefore
+   separated solely by the collapsible whitespace between them in the
+   markup (~4px), unlike the sibling .modal-actions row (flex,
+   var(--space-3) gap), the AutoMod editor row scoped above, and the
+   scheduled-message form row. Scope a flex row with the shared gap
+   token to the application form's actions row only, so the
+   single-button .form-actions rows elsewhere stay untouched, and let
+   the pair wrap instead of overflowing at very narrow widths. */
+#app-form .form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-md);
+}
+
 /* ==================== Server Join Modal Tabs ==================== */
 .server-join-tabs {
     display: flex;
@@ -221,7 +254,17 @@
 
 #server-emoji-list {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+
+    /* The 280px floor is capped at the container width, as the presets grid
+       below already does. Server settings is a fullscreen modal: at the
+       320px CSS width produced by 400% zoom its content box is 320px minus
+       2x --space-lg (24px) of modal padding and 2x --space-md (16px) of
+       .server-settings-main padding, i.e. 240px. The bare 280px track floor
+       forced the grid 40px past the pane, and the modal's paint containment
+       clipped each row's trailing Copy/Delete actions off-screen. With the
+       cap the track floor is the container itself, so one column always
+       fits; wider panes keep the same 280px multi-column rhythm. */
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
     gap: var(--space-md);
 }
 
@@ -296,6 +339,25 @@
     opacity: 1;
 }
 
+/* WCAG 1.4.10: `#server-sticker-list` is the same `<div class="emoji-list">`
+   in the same fullscreen settings modal as `#server-emoji-list`, but the
+   capped-container rule above is scoped to the emoji id only, so the sticker
+   list fell back to the generic `.emoji-list` thumb grid in emoji-picker.css
+   (`repeat(auto-fill, minmax(80px, 1fr))`, 12px gap). At the 320px CSS width
+   produced by 400% zoom the pane content box is 240px (see the emoji rule),
+   so that floor put two ~114px columns across the pane for rows that must
+   hold a preview, the sticker name and the 24px-minimum Delete button: the
+   name was squeezed to a sliver (the ellipsis rules below stop it painting
+   over the button, but the row itself never fits). Give the sticker list the
+   same container-capped 280px floor and gap as its emoji sibling, so one
+   column always fits at narrow widths and wider panes keep the same rhythm
+   on both tabs. Geometry only -- colours and type are untouched. */
+#server-sticker-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+    gap: var(--space-md);
+}
+
 /* WCAG 1.4.10: the sticker settings list reuses `.emoji-item` / `.emoji-name`
    but is rooted at `#server-sticker-list`, so none of the
    `#server-emoji-list`-scoped reflow rules above reach it. `sticker.name` is
@@ -314,6 +376,55 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+}
+
+/* ==================== Destructive list-row icon actions ====================
+   Both server-settings Emoji and Sticker rows render a trash-only Delete
+   control, but neither had committed styling of its own: the emoji one is a
+   plain `.icon-btn` (server-settings-data.js) carrying the same neutral
+   --text-secondary ink as the adjacent Copy action, and the sticker one is a
+   bare `.delete-emoji-btn` (server-extras.js) with no class rule anywhere.
+   reset.css strips a bare button's padding, border and background, so the
+   sticker trash collapsed to its glyph -- a pointer target below the 24px
+   WCAG 2.5.8 minimum -- and had no hover state at all; in both rows the
+   destructive action was indistinguishable from a neutral one. Give the
+   shared class the themed danger treatment already used by `.icon-btn.danger`,
+   a token-backed 24x24 hit box, an explicit hover tint and the shared focus
+   ring. The neutral Copy button and both row layouts are untouched. The ink
+   is --danger-hover, not --error: on this button's own 12% error hover tint
+   --error fell below AA in nord (~4.08:1 over --bg-hover), the same failure
+   .icon-btn.danger was fixed for; the tint itself stays on --error. */
+#server-emoji-list .delete-emoji-btn,
+#server-sticker-list .delete-emoji-btn {
+    min-width: var(--space-6);
+    min-height: var(--space-6);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--danger-hover);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+}
+
+/* The sticker control never opted into `.icon-btn`: give it the transparent,
+   borderless chrome (plus a token pad) its emoji sibling gets from that class
+   instead of the reset's stripped bare-button box. */
+#server-sticker-list .delete-emoji-btn {
+    padding: var(--space-1);
+    background: transparent;
+    border: none;
+}
+
+#server-emoji-list .delete-emoji-btn:hover,
+#server-sticker-list .delete-emoji-btn:hover {
+    background: color-mix(in srgb, var(--error) 12%, transparent);
+    color: var(--danger-hover);
+}
+
+#server-emoji-list .delete-emoji-btn:focus-visible,
+#server-sticker-list .delete-emoji-btn:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
 }
 
 /* ==================== Channel Settings ==================== */
@@ -424,9 +535,15 @@
    With no rule of its own the name sat as bare inline text and the colour cue
    had no pill to sit in, unlike the other settings badges. Give it a quiet
    themed pill with real spacing and token-backed geometry/ink; the role
-   colour stays inline, so no hard-coded colour is introduced here. */
+   colour stays inline, so no hard-coded colour is introduced here.
+   Role names are server-controlled and may be up to 100 characters. The pill
+   is a nowrap inline-block inside a non-wrapping `.checkbox-label` row, so a
+   long name used to paint straight past the settings card (WCAG 1.4.10
+   reflow at 400% zoom / 320px). Cap it at the row width and ellipsize the
+   overflow; the checkbox keeps the full name as its accessible label. */
 .role-pill-mini {
     display: inline-block;
+    max-width: 100%;
     padding: 2px 8px;
     border-radius: var(--radius-sm);
     background: var(--bg-tertiary);
@@ -435,6 +552,8 @@
     line-height: var(--leading-tight);
     vertical-align: middle;
     white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 /* ==================== AutoMod rules load-error state ==================== */
@@ -602,9 +721,18 @@
    system Canvas colour. The active tab then looks identical to its siblings
    and the selection disappears. Redraw it with the Highlight / HighlightText
    system colours plus a CanvasText bottom edge so the state stays
-   distinguishable, leaving the normal theme untouched. */
+   distinguishable, leaving the normal theme untouched. The sidebar rail's
+   combined `.danger.active` tab is listed explicitly: its higher-specificity
+   author ink would otherwise beat HighlightText here and be forced to
+   CanvasText on the Highlight fill. The hovered combined state is listed
+   too: the sidebar `.danger.active:hover` companion that restores error
+   ink on the danger tint outranks the plain combined selector (extra
+   pseudo-class), so without its own listing that error ink would be
+   forced to CanvasText on the Highlight fill here. */
 @media (forced-colors: active) {
     .server-settings-tabs button.active,
+    .server-settings-nav .settings-tab.danger.active,
+    .server-settings-nav .settings-tab.danger.active:hover,
     .settings-tab.active,
     .server-join-tab.active {
         background: Highlight;
@@ -722,6 +850,30 @@
     border: 1px solid var(--text-muted);
 }
 
+/* Windows High Contrast / `forced-colors: active`: enabled vs disabled is
+   told apart by shape -- a solid `--success` disc vs a hollow ring. There is
+   no border on the solid disc, and forced-colors collapses its author fill
+   to Canvas, so the enabled dot vanished against the settings-table row
+   while the disabled hollow ring (a real border) survived, inverting the
+   shape cue. Remap the solid disc to a Highlight fill with a CanvasText edge
+   and keep the hollow variant hollow on Canvas with the same edge; the
+   reset's border-box sizing keeps the 1px edge inside the token-sized box,
+   so geometry is unchanged. Normal themes are untouched. */
+@media (forced-colors: active) {
+    .status-dot {
+        border: 1px solid CanvasText;
+    }
+
+    .status-dot.active {
+        background: Highlight;
+    }
+
+    .status-dot.inactive {
+        background: Canvas;
+        border-color: CanvasText;
+    }
+}
+
 /* ==================== Bot-request list status state ==================== */
 
 /* renderBotRequests() in src/js/modules/servers/parts/server-extras.js emits a
@@ -741,4 +893,110 @@
     line-height: var(--leading-tight);
     vertical-align: middle;
     white-space: nowrap;
+}
+
+/* ==================== Server bot / bot-request list rows ==================== */
+
+/* renderServerBotsList() and renderBotRequestsList() in
+   src/js/modules/servers/parts/server-extras.js emit `#server-bots-list` /
+   `#server-bot-requests-list` containers with class `bots-list` and rows
+   `.bot-item` / `.bot-request-item` holding `.bot-info` / `.request-info`
+   (`.bot-name`, `.bot-status`, `.request-app-name`, `.request-reason`,
+   `.request-status`) and `.bot-actions` / `.request-actions`. None of the
+   container, row, info or actions classes had a rule anywhere in the
+   committed cascade (only the `.request-status` pill above and the
+   `.status-active` / `.status-disabled` colours exist), so each row
+   rendered as unspaced stacked text: the bot name ran into its status, the
+   request app id ran into its reason, and the Remove / Approve / Deny
+   buttons sat flush against the labels with no separation between rows.
+   The `remove-bot-btn` / `approve-request-btn` / `deny-request-btn` classes
+   are JS hooks on already-styled `.btn` variants and need no rule of their
+   own. Give the containers and rows the same token-backed flex layout as
+   the `.webhook-item` rows above; tokens only, no hardcoded colours. */
+.bots-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+}
+
+.bot-item,
+.bot-request-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-md);
+    padding: var(--space-sm) var(--space-md);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--bg-secondary);
+}
+
+.bot-info,
+.request-info {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-sm);
+
+    /* A 0% basis (plain `flex: 1`) gives the row wrap above no reachable
+       trigger: the info hypothetical size is 0, so the `flex-shrink: 0`
+       Approve/Deny group (itself wrapping internally) always fits on the
+       first line and the info column is crushed toward zero while the
+       name/reason wrap word-by-word. A 12rem basis is the info column's
+       readable floor: below that combined width the actions drop to the
+       next line instead of the row painting past the settings card.
+       `flex-grow: 1` keeps wider rows laid out exactly as before, and
+       `min-width: 0` still lets the column shrink below its basis when
+       it is the only item on its line. */
+    flex: 1 1 12rem;
+    min-width: 0;
+}
+
+.bot-name,
+.request-app-name {
+    font-weight: var(--weight-semibold);
+    color: var(--text-primary);
+
+    /* Bot names are user-authored and the request reason is free text an
+       admin reviews, so neither may be ellipsized. `.bot-info` /
+       `.request-info` shrink with `min-width: 0`, but their flex items
+       keep the default `min-width: auto`: one unbroken token (a long
+       name, URL or id) then sets the item's min-content size and paints
+       past the row over the `flex-shrink: 0` actions at narrow pane
+       widths. Allow a wrap opportunity inside the token instead, as
+       `.settings-table td` does above; ordinary labels wrap identically. */
+    overflow-wrap: anywhere;
+}
+
+.bot-status {
+    white-space: nowrap;
+}
+
+.request-reason {
+    color: var(--text-secondary);
+    overflow-wrap: anywhere;
+}
+
+.bot-actions,
+.request-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+    flex-shrink: 0;
+
+    /* Cap the group at the row width: `flex-shrink: 0` sizes it to its
+       max-content (Approve + Deny on one line), so without a cap its own
+       `flex-wrap` never engages and at pane widths narrower than that
+       pair the buttons paint past the row instead of stacking. The cap
+       leaves wider rows untouched (max-content is below it).
+       `justify-content: flex-end` is a no-op at max-content (no free
+       space inside) and keeps each internally-wrapped button
+       right-aligned, matching the dropped-line alignment below. */
+    max-width: 100%;
+    justify-content: flex-end;
+
+    /* No effect on the single-line layout (the growing info column takes
+       the free space); when the row wraps, keeps the dropped action
+       group right-aligned on its own line. */
+    margin-left: auto;
 }

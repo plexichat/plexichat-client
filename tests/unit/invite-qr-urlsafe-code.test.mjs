@@ -1,0 +1,93 @@
+// Regression: both QR scanner twins extracted the invite code with an
+// alphanumeric-only capture (/invite/([a-zA-Z0-9]+)/), bypassing the
+// normalizeInviteCode routing every joinServer/handleInviteCode twin now
+// uses. Real invite codes are minted with secrets.token_urlsafe (backend
+// generate_invite_code), whose charset is [A-Za-z0-9_-] -- roughly half of
+// all codes contain '-' or '_', so a scan truncated the code at the first
+// such character and redeemed a prefix that never existed (a spurious
+// refusal plus a spent guess-budget charge). The capture must take the
+// full urlsafe segment; sentence punctuation after it ('.', ')', '?')
+// still terminates the capture. Scalar/stub assertions only.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Window } from 'happy-dom';
+
+const win = new Window({ url: 'https://plexichat.example/' });
+globalThis.window = win;
+globalThis.document = win.document;
+globalThis.localStorage = win.localStorage;
+globalThis.AppState = { servers: [] };
+win.AppState = globalThis.AppState;
+
+for (const id of ['server-qr-scanner-status', 'server-qr-scanner-error']) {
+    const el = win.document.createElement('div');
+    el.id = id;
+    win.document.body.appendChild(el);
+}
+
+const { ServerQRScanner: scannerFromJoinUi } = await import(
+    '../../src/js/modules/servers/parts/server-join-ui.js',
+);
+const { ServerQRScanner: scannerFromQrScanner } = await import(
+    '../../src/js/modules/servers/qr-scanner.js',
+);
+const {
+    parkDeadInvite,
+    resetDeadInviteParking,
+} = await import('../../src/js/modules/servers/join-button-feedback.js');
+
+// token_urlsafe-shaped codes: '-' and '_' inside the segment, alnum tail.
+const URLSAFE_CODE = 'Ab3-xYz_9QwErTy1UiOpA';
+const PAYLOADS = [
+    [`https://chat.example/invite/${URLSAFE_CODE}`, URLSAFE_CODE],
+    [`https://chat.example/invite/${URLSAFE_CODE}?ref=qr`, URLSAFE_CODE],
+    [`https://chat.example/invite/${URLSAFE_CODE}.`, URLSAFE_CODE],
+    [`https://chat.example/invite/${URLSAFE_CODE})`, URLSAFE_CODE],
+    ['https://chat.example/invite/plainCODE123', 'plainCODE123'],
+];
+
+function tick(ms = 25) {
+    return new Promise((resolve) => { setTimeout(resolve, ms); });
+}
+
+for (const [label, scanner] of [
+    ['server-join-ui.js', scannerFromJoinUi],
+    ['qr-scanner.js', scannerFromQrScanner],
+]) {
+    test(`${label}: a scanned urlsafe invite code reaches joinServer whole`, async () => {
+        const redeemed = [];
+        const join = async (code) => { redeemed.push(code); return { server_id: 's9' }; };
+        win.joinServer = join;
+        globalThis.joinServer = join;
+        win.closeModal = () => {};
+        resetDeadInviteParking();
+        try {
+            for (const [payload, expected] of PAYLOADS) {
+                redeemed.length = 0;
+                scanner.handleQRCode(payload);
+                await tick();
+                assert.deepEqual(redeemed, [expected],
+                    `scan of ${JSON.stringify(payload)} redeems the full code`);
+            }
+        } finally {
+            resetDeadInviteParking();
+        }
+    });
+
+    test(`${label}: a parked urlsafe invite is not re-redeemed on scan`, async () => {
+        let calls = 0;
+        const join = async () => { calls += 1; return { server_id: 's9' }; };
+        win.joinServer = join;
+        globalThis.joinServer = join;
+        win.closeModal = () => {};
+        resetDeadInviteParking();
+        try {
+            parkDeadInvite(URLSAFE_CODE, 'This invite has expired.');
+            scanner.handleQRCode(`https://chat.example/invite/${URLSAFE_CODE}`);
+            await tick();
+            assert.equal(calls, 0, 'parked scan spends no redeem attempt');
+        } finally {
+            resetDeadInviteParking();
+        }
+    });
+}

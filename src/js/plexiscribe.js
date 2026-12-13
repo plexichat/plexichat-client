@@ -486,10 +486,18 @@ var PlexiscribeManager = (function () {
     if (pl && pl.seq != null) baseSeq = Number(pl.seq) || 0;
     state.lastAppliedSeq = baseSeq;
 
-    if (typeof window.WebSocketManager !== "undefined" &&
-        typeof window.WebSocketManager.subscribeArtifact === "function") {
-      window.WebSocketManager.subscribeArtifact(state.artifactId, baseSeq);
-      state.subscribed = true;
+    // A throwing send (or a throwing WebSocketManager accessor) must
+    // not abort the open: the capability check stays inside the try,
+    // and `subscribed` only flips on a landed subscribe so close does
+    // not unsubscribe a subscription that never reached the server.
+    try {
+      if (typeof window.WebSocketManager !== "undefined" &&
+          typeof window.WebSocketManager.subscribeArtifact === "function") {
+        window.WebSocketManager.subscribeArtifact(state.artifactId, baseSeq);
+        state.subscribed = true;
+      }
+    } catch (error) {
+      console.warn("[Plexiscribe] subscribeArtifact failed:", error);
     }
   }
 
@@ -569,9 +577,16 @@ var PlexiscribeManager = (function () {
     }
 
     if (state.subscribed && state.artifactId) {
-      if (typeof window.WebSocketManager !== "undefined" &&
-          typeof window.WebSocketManager.unsubscribeArtifact === "function") {
-        window.WebSocketManager.unsubscribeArtifact(state.artifactId);
+      // A throwing unsubscribe send (or accessor) must not abort
+      // teardown: the flag clear below always runs, and the peer /
+      // panel cleanup that follows still proceeds.
+      try {
+        if (typeof window.WebSocketManager !== "undefined" &&
+            typeof window.WebSocketManager.unsubscribeArtifact === "function") {
+          window.WebSocketManager.unsubscribeArtifact(state.artifactId);
+        }
+      } catch (error) {
+        console.warn("[Plexiscribe] unsubscribeArtifact failed:", error);
       }
       state.subscribed = false;
     }
@@ -697,7 +712,11 @@ function clientSideExport(format) {
       if (state.headerText) marginBoxes += "@top-center{content:" + cssContentFor(state.headerText) + ";font-size:10pt;color:#333}";
       if (state.footerText) marginBoxes += "@bottom-center{content:" + cssContentFor(state.footerText) + ";font-size:10pt;color:#333}";
       win.document.write("<!DOCTYPE html><html><head><meta charset='utf-8'><title>" + escapeHtmlText(title) + "</title>");
-      win.document.write("<style>@page{margin:2cm" + (marginBoxes ? ";" + marginBoxes : "") + "}body{font-family:serif;line-height:1.6;color:#000}h1,h2,h3{page-break-after:avoid}pre,blockquote{page-break-inside:avoid}</style>");
+      // Page-break markers are class-based (preparePageBreaks strips their
+      // inline style), and this popup document does not load the app CSS, so
+      // the break has to be restated here or every inserted break collapses
+      // into an empty div and the printed/PDF document runs on.
+      win.document.write("<style>@page{margin:2cm" + (marginBoxes ? ";" + marginBoxes : "") + "}body{font-family:serif;line-height:1.6;color:#000}h1,h2,h3{page-break-after:avoid}pre,blockquote{page-break-inside:avoid}.plexiscribe-page-break{break-before:page;page-break-before:always;height:0;margin:0;border:0}</style>");
       win.document.write("</head><body><main>" + content + "</main></body></html>");
       win.document.close();
       win.focus();

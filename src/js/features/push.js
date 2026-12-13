@@ -84,8 +84,8 @@ export async function showPushSettingsModal() {
         modal.className = 'modal hidden';
         modal.innerHTML = `
             <div class="modal-overlay"></div>
-            <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="push-settings-modal-title">
-                <div class="modal-header">
+            <div class="modal-content modal-content-has-body" role="dialog" aria-modal="true" aria-labelledby="push-settings-modal-title">
+                <div class="modal-header modal-header-has-close">
                     <h2 id="push-settings-modal-title"><i class="ph ph-bell"></i> Push Notifications</h2>
                     <button class="icon-btn" data-close aria-label="Close">&times;</button>
                 </div>
@@ -246,6 +246,13 @@ export async function showPushSettingsModal() {
     try {
         try {
             const result = await PlexiAPI.listPushTokens();
+            // request() resolves a refusal as {error} instead of throwing, so
+            // without this guard a failed list fell through to the empty
+            // branch and told the user "No devices registered." while the
+            // server still held their devices. Treat it as a failed load.
+            if (result && result.error) {
+                throw new Error(result.error.message || 'Failed to load push devices');
+            }
             const tokens = (result && result.tokens) || [];
             if (tokens.length === 0) {
                 devicesEl.innerHTML = '<p class="settings-description">No devices registered.</p>';

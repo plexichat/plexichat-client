@@ -371,7 +371,35 @@ window.MessageState = window.MessageState || (function() {
             // shared list.
             if (!isCurrent()) return;
             if (list) list.setAttribute?.('aria-busy', 'false');
-            if (messages === null) return;
+            if (messages === null) {
+                // A failed fetch used to return here silently. With nothing
+                // cached the shimmering skeleton stayed on screen forever:
+                // no reason, no retry, and the list read as if it were still
+                // loading. Announce the failure and offer a retry in place,
+                // reusing the same empty-state + retry pattern as the pinned
+                // list and thread panel. Already-painted cache stays as-is.
+                const hasPaintedContent = (AppState.messages[cid] || []).length > 0;
+                if (!hasPaintedContent && list) {
+                    setSafeInnerHtml(list,
+                        '<div class="empty-state messages-load-error" role="alert">'
+                        + '<p>Could not load messages.</p>'
+                        + '<button type="button" class="btn btn-secondary messages-load-retry" aria-label="Retry loading messages">Retry</button>'
+                        + '</div>');
+                    list.querySelector('.messages-load-retry')?.addEventListener('click', async (event) => {
+                        const retry = event.currentTarget;
+                        retry.disabled = true;
+                        retry.setAttribute('aria-busy', 'true');
+                        await this.loadMessages(channelId, renderCallback, scrollCallback);
+                        // A repeated failure rebuilds the state, detaching the
+                        // clicked control: move focus to the fresh Retry so a
+                        // keyboard user is not dropped to <body>. On success
+                        // the messages render and no retry remains.
+                        const again = list.querySelector('.messages-load-retry');
+                        if (again && typeof again.focus === 'function') again.focus();
+                    });
+                }
+                return;
+            }
 
             renderCallback(cid, true);
             applyScroll();

@@ -104,7 +104,13 @@
     width: 30px;
     height: 26px;
     padding: 1px;
-    border: 1px solid var(--border, var(--bg-tertiary));
+
+    /* SC 1.4.11: the 1px edge is the only stable boundary around the swatch
+       (its fill is whatever colour is selected and can match the toolbar).
+       --border lands at 1.06-1.29:1 against the --bg-tertiary toolbar in the
+       nine themes; --text-muted is the lowest token that clears 3:1 there
+       (5.15-6.41:1), matching the shared input[type="color"] rule. */
+    border: 1px solid var(--text-muted);
     border-radius: 6px;
     background: transparent;
     cursor: pointer;
@@ -186,6 +192,25 @@
 .whiteboard-status.readonly {
     color: var(--error);
     background: rgb(255, 85, 85, 0.12);
+}
+
+/* Windows High Contrast / `forced-colors: active`: the whiteboard status
+   pill paints its state only with author colours - a translucent wash plus
+   ink per state above (live / readonly), with no border on the base pill.
+   forced-colors collapses every wash and ink to the system Canvas /
+   CanvasText pair, so the pill boundary disappears against the toolbar and
+   both states read with the same ink. Map each state to the same distinct
+   system inks the sibling status pills use in forced-colors
+   (`.Join-status`, `.profile-status`: active/live -> Highlight,
+   broken/dnd/readonly -> ButtonText), and give the pill a CanvasText edge.
+   Normal theming is untouched. */
+@media (forced-colors: active) {
+    .whiteboard-status {
+        border: 1px solid CanvasText;
+    }
+
+    .whiteboard-status.live { color: Highlight; }
+    .whiteboard-status.readonly { color: ButtonText; }
 }
 
 .whiteboard-zoom-level {
@@ -287,6 +312,26 @@
     background: var(--accent-soft, var(--bg-hover));
     color: var(--text-primary);
     box-shadow: inset 0 0 0 1px var(--accent-ink, var(--border-strong));
+}
+
+/* Windows High Contrast / `forced-colors: active`: the pressed tool
+   button (the aria-pressed toggles synced in tool-aria.js, toggled with
+   `.active` in tools.js) is marked only with an author accent-soft wash,
+   --text-primary ink and the inset box-shadow edge above. The base
+   button sets `border: none`, so forced-colors collapses the wash to
+   Canvas, the ink to CanvasText and strips the box-shadow edge, leaving
+   the selected tool visually identical to its idle siblings. Redraw it
+   with Highlight / HighlightText plus a real 2px CanvasText border (the
+   edge other border-none pressed controls use in forced-colors, e.g.
+   `.suite-rail-item.active`); the fixed 30px box is border-box, so the
+   outer geometry is unchanged. The normal theme is untouched. This is
+   the whiteboard-tool sibling of the PlexiSum format-button fix. */
+@media (forced-colors: active) {
+    .whiteboard-tool-btn.active {
+        background: Highlight;
+        color: HighlightText;
+        border: 2px solid CanvasText;
+    }
 }
 
 /* ==================== Minimap ==================== */

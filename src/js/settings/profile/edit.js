@@ -20,6 +20,12 @@ import { openModal, closeModal } from '../../ui/modal.js';
 // and cleared on the first correction. The visible copy is left untouched.
 const EDIT_ERROR_ID = 'edit-error';
 
+// The server treats a password, email or username change as a sensitive
+// credential change and re-verifies the account password before applying it.
+// All three must therefore ask for (and send) the current password, or the
+// request can only fail server-side.
+const PASSWORD_CHALLENGE_FIELDS = new Set(['password', 'email', 'username']);
+
 function clearEditError(input) {
     clearFieldError(input?.id, EDIT_ERROR_ID);
 }
@@ -70,29 +76,36 @@ export function showEditModal(field) {
             label.textContent = 'New Username';
             input.type = 'text';
             input.value = currentUser?.username || '';
-            passwordGroup?.classList.add('hidden');
             break;
         case 'email':
             title.textContent = 'Change Email';
             label.textContent = 'New Email';
             input.type = 'email';
             input.value = currentUser?.email || '';
-            passwordGroup?.classList.add('hidden');
             break;
         case 'password':
             title.textContent = 'Change Password';
             label.textContent = 'New Password';
             input.type = 'password';
             input.value = '';
-            passwordGroup?.classList.remove('hidden');
             break;
         case '2fa-password':
             title.textContent = 'Enable Two-Factor Authentication';
             label.textContent = 'Enter your password to continue';
             input.type = 'password';
             input.value = '';
-            passwordGroup?.classList.add('hidden');
             break;
+    }
+
+    // Email and username edits need the same current-password challenge as a
+    // password change (the server rejects them otherwise), so only hide the
+    // field for flows that do not re-authenticate.
+    const needsPasswordChallenge = PASSWORD_CHALLENGE_FIELDS.has(field);
+    passwordGroup?.classList.toggle('hidden', !needsPasswordChallenge);
+    const currentPasswordInput = document.getElementById('current-password');
+    if (currentPasswordInput) {
+        if (needsPasswordChallenge) currentPasswordInput.setAttribute('aria-required', 'true');
+        else currentPasswordInput.removeAttribute('aria-required');
     }
 
     // Record clean values so the close handlers can warn before discarding
@@ -152,7 +165,19 @@ export async function handleEditSubmit(e) {
     if (field === '2fa-password') {
         closeModal('edit-modal');
         clearEditError(input);
-        doEnable2FA(value);
+        const outcome = await doEnable2FA(value);
+        // A 401 rejects the gate password itself. Closing the modal first and
+        // fire-and-forgetting left that rejection toast-only: focus returned
+        // to the opener, no field was flagged, and the user had to reopen the
+        // gate blind. Reopen it and route the message through the same
+        // field-error contract as the other edit paths (flagged, linked,
+        // focused, cleared on correction). Other failures (409 already
+        // enabled, network, 500) are not the password field's fault and keep
+        // the toast + live-region announcement doEnable2FA already made.
+        if (outcome?.code === 401) {
+            showEditModal('2fa-password');
+            showEditError(input, outcome.message || 'Invalid password');
+        }
         return;
     }
 
@@ -163,6 +188,16 @@ export async function handleEditSubmit(e) {
             return;
         }
         data.password = value;
+        data.current_password = currentPassword;
+    } else if (PASSWORD_CHALLENGE_FIELDS.has(field)) {
+        // Email/username changes are re-authenticated server-side too; without
+        // the challenge the PATCH can only be rejected.
+        const currentPassword = currentPasswordInput?.value;
+        if (!currentPassword) {
+            showEditError(currentPasswordInput, 'Enter your current password.');
+            return;
+        }
+        data[field] = value;
         data.current_password = currentPassword;
     } else {
         data[field] = value;
@@ -194,7 +229,9 @@ export async function handleEditSubmit(e) {
     if (result.error) {
         let errorMsg = result.error.message;
         let invalidInput = field === 'password' ? currentPasswordInput : input;
-        if (result.error.code === 401) {
+        // Both a password change and a sensitive email/username change answer
+        // a bad current password with 403; 401 is kept for older servers.
+        if (result.error.code === 401 || result.error.code === 403) {
             errorMsg = 'Incorrect current password. Check it and try again.';
             invalidInput = currentPasswordInput;
         } else if (result.error.code === 409) {

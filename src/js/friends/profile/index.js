@@ -14,6 +14,10 @@ import { formatStatusText } from '../events/index.js';
 import { safePresence } from '../lists/render-safety.js';
 import { syncProfilePronouns } from '../../profile-pronouns.js';
 import { syncProfileAccent } from '../../profile-accent.js';
+import {
+    startProfileLocalTimeRefresh,
+    stopProfileLocalTimeRefresh,
+} from '../../profile-local-time.js';
 import { initProfilePrivateNote } from './private-note.js';
 
 /**
@@ -49,6 +53,15 @@ export async function showUserProfile(userId) {
     const modal = document.getElementById('user-profile-modal');
     if (!modal) return;
 
+    // The modal element is reused and every open runs its own async loads.
+    // A response for the previously viewed user can resolve after a newer
+    // profile has painted; its writes used to clobber the newer name, id,
+    // actions, presence and local-time refresh, and a stale failure closed
+    // the modal that now showed the newer user. Only the newest open applies.
+    const generation = (modal._profileLoadGeneration =
+        (modal._profileLoadGeneration || 0) + 1);
+    const isStale = () => generation !== modal._profileLoadGeneration;
+
     window.openModal('user-profile-modal');
 
     const usernameEl = document.getElementById('profile-username');
@@ -59,10 +72,14 @@ export async function showUserProfile(userId) {
     const createdAtEl = document.getElementById('profile-created-at');
     const actionsEl = document.getElementById('profile-actions');
     const pronounsEl = document.getElementById('profile-pronouns');
+    const localTimeEl = document.getElementById('profile-local-time');
 
     // Clear the previous user's pronouns up front: the modal element is
     // reused across opens, and a stale value must never show while loading.
     syncProfilePronouns(pronounsEl, null);
+    // Same reuse hazard (and timer leak) for the local-time line.
+    stopProfileLocalTimeRefresh(localTimeEl);
+    if (localTimeEl) localTimeEl.textContent = '';
     // Same reuse hazard for the accent ring: clear the previous user's
     // accent before the async profile GET resolves.
     syncProfileAccent(avatarEl, null);
@@ -84,6 +101,7 @@ export async function showUserProfile(userId) {
 
     try {
         const user = await PlexiAPI.getUser(userId);
+        if (isStale()) return;
         if (user.error) {
             window.showToast('Failed to load user profile', 'error');
             window.closeModal('user-profile-modal');
@@ -91,6 +109,7 @@ export async function showUserProfile(userId) {
         }
 
         const presence = await PlexiAPI.getPresence(userId);
+        if (isStale()) return;
 
         // Pronouns ride on the visibility-projected profile GET (the public
         // user payload has none). A missing/failing fetch paints nothing
@@ -105,8 +124,10 @@ export async function showUserProfile(userId) {
         } catch {
             userProfile = null;
         }
+        if (isStale()) return;
         syncProfilePronouns(pronounsEl, userProfile);
         syncProfileAccent(avatarEl, userProfile);
+        startProfileLocalTimeRefresh(localTimeEl, userProfile);
 
         if (usernameEl) usernameEl.textContent = user.username || 'Unknown User';
         if (userIdEl) userIdEl.textContent = `ID: ${user.id}`;
@@ -120,7 +141,7 @@ export async function showUserProfile(userId) {
         const status = safePresence(presence?.status);
         if (presenceDotEl) presenceDotEl.className = `profile-presence-dot ${status}`;
         if (statusEl) {
-            const statusText = formatStatusText(status, presence?.custom_status);
+            const statusText = formatStatusText(status, presence?.custom_status, presence?.custom_emoji);
             statusEl.textContent = statusText;
             statusEl.className = `profile-status ${status}`;
         }
@@ -216,6 +237,9 @@ export async function showUserProfile(userId) {
             }
         }
     } catch (err) {
+        // A failure of an open that has already been superseded says nothing
+        // about the profile now on screen: do not toast or close it.
+        if (isStale()) return;
         console.error('Error loading user profile:', err);
         window.showToast('Failed to load user profile', 'error');
         window.closeModal('user-profile-modal');

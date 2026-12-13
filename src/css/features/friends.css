@@ -76,9 +76,19 @@
     text-overflow: ellipsis;
 }
 
+/* The status line carries an arbitrary, user-authored custom status (see
+   formatStatusText), and the info column beside a 40px avatar in the 240px
+   DM sidebar is only ~100px wide. Without an overflow guard a long or
+   unbroken status wraps the row to several lines (or spills past the Message
+   button), so DM rows change height with status length. Clip it to the single
+   line the row is designed for, with the same ellipsis pattern as the name. */
 .friend-status {
     font-size: var(--text-xs);
     color: var(--text-muted);
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .friend-request-message {
@@ -280,8 +290,18 @@
 }
 
 .qr-scanner-preview {
-    width: 280px;
-    height: 280px;
+    /* The Add Friend card is a 90%-width .modal-content (max 440px, 24px
+       padding), and this scanner wrapper adds 16px of its own. At the 320px
+       CSS width produced by 400% zoom the preview's content box is only
+       ~206px, so the old fixed 280x280 square overflowed it by ~74px and
+       forced a horizontal scrollbar inside the paint-contained modal (it
+       already overflowed on 375px phones). Size from the available width and
+       keep the square with aspect-ratio; 280px remains the desktop cap.
+       Geometry only -- colours, radius and the video/overlay rules are
+       untouched. */
+    width: min(280px, 100%);
+    aspect-ratio: 1;
+    height: auto;
     background: var(--bg-tertiary);
     border-radius: var(--radius-lg);
     overflow: hidden;

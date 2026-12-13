@@ -20,6 +20,17 @@ const {
   getSlashPopupState,
 } = await import('../../src/js/app/slash-commands.js');
 
+// listeners-composer.js imports the slowmode constants from
+// ./slowmode-validate.js; this harness strips import lines before evaluating
+// the module body, so the eval'd function resolves them as free identifiers.
+// Bind the real module values (not copies) where that resolution looks.
+const slowmode = await import('../../src/js/app/slowmode-validate.js');
+Object.assign(globalThis, {
+  SLOWMODE_CUSTOM: slowmode.SLOWMODE_CUSTOM,
+  SLOWMODE_DEFAULT: slowmode.SLOWMODE_DEFAULT,
+  SLOWMODE_PRESETS: slowmode.SLOWMODE_PRESETS,
+});
+
 const composerSrc = fs
   .readFileSync(new URL('../../src/js/app/listeners-composer.js', import.meta.url), 'utf8')
   .replace(/^import\s[\s\S]*?from\s+['"][^'"]+['"];?[ \t]*$/gm, '')

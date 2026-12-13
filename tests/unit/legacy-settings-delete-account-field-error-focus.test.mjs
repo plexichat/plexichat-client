@@ -100,16 +100,19 @@ test('legacy delete form imports and reuses the accepted shared helper', () => {
     'a reused form must clear stale field state');
 });
 
-test('no delete rejection path is visible-only text', () => {
+test('credential rejections flag the field; a thrown failure stays banner-only', () => {
   const body = deleteSubmitBody();
   assert.equal(/error\.textContent\s*=\s*errorMsg\b/.test(body), false,
-    'a rejected result must flag/link the credential field, not just write text');
-  assert.equal(/error\.textContent\s*=\s*['"]Failed to schedule deletion\./.test(body), false,
-    'a thrown failure must flag/link the credential field, not just write text');
+    'a credential rejection must flag/link the credential field, not just write text');
   assert.ok(body.includes("flagFieldError('delete-password', 'delete-account-error', errorMsg)"),
     'rejected results route through flagFieldError');
-  assert.ok(body.includes("flagFieldError('delete-password', 'delete-account-error', 'Failed to schedule deletion.')"),
-    'thrown failures route through flagFieldError');
+  // A network/thrown failure never reached credential validation, so the
+  // password may be correct: like settings/account/delete.js it must stay
+  // banner-only on the assertive region instead of flagging the password.
+  assert.equal(body.includes("flagFieldError('delete-password', 'delete-account-error', 'Failed to schedule deletion.')"), false,
+    'a thrown failure must not flag the password field');
+  assert.ok(body.includes("error.textContent = 'Failed to schedule deletion. Please try again.'"),
+    'a thrown failure stays visible as banner text');
   assert.match(body, /Invalid password or 2FA code/, 'credential error copy preserved');
   assert.match(body, /Validation failed:/, 'validation error copy preserved');
 });
@@ -134,4 +137,6 @@ test('reopening the modal clears a prior attempt\'s invalid state', () => {
   const body = src.slice(start, src.indexOf('});', start) + 3);
   assert.ok(body.includes("clearFieldError('delete-password', 'delete-account-error')"),
     'the reused form must clear the previous invalid state on open');
+  assert.ok(body.includes("clearFieldError('delete-2fa-code', 'delete-account-error')"),
+    'reopening must also clear the 2FA code field: a generic rejection flags both credential fields, and leaving the code stale-flagged/linked to the cleared alert after form.reset() mislabels a fresh form (sibling settings/account/delete.js clears both on open)');
 });

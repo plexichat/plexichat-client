@@ -41,6 +41,10 @@ const uiSource = readFileSync(
   new URL('../../src/js/modules/messages/message-ui.js', import.meta.url),
   'utf8',
 );
+const policySource = readFileSync(
+  new URL('../../src/js/modules/messages/typing-live-region.js', import.meta.url),
+  'utf8',
+);
 
 test('status copy stays stable and localizable across one, two and many typists', () => {
   assert.equal(TYPING_LIVE_REGION_ID, 'typing-live-region');
@@ -90,8 +94,13 @@ test('identical per-frame packets never rewrite the live region; a real change d
 
 test('message UI routes typing status through the helper, not inline ad-hoc writes', () => {
   assert.equal(uiSource.includes(
-    "import { TYPING_LIVE_REGION_ID, typingStatusText, ensureTypingLiveRegionSemantics, needsTypingAnnouncement } from './typing-live-region.js';"), true);
-  assert.equal(uiSource.includes('ensureTypingLiveRegionSemantics(region);'), true);
+    "import { typingStatusText, ensureTypingLiveRegion, needsTypingAnnouncement } from './typing-live-region.js';"), true);
+  // Region creation and its semantics live in the policy module; the UI only
+  // asks for the region and never builds one inline.
+  assert.equal(policySource.includes('export function ensureTypingLiveRegion()'), true);
+  assert.equal(policySource.includes('ensureTypingLiveRegionSemantics(region);'), true);
+  assert.equal(uiSource.includes('const liveRegion = ensureTypingLiveRegion();'), true);
+  assert.equal(uiSource.includes('function ensureTypingLiveRegion()'), false, 'no duplicate inline region builder');
   assert.equal(uiSource.includes('needsTypingAnnouncement(liveRegion, text)'), true);
   assert.equal(uiSource.includes("needsTypingAnnouncement(liveRegion, '')"), true);
   assert.equal(uiSource.includes('const TYPING_LIVE_REGION_ID ='), false, 'no duplicate local region id');

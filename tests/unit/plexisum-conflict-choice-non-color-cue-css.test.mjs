@@ -13,9 +13,11 @@
  * button itself had no shape or text cue.)
  *
  * The fix adds an inset bottom bar (box-shadow) to the active choice: a shape
- * cue that carries the state without hue. All original colour tokens and the
- * `aria-pressed` wiring are untouched. Scalar string/attribute assertions
- * only -- no DOM construction or deep diffs.
+ * cue that carries the state without hue. The accent fill and the
+ * `aria-pressed` wiring are untouched; the ink was later switched from
+ * var(--bg-primary, #fff) to the canonical on-accent token for AA (see the
+ * contrast regression test). Scalar string/attribute assertions only --
+ * no DOM construction or deep diffs.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -63,12 +65,17 @@ test('base choice keeps its border but carries no shape cue of its own', () => {
         'the idle choice has no shape cue to distinguish the selected one');
 });
 
-test('active choice keeps its original colour tokens (no restyle)', () => {
+test('active choice keeps its accent fill and AA ink', () => {
     const active = ruleFor('.psr-choice.is-active');
     assert.equal(active.includes('background: var(--accent, #4a90e2);'), true,
         'the accent fill must stay untouched');
-    assert.equal(active.includes('color: var(--bg-primary, #fff);'), true,
-        'the contrast ink must stay untouched');
+    // Was var(--bg-primary, #fff): near-white on --accent in the light theme
+    // (1.75:1). The on-accent ink now clears AA -- see
+    // psr-choice-selected-accent-ink-contrast-css.test.mjs.
+    assert.equal(active.includes('color: var(--color-primary-contrast, #000);'), true,
+        'the ink must be the canonical on-accent token, not --bg-primary/white');
+    assert.equal(active.replace(/\/\*[\s\S]*?\*\//g, '').includes('var(--bg-primary'), false,
+        'the theme-flipping surface token must not return as ink (comments excluded)');
 });
 
 test('active choice carries an inset bottom bar as a non-colour cue', () => {

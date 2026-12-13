@@ -61,8 +61,8 @@ function openRegexBuilder() {
         modal.className = 'modal hidden';
         modal.innerHTML = `
             <div class="modal-overlay"></div>
-            <div class="modal-content" style="max-width: 500px;">
-                <div class="modal-header">
+            <div class="modal-content modal-content-has-body" style="max-width: 500px;">
+                <div class="modal-header modal-header-has-close">
                     <h2>Regex Tester (re2)</h2>
                     <button class="close-btn" data-close aria-label="${escapeAttribute(regexTesterCloseLabel())}" title="${escapeAttribute(regexTesterCloseLabel())}">&times;</button>
                 </div>
@@ -194,7 +194,12 @@ function testRegex() {
         }
     } catch (e) {
         statusSpan.textContent = 'INVALID REGEX';
-        statusSpan.style.color = 'var(--danger-color, #f44336)';
+        // --danger-color is a token no theme declares, so the old
+        // hardcoded #f44336 fallback always painted this status --
+        // below WCAG AA on the result card's --bg-secondary in light
+        // (~3.68:1) and nord (~3.70:1). --danger-hover, the stronger
+        // danger tone every theme declares, clears AA there.
+        statusSpan.style.color = 'var(--danger-hover)';
         matchDiv.textContent = e.message;
     }
 }
@@ -413,12 +418,21 @@ function runSingleFlight(btn, action) {
 // A successful bot-list mutation rebuilds the list via loadServerBots(), which
 // detaches the clicked action button. Remember whether it held focus and the
 // row slot it occupied, then move focus to the action button that slides into
-// that slot (or keep a focus stop on the list when there is no such row).
+// that slot (or keep a focus stop on the list when there is no such row). A
+// reviewed bot request stays in the list as a settled row with no action
+// buttons, so the row at the slot may have nothing to focus: scan forward
+// from the slot, then backward, for the next row still carrying the action.
 function refocusBotAction(list, hadFocus, slot, rowSelector, buttonSelector) {
     if (!hadFocus || !list) return;
     const rows = list.querySelectorAll(rowSelector);
-    const nextRow = rows[Math.min(Math.max(slot, 0), rows.length - 1)];
-    const nextBtn = nextRow && nextRow.querySelector(buttonSelector);
+    const start = rows.length ? Math.min(Math.max(slot, 0), rows.length - 1) : 0;
+    let nextBtn = null;
+    for (let i = start; i < rows.length && !nextBtn; i += 1) {
+        nextBtn = rows[i].querySelector(buttonSelector);
+    }
+    for (let i = start - 1; i >= 0 && !nextBtn; i -= 1) {
+        nextBtn = rows[i].querySelector(buttonSelector);
+    }
     if (nextBtn) {
         nextBtn.focus();
     } else {
@@ -504,6 +518,12 @@ function renderBotRequestsList(serverId, requests) {
     window.BoundedList.render(list, requests, {
         getKey: function(req, index) { return keys[index]; },
         createItem: function(req) {
+            // GET /bots/servers/{id}/requests returns reviewed requests too
+            // (pending / approved / denied) when no status filter is sent.
+            // Review actions on a settled request can only fail ("Request
+            // already approved"), so expose them for pending rows only; the
+            // status pill still shows the outcome for the rest.
+            const isPending = String(req.status || 'pending').toLowerCase() === 'pending';
             const template = document.createElement('template');
             // Same escaping helpers and sinks as the former full render.
             template.innerHTML = '<div class="bot-request-item" data-req-id="' + escapeAttribute(String(req.id)) + '">' +
@@ -512,12 +532,15 @@ function renderBotRequestsList(serverId, requests) {
                     '<span class="request-reason">' + (req.reason ? escapeHtml(req.reason) : 'No reason') + '</span>' +
                     '<span class="request-status">' + escapeHtml(req.status || 'pending') + '</span>' +
                 '</div>' +
-                '<div class="request-actions">' +
-                    '<button class="btn btn-small btn-success approve-request-btn">Approve</button>' +
-                    '<button class="btn btn-small btn-danger deny-request-btn">Deny</button>' +
-                '</div>' +
+                (isPending
+                    ? '<div class="request-actions">' +
+                        '<button class="btn btn-small btn-success approve-request-btn">Approve</button>' +
+                        '<button class="btn btn-small btn-danger deny-request-btn">Deny</button>' +
+                      '</div>'
+                    : '') +
             '</div>';
             const item = template.content.firstElementChild;
+            if (!isPending) return item;
             item.querySelector('.approve-request-btn').addEventListener('click', function() {
                 const btn = this;
                 runSingleFlight(btn, async () => {

@@ -19,6 +19,13 @@
 import { listSuiteActions } from './actions.js';
 import { isEditableTarget } from '../../app/shortcut-guard.js';
 import { inertDialogSiblings } from '../../ui/dialog-inert.js';
+import {
+    registerHistoryDismiss,
+    unregisterHistoryDismiss,
+} from '../../ui/history-dismiss.js';
+
+/** Shared history-dismiss registry key for this palette instance. */
+const HISTORY_DISMISS_KEY = 'suite-command-palette';
 
 /** Human-readable shortcut shown in the cheatsheet and the palette footer. */
 export const SUITE_PALETTE_SHORTCUT = 'Ctrl/Cmd+K';
@@ -266,8 +273,7 @@ export function createCommandPalette({
     shortcutsButton.setAttribute('aria-keyshortcuts', 'Shift+Slash');
     shortcutsButton.textContent = 'Keyboard shortcuts';
     shortcutsButton.addEventListener('click', () => {
-        close();
-        onShowShortcuts();
+        runPaletteAction(false, () => onShowShortcuts());
     });
     footer.append(count, help, shortcutsButton);
 
@@ -325,8 +331,7 @@ export function createCommandPalette({
             }
 
             option.addEventListener('click', () => {
-                close(true);
-                onRun(command);
+                runPaletteAction(true, () => onRun(command));
             });
             list.appendChild(option);
         });
@@ -346,9 +351,16 @@ export function createCommandPalette({
         syncActive();
     };
 
-    const close = (restoreFocus = false) => {
+    const close = (restoreFocus = false, { releaseGuard = true } = {}) => {
         if (!isOpen) return;
         isOpen = false;
+        // Drop the Back guard on every ordinary close path (Escape, Tab,
+        // outside click, toggle, destroy): its marker entry is popped
+        // without replaying navigation. On a Back dismissal the guard has
+        // already cleared the registry, so this is a no-op there. Pick paths
+        // pass releaseGuard:false and release after the action runs (see
+        // runPaletteAction).
+        if (releaseGuard) unregisterHistoryDismiss(HISTORY_DISMISS_KEY);
         root.classList.add('hidden');
         input.setAttribute('aria-expanded', 'false');
         input.removeAttribute('aria-activedescendant');
@@ -363,6 +375,26 @@ export function createCommandPalette({
             if (target && typeof target.focus === 'function') target.focus();
         }
         previousFocus = null;
+    };
+
+    // Pick path (option click, Enter, shortcuts footer): hide the palette
+    // first so inert/focus release cleanly -- including when the action opens
+    // the keyboard-shortcuts overlay, whose own inert marking must not see
+    // this palette's siblings still marked -- but hold the Back guard while
+    // the action runs, then release it. A synchronous navigation in the
+    // action pushes its route entry above the marker, so the guard's sync()
+    // leaves the marker alone instead of popping back over the pick (the
+    // app-picker pattern); an action that opens a registered overlay keeps
+    // the single shared marker armed for that overlay. Releasing in a
+    // finally keeps the guard from stranding if the action throws, and a
+    // palette reopened by the action keeps its fresh registration.
+    const runPaletteAction = (restoreFocus, action) => {
+        close(restoreFocus, { releaseGuard: false });
+        try {
+            action();
+        } finally {
+            if (!isOpen) unregisterHistoryDismiss(HISTORY_DISMISS_KEY);
+        }
     };
 
     const open = () => {
@@ -380,6 +412,10 @@ export function createCommandPalette({
         activeIndex = 0;
         render('');
         input.focus();
+        // Arm the Back guard on reveal: Back closes the palette (restoring
+        // focus like Escape, via close(true)) instead of replaying the suite
+        // hash route underneath it. close() unregisters.
+        registerHistoryDismiss(HISTORY_DISMISS_KEY, () => close(true));
         // Focus must be inside the dialog before its background is made inert:
         // hiding the focused opener first would strand it behind aria-hidden.
         restoreInert = inertDialogSiblings(root);
@@ -388,8 +424,7 @@ export function createCommandPalette({
     const runActive = () => {
         const command = matches[activeIndex];
         if (!command) return;
-        close(true);
-        onRun(command);
+        runPaletteAction(true, () => onRun(command));
     };
 
     input.addEventListener('input', () => {

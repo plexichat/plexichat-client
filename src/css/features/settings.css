@@ -51,6 +51,25 @@
     align-items: flex-start;
 }
 
+/* ==================== Applications list rows on narrow screens ====================
+   `#applications-list` renders each app as one `.application-card` flex row
+   (features/messages.css): a fixed 48px icon, two 16px gaps, a shrinkable
+   info column and a `flex-shrink: 0` action group holding Edit / Token /
+   Delete. At the 320px CSS width produced by 400% zoom the row's content box
+   is only ~204px, while the icon, both gaps and the non-shrinking buttons
+   alone need more than that: the info column collapsed to zero and the
+   buttons painted past the card, giving the settings pane a horizontal
+   scrollbar (WCAG 1.4.10). Let the row wrap below the mobile breakpoint so
+   the action group drops to its own line, and keep it right-aligned there.
+   Wider viewports keep the single-row layout untouched. */
+body.settings-page.mobile-layout #applications-list .application-card {
+    flex-wrap: wrap;
+}
+
+body.settings-page.mobile-layout #applications-list .application-actions {
+    margin-left: auto;
+}
+
 /* ==================== Choice Cards (theme / accent / layout) ====================
    The native radio stays in the DOM and in the tab order; only its box is
    clipped. Hiding it with `display: none` made every appearance choice
@@ -361,6 +380,23 @@
     overflow-wrap: anywhere;
 }
 
+/* 2FA form actions rows: settings.html puts each form's submit/Cancel
+   pair (Confirm & Enable 2FA / Cancel in #confirm-2fa-form, Disable 2FA /
+   Cancel in #disable-2fa-form) directly in the form with no actions
+   wrapper, and no rule gave the forms a flex layout or gap. The two
+   inline-flex .btn buttons were therefore separated solely by the
+   collapsible whitespace between them in the markup (~4px), unlike the
+   sibling .modal-actions row (flex, var(--space-3) gap), the AutoMod and
+   application editor .form-actions rows, and the scheduled-message form
+   row. Wrap each pair in .twofa-form-actions and lay it out as a flex
+   row with the shared gap token, wrapping at narrow widths instead of
+   overflowing the settings card. */
+.twofa-form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-md);
+}
+
 /* ==================== Backup Codes ==================== */
 .backup-codes-section {
     margin: 20px 0;
@@ -407,6 +443,16 @@
 #devices-list.sessions-list {
     max-height: 60vh;
     overflow-y: auto;
+
+    /* Reserve the global 6px scrollbar gutter up front. Every device row is a
+       full-width `.session-item` flex row whose `.device-actions` group
+       (Rename / Forget) is pinned to the right edge, and this list has no
+       horizontal padding of its own. Without a stable gutter the bar pops in
+       on first overflow and shifts every row 6px on classic-scrollbar
+       platforms, or paints over the right edge of the action group on
+       overlay-scrollbar platforms. Gutter-only: the 60vh cap, the windowed
+       render and the row layout stay intact. */
+    scrollbar-gutter: stable;
 }
 
 /* ==================== Feedback Form ==================== */
@@ -1081,6 +1127,33 @@
        2.25-3.15:1; keep the token at full opacity instead. */
 }
 
+/* Windows High Contrast / `forced-colors: active`: the export-progress
+   timeline step chips mark the current step only with an accent fill
+   plus a 600 weight bump, and completed steps only with a success tint
+   and ink, both repainting the 1px edge transparent. forced-colors
+   collapses every author fill and ink colour to the system Canvas /
+   CanvasText pair (and transparent stays transparent), so a completed
+   step becomes indistinguishable from an upcoming one, the current
+   step reads apart from its siblings only by weight, and done/current
+   lose the edge upcoming steps keep. Redraw the current step with the
+   Highlight / HighlightText pair plus the real 1px CanvasText edge
+   every chip already carries (the chart-wizard step-chip treatment in
+   plexisum.css), restore that edge on completed steps, and give them
+   the Highlight ink the sibling suite status pills use for their
+   good/done tone. Normal theming is untouched. */
+@media (forced-colors: active) {
+    .data-export-timeline-step[data-state="current"] {
+        background: Highlight;
+        color: HighlightText;
+        border: 1px solid CanvasText;
+    }
+
+    .data-export-timeline-step[data-state="done"] {
+        color: Highlight;
+        border: 1px solid CanvasText;
+    }
+}
+
 /* ==================== Async list loading height floor ==================== */
 
 /* Block-level async hosts in settings.html carry data-loading-label.
@@ -1143,6 +1216,28 @@
     display: flex;
     gap: var(--space-xs);
     flex-shrink: 0;
+}
+
+/* Cap the row action group at the row width, as `.device-actions` (below),
+   `.channel-topic-history-actions` (features/channel-topic-history.css),
+   `.bot-actions` / `.request-actions` (features/servers.css) and
+   `.application-actions` (features/messages.css) do: `flex-shrink: 0`
+   sizes the group to its max-content (the Rename and Remove nowrap `.btn`
+   icon buttons on one line), so without a cap -- and without `flex-wrap`
+   -- at row widths narrower than that pair (the settings main after the
+   sidebar/padding at narrow viewports, with the `min-width: 0`
+   `.passkey-info` already shrunk away) the buttons paint past the passkey
+   row instead of stacking inside it. The cap is invisible at wider
+   widths, where max-content is below it, and `justify-content: flex-end`
+   (a no-op at max-content) keeps each internally wrapped button at the
+   right edge the group occupies at wider widths. Scoped to the row: the
+   shared `.passkey-actions` class also styles the `#passkey-actions`
+   footer in settings.html (the Add Passkey button), whose left-aligned
+   placement must not change. */
+.passkey-item .passkey-actions {
+    flex-wrap: wrap;
+    max-width: 100%;
+    justify-content: flex-end;
 }
 
 /* ==================== Help tooltip on narrow settings viewports ====================
@@ -1306,6 +1401,24 @@ body.settings-page .onetime-hint {
     align-items: center;
     gap: var(--space-xs);
     flex-shrink: 0;
+
+    /* Cap the group at the row width, as `.channel-topic-history-actions`
+       (features/channel-topic-history.css), `.bot-actions` /
+       `.request-actions` (features/servers.css) and
+       `.application-actions` (features/messages.css) do: `flex-shrink: 0`
+       sizes it to its max-content (Rename + Forget on one line, both
+       nowrap `.btn` labels), so without a cap -- and without `flex-wrap`
+       -- at row widths narrower than that pair (the settings main at a
+       320px viewport, after the sidebar/padding, with the `min-width: 0`
+       `.session-info` already shrunk away) the buttons paint past the
+       session card instead of stacking inside it. The cap is invisible
+       at wider widths, where max-content is below it, and
+       `justify-content: flex-end` (a no-op at max-content) keeps each
+       internally wrapped button at the right edge the group occupies at
+       wider widths. */
+    flex-wrap: wrap;
+    max-width: 100%;
+    justify-content: flex-end;
 }
 
 /* ==================== Passkey row icon ====================

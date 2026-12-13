@@ -50,8 +50,8 @@ test('picked cell keeps its original colour tokens (no restyle)', () => {
         'the accent border must stay untouched');
     assert.equal(/background:\s*var\(--accent\)\s*;/.test(active), true,
         'the accent fill must stay untouched');
-    assert.equal(/color:\s*var\(--text-on-accent,\s*#fff\)\s*;/.test(active), true,
-        'the on-accent ink must stay untouched');
+    assert.equal(/color:\s*var\(--text-on-accent,\s*#000\)\s*;/.test(active), true,
+        'the on-accent ink must fall back to the token luminance (#000), not white');
     assert.equal(/background:\s*var\(--bg-secondary\)\s*;/.test(blockAfter(css, '.plexisum-cellpicker-cell')), true,
         'the base cell fill must stay untouched');
 });
@@ -71,8 +71,8 @@ test('picked cell exposes a Phosphor check glyph as a non-colour cue', () => {
         'the cue must render the Phosphor check glyph');
     assert.equal(cue.includes('font-family: Phosphor, sans-serif;'), true,
         'the cue must use the Phosphor icon font');
-    assert.equal(cue.includes('color: var(--text-on-accent, #fff);'), true,
-        'reuse the existing on-accent ink token');
+    assert.equal(cue.includes('color: var(--text-on-accent, #000);'), true,
+        'reuse the existing on-accent ink token with its dark fallback');
     assert.equal(cue.includes('margin-right: 2px;'), true,
         'the glyph sits just before the A1 address');
 });

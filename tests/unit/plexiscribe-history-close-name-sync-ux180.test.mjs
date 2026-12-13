@@ -37,8 +37,21 @@ class El {
   setAttribute(n, v) { this.attrs.set(String(n), String(v)); }
   getAttribute(n) { return this.attrs.has(String(n)) ? this.attrs.get(String(n)) : null; }
   hasAttribute(n) { return this.attrs.has(String(n)); }
-  appendChild(c) { c.parentNode = this; this.children.push(c); return c; }
+  appendChild(c) {
+    // Mounting a DocumentFragment adopts its children, exactly as the DOM does:
+    // the fragment itself never becomes a child of the target.
+    if (c && c.fragment) {
+      for (const child of [...c.children]) this.appendChild(child);
+      c.children.length = 0;
+      return c;
+    }
+    c.parentNode = this; this.children.push(c); return c;
+  }
   append(...cs) { for (const c of cs) this.appendChild(c); }
+  replaceChildren(...cs) {
+    for (const c of [...this.children]) this.removeChild(c);
+    for (const c of cs) this.appendChild(c);
+  }
   removeChild(c) {
     const i = this.children.indexOf(c);
     if (i >= 0) this.children.splice(i, 1);
@@ -54,6 +67,11 @@ function render() {
   globalThis.document = {
     body,
     createElement(tag) { return new El(tag); },
+    createDocumentFragment() {
+      const fragment = new El('#fragment');
+      fragment.fragment = true;
+      return fragment;
+    },
     getElementById(id) {
       function walk(el) {
         for (const c of el.children) {

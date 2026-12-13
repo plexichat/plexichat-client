@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { Window } from 'happy-dom';
+import { workspaceGridSource } from './helpers/workspace-grid-source.mjs';
 
 // Set up just enough browser surface for installGrid() to wire its listeners.
 const window = new Window();
@@ -170,7 +171,7 @@ test('unhandled and Alt-modified keys are ignored', () => {
 
 test('the surface exposes a focusable grid and a committing formula bar', () => {
     const surface = fs.readFileSync(new URL('../../src/js/suite/apps/plexisum/workspace/surface.js', import.meta.url), 'utf8');
-    const gridSource = fs.readFileSync(new URL('../../src/js/suite/apps/plexisum/workspace/grid.js', import.meta.url), 'utf8');
+    const gridSource = workspaceGridSource();
     assert.match(surface, /gridHost\.setAttribute\('role', 'grid'\)/);
     assert.match(surface, /gridHost\.setAttribute\('tabindex', '0'\)/);
     assert.match(surface, /event\.key === 'Enter' \|\| event\.key === 'Tab'/);

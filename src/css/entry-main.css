@@ -28,6 +28,7 @@
 @import './features/members.css';
 @import './features/friends.css';
 @import './features/voice.css';
+@import './features/saved-searches.css';
 @import './features/settings.css';
 @import './features/profile.css';
 @import './features/bookmarks.css';

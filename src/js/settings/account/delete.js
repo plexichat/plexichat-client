@@ -33,6 +33,7 @@ export function setupDeleteAccount() {
         form.reset();
         error.textContent = '';
         clearFieldError('delete-password', 'delete-account-error');
+        clearFieldError('delete-2fa-code', 'delete-account-error');
 
         if (twofaGroup) {
             twofaGroup.style.display = currentUser?.totp_enabled ? 'block' : 'none';
@@ -61,18 +62,47 @@ export function setupDeleteAccount() {
         submitBtn.dataset.originalText = 'Confirm Deletion';
         submitBtn.innerHTML = window.renderSpinner('sm') + ' Scheduling Deletion...';
         error.textContent = '';
+        // A retry must not keep either credential flagged from a prior attempt.
+        clearFieldError('delete-password', 'delete-account-error');
+        clearFieldError('delete-2fa-code', 'delete-account-error');
 
         try {
             const result = await PlexiAPI.deleteAccount(password, code || null);
 
             if (result.error) {
-                let errorMsg = result.error.message;
-                if (result.error.code === 401) errorMsg = 'Invalid password or 2FA code';
-                else if (result.error.code === 400) errorMsg = 'Validation failed: ' + result.error.message;
-                error.textContent = errorMsg;
-                // Validation failures belong to the credential field: flag it,
-                // link the alert via aria-describedby, announce and focus it.
-                flagFieldError('delete-password', 'delete-account-error', errorMsg);
+                const serverMessage = String(result.error.message || '');
+                const namesBoth = /password or (?:2fa )?code/i.test(serverMessage);
+                const namesPassword = /incorrect password|invalid password/i.test(serverMessage);
+                const namesCode = /invalid (?:2fa )?code|2fa code required/i.test(serverMessage);
+                // A credential rejection must flag the field it actually
+                // names (WCAG 3.3.1), like the disable-2FA gate: its 401s are
+                // distinguishable ("Invalid password" vs "Invalid 2FA code"),
+                // while this route collapses both into one generic
+                // "Invalid password or 2FA code" (400 from the current
+                // server, 401 from older ones). Flagging the password for
+                // every rejection -- including a code-only 401, a 429 or a
+                // 500 whose credentials may be correct -- sent the user to
+                // fix the wrong field. A generic rejection flags both
+                // credential fields and focuses the first; non-credential
+                // failures stay banner-only on the assertive error region.
+                const isCredentialRejection = result.error.code === 401
+                    || (result.error.code === 400 && (namesBoth || namesPassword || namesCode));
+                if (isCredentialRejection) {
+                    if (namesPassword && !namesCode && !namesBoth) {
+                        flagFieldError('delete-password', 'delete-account-error', 'Invalid password');
+                    } else if (namesCode && !namesPassword && !namesBoth) {
+                        flagFieldError('delete-2fa-code', 'delete-account-error', 'Invalid 2FA code');
+                    } else {
+                        const errorMsg = 'Invalid password or 2FA code';
+                        flagFieldError('delete-2fa-code', 'delete-account-error', errorMsg);
+                        flagFieldError('delete-password', 'delete-account-error', errorMsg);
+                    }
+                } else {
+                    const errorMsg = result.error.code === 400
+                        ? 'Validation failed: ' + result.error.message
+                        : result.error.message;
+                    error.textContent = errorMsg;
+                }
                 submitBtn.disabled = false;
                 submitBtn.removeAttribute('aria-busy');
                 submitBtn.textContent = 'Confirm Deletion';

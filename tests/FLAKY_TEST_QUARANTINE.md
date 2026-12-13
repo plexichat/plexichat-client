@@ -14,7 +14,9 @@ deterministic signal exists and the wait is bounded and short.
 | `unit/plexisum-conditional-format-preview.test.mjs`, `unit/plexisum-panels-cf-rules.test.mjs` | The conditional-format preview debounces `input` by 100 ms | Dispatch `change` (the source's immediate-commit path) before asserting; no sleeping |
 | `unit/plexisum-print-pagination.test.mjs`, `unit/plexisum-panels-print-pages.test.mjs` | The print recompute debounces `input` by 120 ms | Dispatch `change` before asserting |
 | `unit/ui-toast-manager.test.mjs` | Auto-dismiss tests waited 30–60 ms of real time | Node fake timers (`mock.timers.enable`/`tick`); the source uses bare `setTimeout`, which the mocks intercept |
+| `unit/plexisum-share-link-copy-feedback.test.mjs`, `unit/plexistash-share-copy-feedback.test.mjs`, `unit/invite-link-copy-feedback.test.mjs`, `unit/plexisum-share-copy-live-announce.test.mjs`, `unit/plexistash-share-copy-live-announce.test.mjs` | Slept 1300 ms for a 1200 ms label-reset timer (only 100 ms of margin), so a loaded runner could assert before the reset fired | Node fake timers around the clipboard promise flush (`setImmediate`) and `tick(1200)`; the sources use bare `setTimeout` |
 | `e2e/suite-core-flows.spec.cjs` (new) | Find highlights on an 80 ms debounce; cell writes flush through a 450 ms batch timer | Playwright auto-waiting expectations, `waitForRequest` and `waitForURL`; no fixed sleeps |
+| `unit/voice-connect-watchdog.test.mjs` | Three `sleep(80)` waits for a 25 ms join watchdog armed with the bare `setTimeout` inside `window.eval(source)` (happy-dom); Node's `mock.timers` cannot intercept that global, and a loaded runner could assert before the 25 ms timer fired | Replaces `window.setTimeout`/`window.clearTimeout` after eval with an in-test fake clock (bare identifiers in the eval'd script resolve against the happy-dom window) and `tick()`s synchronously to the exact deadline boundary; no real-time waits and no production timer-factory injection needed |
 
 ## Remaining — real time is intentional
 
@@ -22,12 +24,6 @@ These keep a bounded real-time wait. Each entry explains why a deterministic
 wait is unavailable, so a future refactor does not "fix" them by deleting the
 assertion.
 
-- **`unit/voice-connect-watchdog.test.mjs`** — the three `sleep(80)` calls wait
-  out a 25 ms join watchdog. The watchdog is installed with the bare
-  `setTimeout` inside `window.eval(source)` (happy-dom), so Node's
-  `mock.timers` cannot intercept it. The waits total 240 ms and are bounded;
-  converting them requires injecting a timer factory into the voice module,
-  which is outside this hardening pass.
 - **`unit/plexiscribe-find-confirm.test.mjs`, `unit/plexisum-sort-filter-builder.test.mjs`,
   `unit/plexisum-view-controls.test.mjs`, and similar DOM suites** — the many
   `setTimeout(resolve, 0)` / `Promise.resolve()` calls flush microtasks after a

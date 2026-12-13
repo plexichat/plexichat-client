@@ -2,13 +2,14 @@
  * Narrow-viewport guard for the right-anchored artifacts "+" create dropdown.
  *
  * `artifacts.js` appends `#artifacts-create-menu` to <body> and right-anchors
- * it to the trigger with `menu.style.right = window.innerWidth - rect.right`,
- * with no left floor. `.artifacts-create-menu` is `position: fixed` with a
- * 200px min-width and no width cap, so on a narrow viewport the menu's left
- * edge is pushed off-screen and its first items are unreachable
- * (WCAG 1.4.10 reflow). The fix keeps 200px as the preferred floor and caps
+ * it to the trigger, floored at the shared 8px gutter. `.artifacts-create-menu`
+ * is `position: fixed`; on a narrow viewport the bare 200px min-width defeated
+ * the width cap (min-width wins over max-width) and pushed the menu's left
+ * edge off-screen, so its first items were unreachable (WCAG 1.4.10 reflow).
+ * The fix keeps 200px as the preferred floor, capped with min(), and caps
  * the used width to the viewport minus the 16px gutters used by the other
  * dropdowns:
+ *   min-width: min(200px, calc(100vw - 16px));
  *   max-width: calc(100vw - 16px);
  *
  * Reads the stylesheet and the positioning module as text — scalar/attribute
@@ -27,6 +28,10 @@ const js = fs.readFileSync(
     new URL('../../src/js/artifacts.js', import.meta.url),
     'utf8',
 );
+const positioning = fs.readFileSync(
+    new URL('../../src/js/ui/menu-viewport-clamp.js', import.meta.url),
+    'utf8',
+);
 
 /** Declaration block for an exact selector. */
 function blockFor(selector) {
@@ -42,14 +47,26 @@ function blockFor(selector) {
 test('the create dropdown is still a fixed menu with a 200px floor', () => {
     const block = blockFor('.artifacts-create-menu');
     assert.match(block, /position:\s*fixed\s*;/);
-    assert.match(block, /min-width:\s*200px\s*;/);
+    // The 200px floor is capped with min() so the bare floor cannot win
+    // over max-width on sub-216px viewports (min-width beats max-width).
+    assert.match(block, /min-width:\s*min\(200px,\s*calc\(100vw\s*-\s*16px\)\)\s*;/);
 });
 
 test('the create dropdown is right-anchored by the positioning module', () => {
     assert.match(
+        positioning,
+        /menu\.style\.right\s*=\s*Math\.max\(gutter,\s*window\.innerWidth\s*-\s*rect\.right\)/,
+        'expected an 8px-floored right-edge anchor in the shared clamp',
+    );
+    assert.match(
+        positioning,
+        /menu\.style\.top\s*=\s*Math\.max\(gutter,\s*top\)/,
+        'expected the top edge floored to the same gutter',
+    );
+    assert.match(
         js,
-        /menu\.style\.right\s*=\s*window\.innerWidth\s*-\s*rect\.right/,
-        'expected a right-edge anchor for #artifacts-create-menu',
+        /placeMenuInViewport\(menu,\s*anchorBtn\)/,
+        '#artifacts-create-menu must be placed through the shared clamp',
     );
 });
 

@@ -90,8 +90,8 @@ function ensureModal() {
     modal.className = 'modal hidden';
     modal.innerHTML = `
         <div class="modal-overlay"></div>
-        <div class="modal-content modal-large" role="dialog" aria-modal="true" aria-labelledby="snippets-modal-title">
-            <div class="modal-header">
+        <div class="modal-content modal-large modal-content-has-body" role="dialog" aria-modal="true" aria-labelledby="snippets-modal-title">
+            <div class="modal-header modal-header-has-close">
                 <h2 id="snippets-modal-title"><i class="ph ph-lightning"></i> Saved snippets</h2>
                 <button type="button" class="icon-btn" data-close aria-label="Close snippets">&times;</button>
             </div>
@@ -126,11 +126,17 @@ function renderList() {
     const list = document.getElementById(MODAL_ID)?.querySelector('#snippets-list');
     if (!list) return;
     list.replaceChildren();
+    // Build into a detached fragment and mount once: renderList() runs
+    // against the already-open manager dialog on every open/save/delete
+    // refresh, so appending each row to the live list forced O(rows)
+    // style/layout invalidations per refresh for rows built detached anyway.
+    const fragment = document.createDocumentFragment();
     if (snippets.length === 0) {
         const empty = document.createElement('div');
         empty.className = 'feature-empty';
         empty.textContent = 'No snippets yet. Save one from a message or with the form below.';
-        list.appendChild(empty);
+        fragment.appendChild(empty);
+        list.appendChild(fragment);
         return;
     }
     for (const snippet of snippets) {
@@ -177,8 +183,9 @@ function renderList() {
         }
 
         row.append(icon, body, actions);
-        list.appendChild(row);
+        fragment.appendChild(row);
     }
+    list.appendChild(fragment);
 }
 
 async function refreshList() {
@@ -190,6 +197,34 @@ async function refreshList() {
     snippets = Array.isArray(result?.snippets) ? result.snippets : [];
     renderList();
     return true;
+}
+
+// A successful delete disables the clicked button and then rebuilds
+// #snippets-list via refreshList()/renderList() (replaceChildren), which
+// detaches it. Remember whether it held focus and the row slot it occupied,
+// then move focus to the Delete button of the row that slides into that
+// slot (scanning forward, then backward), or keep a focus stop on the list
+// when no row remains -- mirroring refocusPasskeyRevoke for passkey cards.
+// A delete that never held focus must not steal it.
+function refocusSnippetDelete(list, hadFocus, slot) {
+    if (!hadFocus || !list) return;
+    const rows = list.querySelectorAll('.feature-list-item');
+    const start = rows.length ? Math.min(Math.max(slot, 0), rows.length - 1) : 0;
+    let nextBtn = null;
+    for (let i = start; i < rows.length && !nextBtn; i += 1) {
+        nextBtn = rows[i].querySelector('[data-action="delete"]');
+    }
+    for (let i = start - 1; i >= 0 && !nextBtn; i -= 1) {
+        nextBtn = rows[i].querySelector('[data-action="delete"]');
+    }
+    if (nextBtn) {
+        nextBtn.focus();
+    } else {
+        // No row left to host focus: keep a focus stop in the list so a
+        // keyboard user is not dumped on <body> inside the modal.
+        if (!list.hasAttribute('tabindex')) list.setAttribute('tabindex', '-1');
+        list.focus();
+    }
 }
 
 function startEdit(snippet) {
@@ -238,16 +273,39 @@ async function onListClick(event) {
         return;
     }
     if (button.dataset.action === 'delete') {
+        // Capture focus/slot before disabling: disabling the focused button
+        // drops focus, and refreshList() below replaces the whole list.
+        const list = document.getElementById('snippets-list');
+        const hadFocus = document.activeElement === button;
+        const slot = row && list
+            ? Array.prototype.indexOf.call(
+                list.querySelectorAll('.feature-list-item'),
+                row,
+            )
+            : -1;
         button.disabled = true;
         const result = await PlexiAPI.deleteSnippet(snippet.id);
         if (result?.error) {
             button.disabled = false;
+            if (hadFocus) button.focus();
             toast(`Failed to delete snippet: ${result.error.message}`, 'error');
             return;
         }
         if (editingId === String(snippet.id)) resetForm();
         toast('Snippet deleted', 'success');
-        await refreshList();
+        const refreshed = await refreshList();
+        if (refreshed) {
+            refocusSnippetDelete(
+                document.getElementById('snippets-list') || list,
+                hadFocus,
+                slot,
+            );
+        } else if (hadFocus) {
+            // The list was not rebuilt, so the original button is still in
+            // the DOM; re-enable it and give the lost focus back.
+            button.disabled = false;
+            button.focus();
+        }
     }
 }
 

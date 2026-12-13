@@ -57,13 +57,17 @@
     flex-shrink: 0;
 }
 
-/* Offline members recede: desaturated avatar and muted name */
-.member-item:has(.presence-dot.offline) .member-avatar {
+/* Offline members recede: desaturated avatar and muted name. Keyed on the
+   `.is-offline` row class (set from the same whitelisted presence token in
+   createMemberItem / syncMemberPresenceDot) instead of
+   `:has(.presence-dot.offline)`: presence flips re-style the member list on
+   the hot path, and a class-keyed rule needs no descendant :has() scan. */
+.member-item.is-offline .member-avatar {
     filter: saturate(0.55);
     opacity: 0.85;
 }
 
-.member-item:has(.presence-dot.offline) .member-name {
+.member-item.is-offline .member-name {
     color: var(--text-muted);
 }
 
@@ -106,7 +110,12 @@
 /* Forced-colors mode (Windows High Contrast) collapses every author
    background to one system colour, which makes presence dots indistinguishable.
    Map each state to a distinct system colour and keep a CanvasText edge so the
-   dot is visible against its halo/avatar. Normal theming is untouched. */
+   dot is visible against its halo/avatar. Normal theming is untouched. The
+   badges.css avatar variant of this same `.member-status` dot names the
+   warning/error states `idle`/`dnd` (aliases of the `away`/`busy` pair used
+   here), so both spellings are remapped below: without them, `idle`/`dnd`
+   fell through to the generic Canvas fill and read identically to each
+   other, unlike every other state. */
 @media (forced-colors: active) {
     .member-avatar .presence-dot,
     .member-status {
@@ -121,11 +130,13 @@
 
     .member-avatar .presence-dot.idle,
     .member-avatar .presence-dot.away,
+    .member-status.idle,
     .member-status.away {
         background: LinkText;
     }
 
     .member-avatar .presence-dot.dnd,
+    .member-status.dnd,
     .member-status.busy {
         background: ButtonText;
     }
@@ -145,7 +156,7 @@
    edge - a shape rather than a colour. The normal-theme filter and opacity
    above are untouched. */
 @media (forced-colors: active) {
-    .member-item:has(.presence-dot.offline) .member-avatar {
+    .member-item.is-offline .member-avatar {
         filter: none;
         outline: 1px dashed GrayText;
         outline-offset: 1px;

@@ -14,7 +14,7 @@ import { readFileSync } from 'node:fs';
 const css = readFileSync(new URL('../../src/css/components/validated-fields.css', import.meta.url), 'utf8');
 const js = readFileSync(new URL('../../src/js/ui/validated-fields.js', import.meta.url), 'utf8');
 
-const REQUIRED_SELECTOR = ".pcx-vfield:has(.pcx-vfield-control[aria-required='true']) .pcx-vfield-label::after";
+const REQUIRED_SELECTOR = '.pcx-vfield-required .pcx-vfield-label::after';
 
 /** Declaration body for an exact selector prelude (brace-balanced). */
 function ruleFor(source, selector) {
@@ -43,6 +43,8 @@ function ruleFor(source, selector) {
 
 test('the validated-field JS emits the required state on the control', () => {
     assert.equal(js.includes("control.setAttribute('aria-required', 'true');"), true);
+    assert.match(js, /root\.classList\.add\(['"]pcx-vfield-required['"]\)/,
+        'the wrapper carries the class the CSS keys on, so no :has()/attribute scan is needed');
 });
 
 test('the required state has a CSS rule with a visible marker', () => {

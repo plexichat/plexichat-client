@@ -35,8 +35,15 @@ test('sticker disclosure region has a stable id in initial markup', () => {
 });
 
 test('every declared aria-controls target resolves to a real id', () => {
-    for (const target of [...html.matchAll(/aria-controls="([^"]+)"/g)].map((m) => m[1])) {
-        assert.equal(ids.includes(target), true, `aria-controls target "${target}" exists in markup`);
+    // aria-controls takes a space-separated IDREF list, so a value like
+    // "server-sidebar channel-sidebar" is two targets, not one id.
+    const values = [...html.matchAll(/aria-controls="([^"]+)"/g)].map((m) => m[1]);
+    assert.equal(values.some((value) => /\s/.test(value)), true,
+        'the markup exercises a multi-target aria-controls');
+    for (const value of values) {
+        for (const target of value.split(/\s+/).filter(Boolean)) {
+            assert.equal(ids.includes(target), true, `aria-controls target "${target}" exists in markup`);
+        }
     }
 });
 

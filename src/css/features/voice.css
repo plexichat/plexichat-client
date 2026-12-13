@@ -119,6 +119,18 @@
     border-radius: 2px;
 }
 
+/* Windows High Contrast / forced-colors: the matched-term tint is an author
+   color-mix fill with --text-primary ink. forced-colors collapses the fill to
+   Canvas and the ink to CanvasText, so the <mark> becomes identical to the
+   surrounding snippet and the match is lost (WCAG 1.4.1). Redraw it with the
+   Highlight / HighlightText system pair; normal themes keep their tokens. */
+@media (forced-colors: active) {
+    .search-highlight {
+        background: Highlight;
+        color: HighlightText;
+    }
+}
+
 /* ==================== Pinned Messages ==================== */
 .pinned-messages-list {
     max-height: 400px;
@@ -343,8 +355,25 @@
    invisible) and the timer / Cancel / Send controls stacked without any
    alignment or token spacing. Give the row a token-backed surface and a
    single-line layout so the recording state and its controls read as one
-   status bar. */
+   status bar.
+
+   The mount point matters too: #message-input-container is a non-wrapping
+   flex row (components/inputs.css) holding #message-form. As a plain flex
+   item the status bar sat beside the form and took its max-content width out
+   of the composer -- at 320px the field collapsed to a few dozen pixels. Give
+   the panel a full-width basis and let the container wrap only while the
+   recorder is mounted, so the bar takes its own line under the composer (the
+   border-top is the separator) and the field keeps full width.
+   Keyed on the `voice-recorder-open` class that showVoiceRecorder() /
+   _hideRecorderPanel() toggle on the container instead of a descendant
+   :has() scan: the composer restyles on every keystroke, and the panel is
+   hidden (not removed) between takes, so :has() also matched a hidden panel. */
+.message-input-container.voice-recorder-open {
+    flex-wrap: wrap;
+}
+
 .voice-recorder-panel {
+    flex: 1 1 100%;
     padding: var(--space-2) var(--message-padding-left, var(--space-4));
     border-top: 1px solid var(--border);
     background: var(--bg-secondary);
@@ -429,4 +458,34 @@
 
 .voice-quality-dot[aria-label="Connection quality: Poor"] {
     background: var(--danger) !important;
+}
+
+/* Windows High Contrast / `forced-colors: active`: the three quality states
+   above are told apart only by their author background fills, and the 6px
+   dot (layout/user-panel.css) has no border. forced-colors collapses every
+   author fill to Canvas, so the dot vanished against the participant row
+   and Good / Fair / Poor all read identically -- the sibling dots in this
+   file (`.voice-rec-dot`, `.recording-dot`) already remap to system
+   colours, but connection quality did not. Remap each state to the distinct
+   system colours the sibling presence/status dots use and give the dot a
+   CanvasText edge; the reset's border-box sizing keeps the 1px edge inside
+   the 6px box, so geometry is unchanged. `!important` is kept to outrank
+   both the renderer's inline fill and the token rules immediately above
+   (same selectors, later in the file). Normal themes are untouched. */
+@media (forced-colors: active) {
+    .voice-quality-dot {
+        border: 1px solid CanvasText;
+    }
+
+    .voice-quality-dot[aria-label="Connection quality: Good"] {
+        background: Highlight !important;
+    }
+
+    .voice-quality-dot[aria-label="Connection quality: Fair"] {
+        background: LinkText !important;
+    }
+
+    .voice-quality-dot[aria-label="Connection quality: Poor"] {
+        background: ButtonText !important;
+    }
 }

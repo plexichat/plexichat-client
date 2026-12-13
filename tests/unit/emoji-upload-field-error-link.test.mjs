@@ -22,6 +22,12 @@ const src = readFileSync(
     || new URL('../../src/js/modules/servers/parts/server-settings-ui.js', import.meta.url),
   'utf8',
 );
+// The per-open stale-form reset lives in its own module and the populate
+// block calls it, so the reopen assertions read both sources.
+const resetSrc = readFileSync(
+  new URL('../../src/js/modules/servers/parts/server-settings-form-reset.js', import.meta.url),
+  'utf8',
+);
 
 function emojiChangeBody() {
   const start = src.indexOf("emojiInput?.addEventListener('change'");
@@ -49,6 +55,31 @@ test('emoji upload reuses the shared field-error helper', () => {
   assert.ok(
     body.includes("modal.querySelector('#upload-emoji-btn')?.focus()"),
     'focus must reach the visible control that opens the hidden picker',
+  );
+});
+
+test('reopening server settings clears a stale emoji upload flag from the previous visit', () => {
+  // openServerSettings runs on every open of the reused modal and already
+  // clears the overview fields there; the populate segment between it and
+  // the tab-visibility block must also clear the hidden emoji picker, or a
+  // failed upload leaves it aria-invalid/linked to the stale #emoji-upload-error
+  // when the user returns to the Emoji tab (only a fresh pick cleared it).
+  const start = src.indexOf('// Populate form with current values');
+  assert.ok(start >= 0, 'the per-open populate block must exist');
+  const end = src.indexOf('// Hide tabs based on permissions', start);
+  assert.ok(end > start, 'the populate block must end before the tab gate');
+  const reopen = `${src.slice(start, end)}${resetSrc}`;
+  assert.ok(
+    reopen.includes('resetServerSettingsFormState()'),
+    'the populate block must call the per-open form reset',
+  );
+  assert.ok(
+    reopen.includes("clearFieldError('edit-server-name', 'server-settings-error')"),
+    'the reopen clears the overview field flagged against #server-settings-error',
+  );
+  assert.ok(
+    reopen.includes("clearFieldError('emoji-upload-input', 'emoji-upload-error')"),
+    'reopening must clear the emoji picker stale invalid state left by a failed upload in the reused modal',
   );
 });
 

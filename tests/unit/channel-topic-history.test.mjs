@@ -185,3 +185,24 @@ test('a channel without an id never queries the API', async () => {
 
     assert.deepEqual(calls, []);
 });
+
+test('a rejected fetch clears the loading state instead of staying busy', async () => {
+    resetDom();
+    const mod = await freshModule();
+    // request() rejects on a transport failure (it only resolves {error} for
+    // an HTTP response). The dialog used to await that rejection unguarded, so
+    // it stayed on "Loading topic history…" with aria-busy="true" forever.
+    globalThis.PlexiAPI = {
+        getChannelTopicHistory: async () => {
+            throw new Error('network down');
+        },
+    };
+
+    await mod.openChannelTopicHistory({ id: '9', name: 'general' });
+
+    const list = document.getElementById('channel-topic-history-list');
+    assert.equal(list.getAttribute('aria-busy'), 'false');
+    const error = list.querySelector('.feature-empty');
+    assert.ok(error);
+    assert.match(error.textContent, /Failed to load topic history/);
+});

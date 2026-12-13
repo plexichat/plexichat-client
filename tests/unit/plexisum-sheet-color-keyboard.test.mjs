@@ -8,16 +8,13 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import {
   nextSheetColorIndex,
   sheetColorKeyActivates,
   labelSheetColorDot,
 } from '../../src/js/suite/apps/plexisum/workspace/sheet-color-keyboard.js';
+import { workspaceGridSource } from './helpers/workspace-grid-source.mjs';
 
-function src(rel) {
-  return readFileSync(new URL('../../' + rel, import.meta.url), 'utf8');
-}
 
 function mockDot(initialAttrs = {}) {
   const attrs = { ...initialAttrs };
@@ -76,7 +73,7 @@ test('labelSheetColorDot tolerates a missing element', () => {
 });
 
 test('the grid wires keyboard colour cycling onto the dot alongside the pointer path', () => {
-  const code = src('src/js/suite/apps/plexisum/workspace/grid.js');
+  const code = workspaceGridSource();
   assert.equal(code.includes("from './sheet-color-keyboard.js'"), true, 'imports the shared helper');
   assert.equal((code.match(/labelSheetColorDot\(dot,/g) || []).length === 1, true, 'dot is labelled with a tab stop');
   assert.equal((code.match(/dot\.addEventListener\('click'/g) || []).length === 1, true, 'pointer path kept');

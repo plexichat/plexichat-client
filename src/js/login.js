@@ -203,6 +203,10 @@ async function initLoginPage() {
       btn.querySelector(".eye-icon")?.classList.toggle("hidden", isPassword);
       btn.querySelector(".eye-off-icon")?.classList.toggle("hidden", !isPassword);
       btn.setAttribute("aria-label", isPassword ? "Hide password" : "Show password");
+      // Pressed state must track visibility too, as the bot-token
+      // Reveal toggle does: aria-pressed is the machine-readable cue
+      // that the secret is currently on screen.
+      btn.setAttribute("aria-pressed", String(isPassword));
       btn.focus();
     });
   });
@@ -560,7 +564,24 @@ async function handleLoginSubmit() {
       // Only touch the slot when this form actually overwrote it, and then
       // restore the prior value rather than clearing it unconditionally.
       if (accessToken) window.PlexiAPI._setAccessToken(priorAccessToken);
-      showStatus(result.error.message || "Login failed");
+      const message = result.error.message || "Login failed";
+      showStatus(message);
+      // A server rejection only wrote to the banner: focus stayed on the
+      // re-enabled submit button and no field was identified as the one to
+      // fix, unlike every client-side path above (WCAG 3.3.1; the register
+      // page now flags its failing fields the same way). The route's only
+      // 401 is "Invalid credentials", deliberately indistinguishable
+      // between a bad username, a bad password and locked/disabled/
+      // unverified account state, so flag both credential fields -- as
+      // the empty-credentials path above already does -- and focus the
+      // first, rather than singling out a field that may be correct. A
+      // 400 (device-fingerprint validation), 422, 429, 500, code 0 or
+      // anything unattributed stays banner-only.
+      if (result.error.code === 401) {
+        showFieldError("username", message, { focus: false });
+        showFieldError("password", message, { focus: false });
+        document.getElementById("username")?.focus();
+      }
       return;
     }
 

@@ -83,7 +83,7 @@ export function showHttpWarningModal() {
   modal.setAttribute("data-persistent", "true");
   modal.innerHTML = `
         <div class="modal-overlay"></div>
-        <div class="modal-content modal-warning" role="dialog" aria-modal="true" aria-labelledby="http-warning-title">
+        <div class="modal-content modal-warning modal-content-has-body" role="dialog" aria-modal="true" aria-labelledby="http-warning-title">
             <div class="modal-header">
                 <h2 id="http-warning-title"><i class="ph ph-warning"></i> Insecure Connection</h2>
             </div>

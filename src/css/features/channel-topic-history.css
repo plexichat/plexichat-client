@@ -57,4 +57,22 @@
     align-items: center;
     gap: 6px;
     flex-shrink: 0;
+
+    /* Cap the group at the row width, as `.bot-actions` /
+       `.request-actions` (features/servers.css),
+       `.application-actions` (features/messages.css) and
+       `.plexisuite-merge-prompt-actions` (suite/launcher.css) do:
+       `flex-shrink: 0` sizes it to its max-content (Copy + Restore on
+       one line, both nowrap `.btn` labels), so without a cap -- and
+       without `flex-wrap` -- at row widths narrower than that pair
+       (the 90%-wide dialog at a 320px viewport, after the 32px icon,
+       gaps and row padding, with the `min-width: 0` body already
+       shrunk away) the buttons paint past the entry card instead of
+       stacking inside it. The cap is invisible at wider widths, where
+       max-content is below it, and `justify-content: flex-end` (a
+       no-op at max-content) keeps each internally wrapped button at
+       the right edge the group occupies at wider widths. */
+    flex-wrap: wrap;
+    max-width: 100%;
+    justify-content: flex-end;
 }

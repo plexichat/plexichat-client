@@ -447,8 +447,8 @@ async _attemptReconnect() {
         // fresh listeners instead of stacking them across retries.
         modal.innerHTML = `
             <div class="modal-overlay"></div>
-            <div class="modal-content modal-warning">
-                <div class="modal-header">
+            <div class="modal-content modal-warning modal-content-has-body">
+                <div class="modal-header modal-header-has-close">
                     <h2><i class="ph ph-warning"></i> Voice Chat Setup Required</h2>
                     <button class="close-btn" data-close aria-label="Close voice chat setup dialog" title="Close voice chat setup dialog"><i class="ph ph-x"></i></button>
                 </div>
@@ -564,6 +564,11 @@ _cleanup() {
         document.getElementById('voice-video-container')?.classList.add('hidden');
 
         // Reset state
+        // Invalidate any media toggle still awaiting its permission prompt:
+        // it captured the pre-cleanup generation and must release its
+        // just-acquired tracks rather than publish them into this dead
+        // session (see _sessionGeneration in state.js).
+        this._sessionGeneration = (this._sessionGeneration || 0) + 1;
         this.currentChannelId = null;
         this.isMuted = false;
         this.isDeafened = false;
@@ -573,6 +578,19 @@ _cleanup() {
         this._recordingActive = false;
         this._consented = false;
         this._pttMode = false;
+        // Per-session sink record (seeded from the saved speaker or set by
+        // setOutputDevice): restore the unseeded state so the next
+        // session's first peer re-reads the current saved preference
+        // instead of reusing this session's device -- the preference may
+        // have changed without this tab's picker firing (another tab, or
+        // settings enumeration clearing a stale saved id).
+        this._outputDeviceId = undefined;
+        // Acoustic defense is likewise a saved preference cached on the
+        // manager (seeded in init() and by setAcousticDefenseEnabled):
+        // re-seed it from storage so speaking detection in the next
+        // session does not keep this session's flag when the preference
+        // changed without this tab's toggle firing (another tab).
+        this._acousticDefenseEnabled = readStorage('plexichat-acoustic-defense', 'false') === 'true';
         this._stopConnectionStatsPolling();
         if (this._turnRefreshTimer) {
             clearInterval(this._turnRefreshTimer);
@@ -590,56 +608,164 @@ _cleanup() {
     },
 
 async updateInputDevice(deviceId) {
+        // Serialize switches (the _sfuOfferChain shape). Overlapping
+        // switches -- the settings picker can fire again while an earlier
+        // switch's getUserMedia or replaceTrack is still pending -- both
+        // captured the same previous stream, so neither observed the
+        // other as stale below: the slower switch could finish last,
+        // stop its own just-published track and leave a sender pointing
+        // at that stopped track while localStream held the other
+        // switch's stream. A queued switch captures its previous stream
+        // only when it runs, after the earlier switch has replaced every
+        // sender and installed its stream, so replaceTrack calls never
+        // overlap. Generation/channel are still captured at call time,
+        // so a switch queued before a leave cannot publish into a
+        // rejoined session.
+        const generationAtCall = this._sessionGeneration || 0;
+        const channelIdAtCall = this.currentChannelId;
+        const runSwitch = async () => {
         if (!this.localStream) return;
+        if ((this._sessionGeneration || 0) !== generationAtCall ||
+            this.currentChannelId !== channelIdAtCall) return;
+        // Leaving while getUserMedia (or a replaceTrack below) is pending
+        // runs _cleanup(): it stops/nulls localStream and bumps the session
+        // generation. Without this guard the switch then dereferenced the
+        // null stream, leaked the just-acquired mic, or -- after a same-
+        // channel rejoin -- stopped/overwrote the new session's stream.
+        const sessionGeneration = this._sessionGeneration || 0;
+        const channelIdAtSwitchStart = this.currentChannelId;
+        const previousStream = this.localStream;
+        const isStale = () => (this._sessionGeneration || 0) !== sessionGeneration ||
+            this.currentChannelId !== channelIdAtSwitchStart ||
+            this.localStream !== previousStream;
+        const releaseNewStream = (stream) =>
+            stream.getTracks().forEach(t => { try { t.stop(); } catch { } });
         const newStream = await navigator.mediaDevices.getUserMedia({
             audio: { deviceId: { exact: deviceId }, ...this._getAudioConstraints() },
             video: false
         });
+        if (isStale()) {
+            releaseNewStream(newStream);
+            return;
+        }
         const newTrack = newStream.getAudioTracks()[0];
         for (const [, pc] of this.peerConnections) {
+            if (isStale()) {
+                releaseNewStream(newStream);
+                return;
+            }
             const sender = pc.getSenders().find(s => s.track?.kind === 'audio');
             if (sender) await sender.replaceTrack(newTrack);
         }
-        this.localStream.getAudioTracks().forEach(t => t.stop());
+        if (isStale()) {
+            releaseNewStream(newStream);
+            return;
+        }
+        previousStream.getAudioTracks().forEach(t => t.stop());
         this.localStream = newStream;
+        };
+        // The head of the chain starts immediately, exactly as a lone
+        // switch did before; only a switch requested while another is
+        // in flight waits for it to settle.
+        const previousSwitch = this._inputDeviceSwitchChain || null;
+        const switching = previousSwitch
+            ? previousSwitch.then(runSwitch, runSwitch)
+            : runSwitch();
+        const chain = switching.then(
+            () => { if (this._inputDeviceSwitchChain === chain) this._inputDeviceSwitchChain = null; },
+            () => { if (this._inputDeviceSwitchChain === chain) this._inputDeviceSwitchChain = null; },
+        );
+        this._inputDeviceSwitchChain = chain;
+        return switching;
     },
 
 async setOutputDevice(deviceId) {
-        for (const [peerId] of this.remoteStreams) {
-            const safePeerId = this._sanitizePeerId(peerId);
-            const audioEl = document.getElementById(`voice-audio-${safePeerId}`);
-            if (audioEl && typeof audioEl.setSinkId === 'function') {
-                try {
-                    await audioEl.setSinkId(deviceId);
-                } catch (e) {
-                    console.warn('Failed to set output device:', e);
+        // Serialize switches (the updateInputDevice shape). The settings
+        // picker can fire again while an earlier switch's setSinkId is
+        // still pending on some peer element: two overlapping loops then
+        // interleave per element, so each element's final sink depends on
+        // which loop reached it last -- one peer stays on the old headset
+        // while another lands on the new speakers, even though storage
+        // and the picker both say the newest device. A queued switch
+        // applies to every element only after the earlier switch settles,
+        // so the newest request wins everywhere. Generation/channel are
+        // captured at call time (and rechecked per element), so a switch
+        // queued before a leave cannot retarget the elements of a
+        // rejoined session that reused the same peer ids.
+        const generationAtCall = this._sessionGeneration || 0;
+        const channelIdAtCall = this.currentChannelId;
+        // Record the latest request so _addRemoteAudio can put elements
+        // created after this switch (a peer joining or rejoining the same
+        // session) straight on the chosen sink instead of the default.
+        this._outputDeviceId = deviceId;
+        const isStale = () => (this._sessionGeneration || 0) !== generationAtCall ||
+            this.currentChannelId !== channelIdAtCall;
+        const runSwitch = async () => {
+            if (isStale()) return;
+            const seen = new Set();
+            // Live Map iteration: a peer joining while a setSinkId is
+            // pending is visited before the loop ends. The SFU audio
+            // element is keyed in _sfuRemoteStreams, not here, so it is
+            // swept afterwards (deduped by element id).
+            for (const [peerId] of this.remoteStreams) {
+                if (isStale()) return;
+                const safePeerId = this._sanitizePeerId(peerId);
+                seen.add(safePeerId);
+                const audioEl = document.getElementById(`voice-audio-${safePeerId}`);
+                if (audioEl && typeof audioEl.setSinkId === 'function') {
+                    try {
+                        await audioEl.setSinkId(deviceId);
+                    } catch (e) {
+                        console.warn('Failed to set output device:', e);
+                    }
                 }
             }
-        }
+            if (isStale() || !this._sfuRemoteStreams) return;
+            for (const key of this._sfuRemoteStreams.keys()) {
+                if (isStale()) return;
+                if (key !== 'sfu-audio') continue;
+                const safePeerId = this._sanitizePeerId(key);
+                if (seen.has(safePeerId)) continue;
+                const audioEl = document.getElementById(`voice-audio-${safePeerId}`);
+                if (audioEl && typeof audioEl.setSinkId === 'function') {
+                    try {
+                        await audioEl.setSinkId(deviceId);
+                    } catch (e) {
+                        console.warn('Failed to set output device:', e);
+                    }
+                }
+            }
+        };
+        const previousSwitch = this._outputDeviceSwitchChain || null;
+        const switching = previousSwitch
+            ? previousSwitch.then(runSwitch, runSwitch)
+            : runSwitch();
+        const chain = switching.then(
+            () => { if (this._outputDeviceSwitchChain === chain) this._outputDeviceSwitchChain = null; },
+            () => { if (this._outputDeviceSwitchChain === chain) this._outputDeviceSwitchChain = null; },
+        );
+        this._outputDeviceSwitchChain = chain;
+        return switching;
     },
 
 setNoiseSuppression(enabled) {
-        this._getAudioConstraints = function() {
-            const mic = readStorage('plexichat-voice-mic', '');
-            return {
-                deviceId: mic ? { exact: mic } : undefined,
-                echoCancellation: readStorage('plexichat-echo-cancellation', 'true') !== 'false',
-                noiseSuppression: enabled,
-                autoGainControl: true
-            };
-        };
+        // Persist the preference and let the base _getAudioConstraints
+        // builder read it (and echo cancellation, and acoustic defense)
+        // fresh from storage on every capture. Installing a
+        // _getAudioConstraints override here captured `enabled` in a
+        // closure that shadowed the base builder for the manager's
+        // whole lifetime -- _cleanup() never removed it -- so later
+        // sessions ignored saved-preference changes made outside this
+        // tab, and the override dropped acousticDefense entirely.
+        writeStorage('plexichat-noise-suppression', enabled ? 'true' : 'false');
     },
 
 setEchoCancellation(enabled) {
-        this._getAudioConstraints = function() {
-            const mic = readStorage('plexichat-voice-mic', '');
-            return {
-                deviceId: mic ? { exact: mic } : undefined,
-                echoCancellation: enabled,
-                noiseSuppression: readStorage('plexichat-noise-suppression', 'true') !== 'false',
-                autoGainControl: true
-            };
-        };
+        // See setNoiseSuppression: persist and let the base builder
+        // re-read the saved preference on every capture instead of
+        // installing a captured-value override that outlived the
+        // session it was toggled in.
+        writeStorage('plexichat-echo-cancellation', enabled ? 'true' : 'false');
     },
 
 setAcousticDefenseEnabled(enabled) {

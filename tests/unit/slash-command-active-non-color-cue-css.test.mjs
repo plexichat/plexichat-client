@@ -3,15 +3,17 @@
  * highlighted row.
  *
  * listeners-composer.js injects `.slash-command-menu .autocomplete-item.selected`
- * with `background: var(--accent); color: white;` only — the arrow-key/hover
- * highlight had no shape or text cue, so a greyscale or colour-blind reader
- * could not tell which command was selected. JS toggles `.selected` and mirrors
- * it to `aria-selected` / `aria-activedescendant`, but the painted state was
- * hue alone.
+ * with `background: var(--accent);` only — the arrow-key/hover highlight had
+ * no shape or text cue, so a greyscale or colour-blind reader could not tell
+ * which command was selected. JS toggles `.selected` and mirrors it to
+ * `aria-selected` / `aria-activedescendant`, but the painted state was hue
+ * alone.
  *
  * The fix adds an inset left bar (box-shadow) on the selected row only; the
- * original accent fill and white ink are untouched. Scalar string assertions
- * only — no happy-dom DOM construction or deep diffs.
+ * accent fill is untouched. The ink was later switched from literal white
+ * to the canonical on-accent token for AA (see the contrast regression
+ * test). Scalar string assertions only — no happy-dom DOM construction or
+ * deep diffs.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -23,7 +25,7 @@ const composerSrc = readFileSync(
 );
 
 const SELECTOR = '.slash-command-menu .autocomplete-item.selected';
-const CUE = 'box-shadow: inset 3px 0 0 var(--color-primary-contrast, #fff)';
+const CUE = 'box-shadow: inset 3px 0 0 var(--color-primary-contrast, #000)';
 
 /** Declaration body of the injected `.selected` rule (brace-balanced). */
 function selectedRule() {
@@ -52,10 +54,16 @@ function idleRule() {
     return composerSrc.slice(open + 1, close);
 }
 
-test('the selected slash command keeps its original colour tokens', () => {
+test('the selected slash command keeps its accent fill and AA ink', () => {
     const rule = selectedRule();
     assert.match(rule, /background:\s*var\(--accent\)/, 'accent fill untouched');
-    assert.match(rule, /color:\s*white/, 'white ink untouched');
+    // Was literal white: 1.71:1-2.76:1 on --accent across themes. The
+    // on-accent ink now clears AA -- see
+    // slash-selected-accent-ink-contrast-css.test.mjs.
+    assert.match(rule, /color:\s*var\(--color-primary-contrast\)\s*;/,
+        'ink must be the canonical on-accent token, not white');
+    assert.doesNotMatch(rule, /color:\s*(white|#fff\b|#ffffff)\b/i,
+        'literal white must not return as the selected ink');
 });
 
 test('the selected row carries an inset left bar as a non-colour cue', () => {

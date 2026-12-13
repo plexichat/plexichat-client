@@ -9,8 +9,8 @@
 
 import test, { afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { Window } from 'happy-dom';
+import { readMessageUiSource } from './helpers/message-ui-source.mjs';
 
 const window = new Window({ url: 'https://plexichat.example' });
 globalThis.window = window;
@@ -84,10 +84,7 @@ test('PDF preview dialog is named by its visible heading', () => {
 });
 
 test('PDF preview is wired into the shared modal stack', () => {
-  const src = readFileSync(
-    new URL('../../src/js/modules/messages/message-ui.js', import.meta.url),
-    'utf8',
-  );
+  const src = readMessageUiSource();
   assert.match(
     src,
     /import \{ openModal, closeModal \} from ['"]\.\.\/\.\.\/ui\/modal\.js['"]/,

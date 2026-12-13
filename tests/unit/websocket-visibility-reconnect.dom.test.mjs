@@ -134,3 +134,49 @@ test('logout while hidden does not resurrect the connection on return', (t) => {
 
     t.mock.timers.reset();
 });
+
+test('a connection attempt that fails while hidden is retried on return', (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    reset();
+    let connects = 0;
+    WSM.connect = () => {
+        connects += 1;
+    };
+
+    // A handshake is in flight when the user switches away.
+    const socket = new FakeSocket(); // CONNECTING
+    AppState.ws = socket;
+    setHidden(true);
+    fireVisibility();
+
+    // The attempt fails in the background: onClose() deliberately does
+    // nothing while the tab is hidden, so no retry timer is queued.
+    socket.readyState = FakeSocket.CLOSED;
+    WSM.onClose({ code: 1006, reason: '', target: socket });
+    assert.equal(WSM.reconnectTimeout, null, 'a hidden close schedules nothing');
+
+    setHidden(false);
+    fireVisibility();
+    assert.equal(connects, 1, 'returning must retry the lost connection attempt');
+
+    t.mock.timers.reset();
+});
+
+test('returning while the handshake is still in flight does not stack a second socket', (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    reset();
+    let connects = 0;
+    WSM.connect = () => {
+        connects += 1;
+    };
+
+    AppState.ws = new FakeSocket(); // CONNECTING
+    setHidden(true);
+    fireVisibility();
+    setHidden(false);
+    fireVisibility();
+
+    assert.equal(connects, 0, 'the in-flight attempt keeps the connection slot');
+
+    t.mock.timers.reset();
+});

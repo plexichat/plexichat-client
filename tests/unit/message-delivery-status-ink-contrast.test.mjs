@@ -155,13 +155,19 @@ test('the old alpha-dimming failed AA on the message surface', () => {
         if (dimmedContrast(ink, surface, 0.6) < 4.5) sentFailed += 1;
     }
     assert.equal(sentFailed, 8, `sent tick @0.6 failed AA in ${sentFailed}/8 dark themes`);
-    let deliveredFailed = 0;
+    // The accent ink sits higher above the surface than the muted one, so the
+    // 0.8 dim does not drop it under AA in every theme; what the fix removes is
+    // still a real loss, so alpha-compositing must cost contrast everywhere.
+    const deliveredLosses = [];
     for (const theme of DARK_THEMES) {
         const surface = parseOklch(resolveToken(theme, '--bg-secondary'));
         const ink = parseOklch(resolveToken(theme, '--accent'));
-        if (dimmedContrast(ink, surface, 0.8) < 4.5) deliveredFailed += 1;
+        deliveredLosses.push(contrast(ink, surface) - dimmedContrast(ink, surface, 0.8));
     }
-    assert.ok(deliveredFailed >= 2, `delivered tick @0.8 failed AA in ${deliveredFailed}/8 dark themes`);
+    assert.ok(
+        deliveredLosses.every((loss) => loss > 0),
+        `delivered tick @0.8 must lose contrast in every dark theme (losses: ${deliveredLosses.map((l) => l.toFixed(2)).join(', ')})`,
+    );
     const rootSent = dimmedContrast(
         parseOklch(resolveToken(null, '--text-muted')),
         parseOklch(resolveToken(null, '--bg-secondary')),

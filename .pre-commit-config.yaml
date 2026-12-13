@@ -22,6 +22,10 @@ repos:
         args: [--config, .ci/.htmlhintrc]
 
   #  Stylelint for CSS
+  #  The `files` pattern is CI's glob (package.json lint runs
+  #  `stylelint "src/**/*.css"`), not just the css/ tree: a stylesheet that
+  #  lives beside its feature module is still linted in CI, and a narrower
+  #  pattern here let such a file reach the linter unformatted.
   - repo: local
     hooks:
       - id: stylelint
@@ -29,7 +33,7 @@ repos:
         entry: npx stylelint
         language: system
         types: [css]
-        files: ^src/css/.*\.css$
+        files: ^src/.*\.css$
         args: [--fix]
 
   #  Vite build check

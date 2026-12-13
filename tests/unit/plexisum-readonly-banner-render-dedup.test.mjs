@@ -30,19 +30,23 @@ function harness() {
     const banner = surface.readOnlyBanner;
     assert.ok(banner, 'read-only banner mounted');
 
+    // happy-dom exposes style properties as proxied data properties, so there
+    // is no accessor to redefine; a Proxy over banner.style counts writes.
     let writes = 0;
     const style = banner.style;
-    let displayDesc = null;
-    for (let p = style; p && !displayDesc; p = Object.getPrototypeOf(p)) {
-        const d = Object.getOwnPropertyDescriptor(p, 'display');
-        if (d && typeof d.set === 'function') displayDesc = d;
-    }
-    assert.ok(displayDesc, 'style.display accessor found');
-    Object.defineProperty(style, 'display', {
-        configurable: true,
-        get() { return displayDesc.get.call(this); },
-        set(v) { writes += 1; return displayDesc.set.call(this, v); },
+    const countedStyle = new Proxy(style, {
+        set(target, prop, value) {
+            if (prop === 'display') writes += 1;
+            target[prop] = value;
+            return true;
+        },
+        get(target, prop) {
+            const value = Reflect.get(target, prop);
+            return typeof value === 'function' ? value.bind(target) : value;
+        },
     });
+    assert.equal(typeof style.display, 'string', 'the banner carries a live style declaration');
+    Object.defineProperty(banner, 'style', { configurable: true, get: () => countedStyle });
     let textDesc = null;
     for (let p = banner; p && !textDesc; p = Object.getPrototypeOf(p)) {
         const d = Object.getOwnPropertyDescriptor(p, 'textContent');

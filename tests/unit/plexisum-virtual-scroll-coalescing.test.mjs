@@ -5,8 +5,8 @@
 // most one rAF per burst. Scalar counters only: no happy-dom DOM deep-diff.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import { Window } from 'happy-dom';
+import { workspaceGridSource } from './helpers/workspace-grid-source.mjs';
 
 const window = new Window();
 globalThis.window = window;
@@ -118,9 +118,7 @@ test('a later burst schedules a fresh frame after the first is flushed', () => {
 });
 
 test('source shows rAF coalescing for the virtual grid scroll handler', () => {
-    const grid = fs.readFileSync(
-        new URL('../../src/js/suite/apps/plexisum/workspace/grid.js', import.meta.url), 'utf8',
-    );
+    const grid = workspaceGridSource();
     assert.match(grid, /addEventListener\?\.\('scroll', \(\) => \{/);
     assert.match(grid, /if \(scrollFrame\) return;/);
     assert.match(grid, /scrollFrame = scheduleFrame\(\(\) => \{/);

@@ -150,6 +150,31 @@
     flex: 1;
 }
 
+/* Create Invite expiry row: app.html pairs the "Expires After" and
+   "Max Uses" selects in `.form-row > .form-group.col` inside
+   #create-invite-modal, but no committed rule styled that pair for this
+   modal (only the export-transcript modal scopes its own .form-row), so
+   the two selects stacked full-width at every width instead of sharing
+   the row the markup asks for. Lay them out as the export modal does,
+   with min-width: 0 so each select can shrink below its longest option
+   instead of pushing past the paint-contained modal at narrow widths,
+   and stack the pair below 480px so neither select is squeezed. */
+#create-invite-modal .form-row {
+    display: flex;
+    gap: var(--space-md);
+}
+
+#create-invite-modal .form-row .col {
+    flex: 1;
+    min-width: 0;
+}
+
+@media (width <= 480px) {
+    #create-invite-modal .form-row {
+        flex-direction: column;
+    }
+}
+
 /* ==================== Friends Invite List ==================== */
 .friends-invite-list {
     max-height: 300px;
@@ -277,7 +302,8 @@
     color: var(--error);
 }
 
-.invite-state.is-expired {
+.invite-state.is-expired,
+.invite-state.is-exhausted {
     color: var(--warning);
 }
 
@@ -472,12 +498,32 @@
     min-width: 0;
 }
 
+/* ── Thread panels on narrow widths ────────────────────────────────────── */
+
+/* Both panels are fixed overlays appended to .app-container, so they sit
+   outside .main-content's mobile bottom-nav padding. The bottom nav paints
+   above them (--z-nav 400 > --z-sidebar 300), covering the reply form and the
+   action bar on phones; reserve the same nav + safe-area space as
+   .main-content, and keep the header clear of the top inset. */
+body.mobile-layout .threads-pane,
+body.mobile-layout .thread-drawer {
+    padding-top: var(--safe-area-top);
+    padding-bottom: calc(var(--mobile-nav-height) + var(--safe-area-bottom));
+}
+
+/* While the keyboard is open mobile.js hides the bottom nav, so drop its
+   reserved space and let the drawer reclaim it. */
+body.mobile-layout.keyboard-visible .threads-pane,
+body.mobile-layout.keyboard-visible .thread-drawer {
+    padding-bottom: 0;
+}
+
 /* ==================== Inactive invite rows ==================== */
 
 /* renderInvites() and the revoke handler in
-   src/js/modules/servers/parts/server-settings-data.js tag revoked / expired
+   src/js/modules/servers/parts/server-settings-data.js tag revoked / expired / exhausted
    invites with `.is-inactive` on the `.invite-item` row. The committed cascade
-   styled `.invite-item`, `.invite-state.is-revoked` and `.invite-state.is-expired`
+   styled `.invite-item`, `.invite-state.is-revoked`, `.invite-state.is-expired` and `.invite-state.is-exhausted`
    but had no rule for `.is-inactive`, so an inactive row kept the same surface
    and weight as an active invite and read as still-live at a glance. Give it a
    token-backed quiet surface plus a dashed outline as a non-colour shape cue;

@@ -566,6 +566,23 @@
     background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
+/* Windows High Contrast / `forced-colors: active`: the workspace app chip
+   is the sibling pill of `.plexisuite-status-badge` in the workspace
+   heading, but unlike that pill it received no forced-colors remap. It
+   paints its identity only with an author accent wash and ink, with no
+   border on the base pill. forced-colors collapses both to the system
+   Canvas / CanvasText pair, so the chip boundary disappears against the
+   heading and the chip reads as plain title text. Remap the accent ink to
+   Highlight (the system ink the sibling status pills use for their
+   good/active tone) and give the chip a CanvasText edge. Normal theming
+   is untouched. */
+@media (forced-colors: active) {
+    .plexisuite-workspace-app-chip {
+        border: 1px solid CanvasText;
+        color: Highlight;
+    }
+}
+
 .plexisuite-workspace-actions {
     display: flex;
     align-items: center;
@@ -677,7 +694,23 @@
      * cover its first items, blocking clicks and hiding them from view. */
     z-index: var(--z-nav);
     display: grid;
-    min-width: 220px;
+
+    /* Right-anchored at `right: var(--space-xl)` (32px) below a 68px top,
+       with a bare 220px min-width and no caps: at a 240px viewport the left
+       edge sat at 240-32-220 = -12px, off-screen, and the mobile
+       left/right 16px insets offer only 208px there, less than the floor.
+       There was also no max-height or scrollport for the six app rows
+       (renderSwitcher in router.js over the six PLEXISUITE_APP_MANIFESTS
+       entries; ~264px floored) on a short viewport. Cap the floor and
+       width to the viewport minus the 32px right offset and a 16px
+       gutter, cap the height to the viewport minus the 68px top offset
+       and a 16px bottom gutter (vh fallback first, then dvh), and scroll
+       vertically (WCAG 1.4.10 reflow). */
+    min-width: min(220px, calc(100vw - 48px));
+    max-width: calc(100vw - 48px);
+    max-height: calc(100vh - 84px);
+    max-height: calc(100dvh - 84px);
+    overflow-y: auto;
     padding: var(--space-sm);
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
@@ -874,6 +907,23 @@
     display: flex;
     gap: var(--space-sm);
     flex-shrink: 0;
+
+    /* Cap the group at the banner width, as `.bot-actions` /
+       `.request-actions` (features/servers.css) and
+       `.application-actions` (features/messages.css) do:
+       `flex-shrink: 0` sizes it to its max-content (Merge edits to
+       server + Review locally + Discard on one line), so without a
+       cap -- and without `flex-wrap` -- the parent's own wrap only
+       drops the whole group to its own line, where at banner widths
+       narrower than that triple the nowrap `.btn` labels paint past
+       the banner instead of stacking inside it. The cap is invisible
+       at wider widths, where max-content is below it, and
+       `justify-content: flex-end` (a no-op at max-content) keeps each
+       internally wrapped button at the right edge the group occupies
+       at wider widths under the parent's `space-between`. */
+    flex-wrap: wrap;
+    max-width: 100%;
+    justify-content: flex-end;
 }
 
 .plexisuite-stash-home.is-list {
@@ -942,8 +992,13 @@
     cursor: pointer;
 }
 
+/* --accent is a fill token. As 12px hover ink on the light-theme
+   --bg-secondary surface it computes to ~1.85:1, far below AA. --accent-ink
+   is the accent-as-text counterpart (it aliases --accent on dark themes and
+   deepens it in the light theme), so the label clears AA while the surface
+   and the accent border stay as they were. */
 .plexisuite-bulk-btn:hover {
-    color: var(--accent);
+    color: var(--accent-ink);
     border-color: var(--accent);
 }
 
@@ -1223,6 +1278,30 @@ mark.plexisuite-search-match {
     background: color-mix(in srgb, var(--warning) 12%, transparent);
 }
 
+/* Windows High Contrast / `forced-colors: active`: the shared suite status
+   pill paints its tone only with author washes and inks, with no border on
+   the base pill. forced-colors collapses every wash and ink to the system
+   Canvas / CanvasText pair, so the pill boundary disappears against its
+   card and success / warning / danger / muted all read with the same ink.
+   Remap each tone to the distinct system inks the sibling status pills use
+   in forced-colors (`.profile-status`, `.Join-status`: good/active ->
+   Highlight, pending/warning -> LinkText, broken/danger -> ButtonText,
+   muted/offline -> GrayText), and give the pill a CanvasText edge. Normal
+   theming is untouched. */
+@media (forced-colors: active) {
+    .plexisuite-status-badge {
+        border: 1px solid CanvasText;
+    }
+
+    .plexisuite-status-badge.is-success { color: Highlight; }
+    .plexisuite-status-badge.is-indexed { color: Highlight; }
+    .plexisuite-status-badge.is-calculated { color: Highlight; }
+    .plexisuite-status-badge.is-warning { color: LinkText; }
+    .plexisuite-status-badge.is-building { color: LinkText; }
+    .plexisuite-status-badge.is-danger { color: ButtonText; }
+    .plexisuite-status-badge.is-muted { color: GrayText; }
+}
+
 .plexisuite-artifact-meta time {
     color: var(--text-muted);
     font-size: var(--text-xs);
@@ -1293,6 +1372,15 @@ mark.plexisuite-search-match {
         top: 62px;
         right: var(--space-md);
         left: var(--space-md);
+
+        /* Both insets are var(--space-md) (16px) here, so the width room
+           is 100vw - 32px and the height room starts below the 62px top:
+           cap to those minus a 16px gutter (vh fallback, then dvh). The
+           base min-width cap (100vw - 48px) stays below the available
+           width, so the floor never overconstrains the stretched box. */
+        max-width: calc(100vw - 32px);
+        max-height: calc(100vh - 78px);
+        max-height: calc(100dvh - 78px);
     }
 
     /* Clear the fixed mobile navigation bar. The suite shell is a sibling of
@@ -1487,9 +1575,11 @@ mark.plexisuite-search-match {
     cursor: pointer;
 }
 
+/* Same fill-vs-ink defect as .plexisuite-bulk-btn:hover: keep the accent
+   border, move only the label to the AA-safe accent-text token. */
 .plexisuite-import-action:hover {
     border-color: var(--accent);
-    color: var(--accent);
+    color: var(--accent-ink);
 }
 
 /* ── dialog overlay (upload-to-stash prompt) ───────────────────────────── */
@@ -1572,6 +1662,18 @@ mark.plexisuite-search-match {
 
 .plexisuite-field .form-input:focus {
     border-color: var(--color-primary, var(--accent));
+}
+
+/* WCAG 1.4.1 - creators.js flags rejected dialog fields with
+   aria-invalid="true", but this sheet had no invalid rule: the field kept its
+   resting border and the only feedback was the red .plexisuite-dialog-error
+   text below it (colour alone). Match the app-wide invalid treatment used in
+   inputs.css, validated-fields.css and dialog-stack.css: keep a themed error
+   border and add a dashed outline as a shape cue that survives greyscale. */
+.plexisuite-field .form-input[aria-invalid='true'] {
+    border-color: var(--danger);
+    outline: 1px dashed var(--danger);
+    outline-offset: 1px;
 }
 
 .plexisuite-dialog .form-input:focus-visible,
@@ -1665,11 +1767,6 @@ mark.plexisuite-search-match {
 
 .plexisuite-jump .plexisuite-section-heading {
     margin-bottom: var(--space-sm);
-}
-
-.plexisuite-section-note {
-    color: var(--text-muted);
-    font-size: var(--text-xs);
 }
 
 .plexisuite-jump-grid {

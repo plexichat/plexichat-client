@@ -24,6 +24,9 @@ import { syncProfilePronouns } from './profile-pronouns.js';
 // Per-user accent ring on the profile-modal avatar. Same visibility-projected
 // profile GET as pronouns; only a validated #RRGGBB ever reaches inline CSS.
 import { syncProfileAccent } from './profile-accent.js';
+// The profiled user's local time, from the same visibility-projected profile
+// GET. Refreshes while the modal stays open and stops itself once it closes.
+import { startProfileLocalTimeRefresh } from './profile-local-time.js';
 // Private per-viewer note about the profiled user, shown only for other
 // users in the shared profile modal (never for self, never to the target).
 import { initProfilePrivateNote } from './friends/profile/private-note.js';
@@ -117,18 +120,42 @@ let membersLoadGeneration = 0;
 // a switch cannot show another server's error panel or reuse its Retry.
 const memberLoadFailed = new Set();
 
+// Roster loads currently in flight, per server id, holding the newest
+// generation for that server. #members-list is one shared element and a server
+// switch never cleared it, so while the new server's roster was loading the
+// sidebar kept showing the previous server's members under the new server's
+// header. renderMembersList() reads this map to paint an explicit loading state
+// (or the cached roster, when there is one) instead of stale rows.
+const memberLoadsInFlight = new Map();
+
 async function loadMembers(serverId) {
     const generation = ++membersLoadGeneration;
     const key = String(serverId);
     const isCurrent = () =>
         generation === membersLoadGeneration &&
         key === String(AppState.currentServer?.id);
+    // Only the newest load for this server owns the loading entry; a
+    // superseded one must not clear it out from under its successor.
+    const settle = () => {
+        if (memberLoadsInFlight.get(key) === generation) memberLoadsInFlight.delete(key);
+    };
     const list = document.getElementById('members-list');
     memberLoadFailed.delete(key);
+    memberLoadsInFlight.set(key, generation);
     list?.setAttribute?.('aria-busy', 'true');
+    // Paint this server's state immediately: its cached roster when there is
+    // one, otherwise a loading message. Without this the shared sidebar kept
+    // the previous server's rows until the request resolved.
+    if (isCurrent()) renderMembersList(serverId);
 
-    // Load roles first for proper member display
-    await loadRolesForMembers(serverId);
+    // Load roles first for proper member display. A failed role load only
+    // costs role colours/grouping; it must not abort the roster load (and
+    // leave the in-flight entry behind).
+    try {
+        await loadRolesForMembers(serverId);
+    } catch {
+        // Continue with whatever roles are already cached.
+    }
     
     // Try to load via WebSocket if connected (faster, handles presence better)
     if (WebSocketManager.isConnected()) {
@@ -139,10 +166,22 @@ async function loadMembers(serverId) {
         // We don't return here - we'll still trigger REST fallback if WS fails or is slow
     }
     
-    const result = await PlexiAPI.getServerMembers(serverId);
-    if (!isCurrent()) return;
+    // A network failure rejects instead of resolving with {error}. Treat it as
+    // a failed load so the loading state settles into the retry panel instead
+    // of staying on screen forever.
+    let result;
+    try {
+        result = await PlexiAPI.getServerMembers(serverId);
+    } catch (error) {
+        result = { error: { message: error?.message || 'Network error' } };
+    }
+    if (!isCurrent()) {
+        settle();
+        return;
+    }
     if (list) list.removeAttribute('aria-busy');
     if (result.error) {
+        settle();
         // If we already have members from WS, don't show an error: that roster
         // is real data. Otherwise flag the failure so renderMembersList offers
         // a retry instead of the misleading "no members in this server" state.
@@ -208,10 +247,14 @@ async function loadMembers(serverId) {
     // switch, and writing after an account switch would leak the old account's
     // data back into a freshly cleared AppState.
     if (generation !== membersLoadGeneration ||
-        String(serverId) !== String(AppState.currentServer?.id)) return;
+        String(serverId) !== String(AppState.currentServer?.id)) {
+        settle();
+        return;
+    }
 
     AppState.members[serverId] = members;
     memberLoadFailed.delete(key);
+    settle();
     list?.removeAttribute?.('aria-busy');
     renderMembersList(serverId);
 
@@ -334,6 +377,10 @@ function renderMembersList(serverId) {
     const key = String(serverId);
     const failed = memberLoadFailed.has(key);
     const hasMembers = Array.isArray(AppState.members[serverId]) && AppState.members[serverId].length > 0;
+    // While the newest load for this server is in flight, an empty cached
+    // roster means "loading", not "no members": the shared sidebar must not
+    // keep the previous server's rows or claim this server is empty.
+    const loading = !hasMembers && memberLoadsInFlight.has(key);
     // Include the failure flag in the render key: an error -> roster/retry
     // transition cannot be mistaken for an unchanged empty roster.
     const renderKey = JSON.stringify([failed, key]);
@@ -467,7 +514,9 @@ function renderMembersList(serverId) {
     // never leave another roster's message behind.
     if (rows.length === 0) {
         window.BoundedList.dispose(list);
-        list.innerHTML = '<div class="empty-state" role="status" aria-live="polite" aria-atomic="true">No members in this server yet.</div>';
+        list.innerHTML = loading
+            ? '<div class="empty-state member-list-loading" role="status" aria-live="polite" aria-atomic="true">Loading members…</div>'
+            : '<div class="empty-state" role="status" aria-live="polite" aria-atomic="true">No members in this server yet.</div>';
     } else {
         const viewportContainer = list.closest('.members-sidebar') || list;
         window.BoundedList.render(list, rows, {
@@ -528,6 +577,12 @@ function createMemberItem(member, roleColorIndex, isActive = false) {
     const userId = member.user_id || member.id;
     const displayName = member.nickname || member.username || 'Unknown';
     const row = safeMemberRow(displayName, member.presence?.status, getAvatarColor(userId));
+
+    // Offline rows recede via this row class instead of a
+    // `:has(.presence-dot.offline)` rule: the token is already whitelisted
+    // here, and the in-place presence path (syncMemberPresenceDot) keeps the
+    // class in step when only the dot changes.
+    if (row.presenceClass === 'offline') item.classList.add('is-offline');
 
     item.innerHTML = `
         <div class="member-avatar" style="background: ${row.avatarColor}">
@@ -711,7 +766,7 @@ async function openMemberRolesModal(member) {
         modal.innerHTML = `
             <div class="modal-overlay"></div>
             <div class="modal-content">
-                <div class="modal-header">
+                <div class="modal-header modal-header-has-close">
                     <h2 id="role-modal-title">Manage Roles</h2>
                     <button class="close-btn" data-close aria-label="Close manage roles dialog" title="Close manage roles dialog">&times;</button>
                 </div>
@@ -904,6 +959,10 @@ async function showMemberProfile(member) {
     // left over from the previously viewed user).
     syncProfilePronouns(modal.querySelector('#profile-pronouns'), userProfile);
     syncProfileAccent(modal.querySelector('#profile-avatar'), userProfile);
+    startProfileLocalTimeRefresh(
+        modal.querySelector('#profile-local-time'),
+        userProfile
+    );
     
     // Populate user ID
     const userIdEl = modal.querySelector('#profile-user-id');
@@ -919,7 +978,9 @@ async function showMemberProfile(member) {
                           (status === 'online' ? 'Online' : 
                            status === 'idle' ? 'Away' : 
                            status === 'dnd' ? 'Do Not Disturb' : 'Offline');
-        statusEl.textContent = statusText;
+        const statusEmoji = typeof presenceData.custom_emoji === 'string'
+            ? presenceData.custom_emoji.trim() : '';
+        statusEl.textContent = statusEmoji ? `${statusEmoji} ${statusText}` : statusText;
         statusEl.className = `profile-status ${status}`;
     }
     
@@ -1083,9 +1144,14 @@ async function banMember(userId) {
     // As in kickMember: null means the reason prompt was cancelled, so abort
     // instead of collapsing it into a reason-less ban.
     if (reason === null) return;
-    const deleteDays = confirm('Delete messages from the last 7 days?') ? 7 : 0;
-    
-    const result = await PlexiAPI.banMember(AppState.currentServer.id, userId, reason || null, deleteDays);
+    // Confirm the ban itself. This prompt used to ask whether to delete the
+    // last 7 days of messages, but the server rejects a non-zero
+    // delete_message_days (message purge on ban is not supported), so
+    // answering Yes made the ban fail outright while Cancel still banned.
+    // Cancel here aborts, as a confirmation's Cancel should.
+    if (!confirm('Ban this member from the server? Their messages will be kept.')) return;
+
+    const result = await PlexiAPI.banMember(AppState.currentServer.id, userId, reason || null, 0);
     if (result.error) {
         let errorMsg = result.error.message;
         if (result.error.code === 403) errorMsg = 'You do not have permission to ban members';

@@ -18,8 +18,11 @@
 .message-avatar {
     width: 40px;
     height: 40px;
-    min-width: 40px;
-    min-height: 40px;
+
+    /* No min-width/min-height: width/height plus flex-shrink: 0 already define
+       the box, and a min size survives later size overrides. features/messages.css
+       sets this column to 38px, so a 40px min-height made every message avatar
+       38x40 (non-square) instead of 38x38. */
     border-radius: var(--radius);
     background: var(--accent);
     background-size: cover;

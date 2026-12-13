@@ -81,7 +81,7 @@ export function showAvatarPreviewModal(file) {
         modal.innerHTML = `
             <div class="modal-overlay"></div>
             <div class="modal-content">
-                <div class="modal-header">
+                <div class="modal-header modal-header-has-close">
                     <h2>Edit Avatar</h2>
                     <button class="close-btn" data-close aria-label="${escapeAttribute(avatarEditorCloseLabel())}" title="${escapeAttribute(avatarEditorCloseLabel())}"><i class="ph ph-x"></i></button>
                 </div>

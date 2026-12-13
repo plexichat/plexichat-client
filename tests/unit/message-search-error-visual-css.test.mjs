@@ -12,12 +12,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { readMessageUiSource } from './helpers/message-ui-source.mjs';
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
 const css = strip(read('../../src/css/features/voice.css'));
 const variables = read('../../src/css/base/variables.css');
-const js = read('../../src/js/modules/messages/message-ui.js');
+const js = readMessageUiSource();
 const mainCss = strip(read('../../src/css/layout/main-content.css'));
 
 /** Declaration block of an exact `selector { ... }` rule. */

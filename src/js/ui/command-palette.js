@@ -266,7 +266,17 @@ option.setAttribute('aria-selected', 'false');
         dialog.close(command);
     }
 
+    // Keys that act on the rendered result list. Free-text filtering is
+    // debounced, so a pending query must be applied before any of these run:
+    // otherwise ArrowDown moves over (and Enter can execute) a command from
+    // the stale list that no longer matches what the user typed.
+    const RESULT_KEYS = new Set(['ArrowDown', 'ArrowUp', 'Home', 'End', 'Enter']);
+
     function onKeydown(event) {
+        if (filterDebouncer.pending && RESULT_KEYS.has(event.key)) {
+            filterDebouncer.cancel();
+            setQuery(search.value);
+        }
         switch (event.key) {
             case 'ArrowDown':
                 event.preventDefault();

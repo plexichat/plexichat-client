@@ -11,6 +11,10 @@
  * 16px gutters used by the other dropdowns:
  *   max-width: calc(100vw - 16px);
  *
+ * A follow-up caps the 142px floor itself with min(142px, calc(100vw - 16px)):
+ * bare, min-width wins over max-width below a 158px viewport, forcing a
+ * 142px used width wider than the viewport (see the height-cap sibling test).
+ *
  * Reads the stylesheet as text — scalar/attribute assertions only, no DOM
  * and no deep-diff of parsed style objects.
  */
@@ -38,7 +42,7 @@ test('the card menu is still right-anchored with a 142px floor', () => {
     const block = blockFor('.plexistash-card-menu');
     assert.match(block, /position:\s*absolute\s*;/);
     assert.match(block, /right:\s*0\s*;/);
-    assert.match(block, /min-width:\s*142px\s*;/);
+    assert.match(block, /min-width:\s*min\(142px,\s*calc\(100vw\s*-\s*16px\)\)\s*;/);
 });
 
 test('the card menu is capped to the viewport minus both gutters', () => {

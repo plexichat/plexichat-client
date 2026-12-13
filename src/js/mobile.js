@@ -1,4 +1,9 @@
 import { buildMobileServerGridMarkup } from './ui/mobile-server-markup.js';
+import {
+    handleHistoryPop,
+    registerHistoryDismiss,
+    unregisterHistoryDismiss,
+} from './ui/history-dismiss.js';
 
 /** True when the user asked the OS to minimise non-essential motion. */
 function prefersReducedMotion() {
@@ -28,6 +33,9 @@ var MobileManager = window.MobileManager || {
     _stateListenersBound: false,
     _resizeListenerBound: false,
     _escapeDismissBound: false,
+    _historyDismissBound: false,
+    _historyDismissReentrant: false,
+    _sidebarOpener: null,
 
     /**
      * Initialize mobile detection and handlers
@@ -39,6 +47,7 @@ var MobileManager = window.MobileManager || {
         this.setupMobileOverlay();
         this.setupTouchHandlers();
         this._setupEscapeDismiss();
+        this._setupHistoryDismiss();
         this.setupKeyboardHandling();
         if (!this._stateListenersBound) {
             document.addEventListener('layoutModeChange', () => this.checkMobile());
@@ -441,7 +450,7 @@ var MobileManager = window.MobileManager || {
         overlay.dataset.overlayBound = 'true';
 
         overlay.addEventListener('click', () => {
-            this.closeAllSidebars();
+            this.closeAllSidebars({ restoreFocus: true });
         });
     },
 
@@ -471,7 +480,64 @@ var MobileManager = window.MobileManager || {
 
             if (this.isChannelSidebarOpen() || this.isMembersSidebarOpen()
                 || document.querySelector('.server-sidebar')?.classList.contains('open')) {
-                this.closeAllSidebars();
+                this.closeAllSidebars({ restoreFocus: true });
+            }
+        });
+    },
+
+    /**
+     * Browser / Android Back is the touch equivalent of Escape: it must close
+     * an open mobile drawer or the servers sheet instead of navigating the
+     * channel behind it. Each open overlay family owns one marker history
+     * entry (ui/history-dismiss.js); the popstate listener here consumes it,
+     * and the shell's channel-replay handler asks the same guard first.
+     */
+    _setupHistoryDismiss() {
+        if (this._historyDismissBound) return;
+        this._historyDismissBound = true;
+
+        window.addEventListener('popstate', (e) => {
+            handleHistoryPop(e);
+        });
+    },
+
+    isServersSheetOpen() {
+        return Boolean(
+            document.getElementById('mobile-servers-sheet')?.classList.contains('open'),
+        );
+    },
+
+    isAnySidebarOpen() {
+        return Boolean(
+            this.isChannelSidebarOpen()
+            || this.isMembersSidebarOpen()
+            || document.querySelector('.server-sidebar')?.classList.contains('open'),
+        );
+    },
+
+    isAnyOverlayOpen() {
+        return this.isAnySidebarOpen() || this.isServersSheetOpen();
+    },
+
+    /**
+     * Mirror the overlay state into the history guard. Called after every
+     * open/close path (including the swipe and selection-driven ones).
+     */
+    _syncHistoryDismiss() {
+        if (this._historyDismissReentrant) return;
+        if (!this.isAnyOverlayOpen()) {
+            unregisterHistoryDismiss('mobile-overlay');
+            return;
+        }
+        registerHistoryDismiss('mobile-overlay', () => {
+            // The guard has already consumed the history entry; run the
+            // normal close paths without letting them touch history again.
+            this._historyDismissReentrant = true;
+            try {
+                this.closeMobileServersSheet();
+                this.closeAllSidebars({ restoreFocus: true });
+            } finally {
+                this._historyDismissReentrant = false;
             }
         });
     },
@@ -640,6 +706,7 @@ var MobileManager = window.MobileManager || {
             channelSidebar?.classList.add('open');
             overlay?.classList.add('active');
         }
+        this._syncHistoryDismiss();
     },
 
     /**
@@ -656,6 +723,7 @@ var MobileManager = window.MobileManager || {
             serverSidebar?.classList.add('open');
             overlay?.classList.add('active');
         }
+        this._syncHistoryDismiss();
     },
 
     /**
@@ -668,6 +736,7 @@ var MobileManager = window.MobileManager || {
      */
     focusSidebarOnOpen(sidebar) {
         if (!sidebar) return;
+        this.rememberSidebarOpener(sidebar);
         const selector = [
             'a[href]',
             'button:not([disabled])',
@@ -690,13 +759,45 @@ var MobileManager = window.MobileManager || {
     },
 
     /**
+     * Remember what had focus before a panel took it. Closed sidebars are only
+     * translated off-screen (no display:none or inert), so a control left
+     * focused inside one keeps receiving Tab presses while it is invisible.
+     * Dismissal hands focus back to this element.
+     */
+    rememberSidebarOpener(sidebar) {
+        const active = document.activeElement;
+        const inPanel = active?.closest?.('.server-sidebar, .channel-sidebar, .members-sidebar');
+        if (active && active !== document.body && !inPanel && typeof active.focus === 'function') {
+            this._sidebarOpener = active;
+            return;
+        }
+        // Opened by swipe or a re-render: fall back to the panel's trigger.
+        this._sidebarOpener = sidebar?.classList.contains('members-sidebar')
+            ? document.getElementById('mobile-members-btn')
+            : document.getElementById('mobile-menu-btn');
+    },
+
+    /**
+     * Return focus to the control that opened the dismissed panel, falling
+     * back to the hamburger when that opener is gone (e.g. nav re-render).
+     */
+    restoreSidebarFocus() {
+        const opener = this._sidebarOpener;
+        this._sidebarOpener = null;
+        const target = opener && opener.isConnected !== false
+            ? opener
+            : document.getElementById('mobile-menu-btn');
+        if (target && typeof target.focus === 'function') target.focus();
+    },
+
+    /**
      * Toggle channel sidebar - on mobile this opens as a near-full-screen overlay
      */
     toggleChannelSidebar() {
         const channelSidebar = document.querySelector('.channel-sidebar');
 
         if (channelSidebar?.classList.contains('open')) {
-            this.closeAllSidebars();
+            this.closeAllSidebars({ restoreFocus: true });
         } else {
             this.openChannelSidebar();
         }
@@ -719,6 +820,7 @@ var MobileManager = window.MobileManager || {
         this.setMembersButtonState(false);
         this.setMenuButtonState(true);
         this.focusSidebarOnOpen(channelSidebar);
+        this._syncHistoryDismiss();
     },
 
     /**
@@ -726,21 +828,19 @@ var MobileManager = window.MobileManager || {
      */
     toggleMembersSidebar() {
         const membersSidebar = document.querySelector('.members-sidebar');
-        const overlay = document.querySelector('.mobile-overlay');
 
         if (membersSidebar?.classList.contains('open')) {
-            membersSidebar?.classList.remove('open');
-            overlay?.classList.remove('active');
-            document.body.classList.remove('sidebar-open');
-            this.setMembersButtonState(false);
+            this.closeAllSidebars({ restoreFocus: true });
         } else {
             this.closeAllSidebars();
             membersSidebar?.classList.add('open');
+            const overlay = document.querySelector('.mobile-overlay');
             overlay?.classList.add('active');
             document.body.classList.add('sidebar-open');
             this.setMembersButtonState(true);
             this.focusSidebarOnOpen(membersSidebar);
         }
+        this._syncHistoryDismiss();
     },
 
     /**
@@ -756,6 +856,7 @@ var MobileManager = window.MobileManager || {
         document.body.classList.add('sidebar-open');
         this.setMembersButtonState(true);
         this.focusSidebarOnOpen(membersSidebar);
+        this._syncHistoryDismiss();
     },
 
     setMembersButtonState(isOpen) {
@@ -793,16 +894,20 @@ var MobileManager = window.MobileManager || {
     },
 
     /**
-     * Close all sidebars
+     * Close all sidebars. Dismissal paths (Escape, overlay tap, re-tapping the
+     * trigger) pass restoreFocus so focus does not stay in the off-screen
+     * panel; selection-driven closes leave focus where the app puts it next.
      */
-    closeAllSidebars() {
+    closeAllSidebars({ restoreFocus = false } = {}) {
         document.querySelector('.server-sidebar')?.classList.remove('open');
         document.querySelector('.channel-sidebar')?.classList.remove('open');
         document.querySelector('.members-sidebar')?.classList.remove('open');
         document.querySelector('.mobile-overlay')?.classList.remove('active');
         document.body.classList.remove('sidebar-open');
+        if (restoreFocus) this.restoreSidebarFocus();
         this.setMembersButtonState(false);
         this.setMenuButtonState(false);
+        this._syncHistoryDismiss();
     },
 
     /**
@@ -908,6 +1013,7 @@ var MobileManager = window.MobileManager || {
 
         requestAnimationFrame(() => {
             sheet.classList.add('open');
+            this._syncHistoryDismiss();
         });
     },
 
@@ -969,6 +1075,7 @@ var MobileManager = window.MobileManager || {
         const sheet = document.getElementById('mobile-servers-sheet');
         if (sheet) {
             sheet.classList.remove('open');
+            this._syncHistoryDismiss();
             setTimeout(() => sheet.remove(), 300);
         }
     },

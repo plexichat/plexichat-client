@@ -13,7 +13,6 @@ _hideRecordingIndicator() {
 
     _setParticipantSpeaking(el, speaking) {
         if (!el) return;
-        el.classList.toggle('speaking', speaking);
         // The speaking cue is painted on the avatar with CSS and the level
         // meter is aria-hidden, so assistive tech had no discrete way to tell
         // who was talking. Mirror the flag onto the row's accessible name.
@@ -21,7 +20,19 @@ _hideRecordingIndicator() {
         // times a second, so an announcement per frame would flood the reader.
         const label = el.getAttribute('aria-label') || '';
         const base = label.replace(/, speaking$/, '') || 'Participant';
-        el.setAttribute('aria-label', speaking ? `${base}, speaking` : base);
+        const nextLabel = speaking ? `${base}, speaking` : base;
+        // Speaking frames are relayed at frame rate and the local mic tick
+        // calls this every 200 ms, but the painted cue only changes on an
+        // edge. Skip the class/attribute writes when the row already shows
+        // this state; the memo lives on the element, so a rebuilt row starts
+        // fresh, and the live class/label are checked too so an external
+        // clear cannot be masked by a stale memo.
+        if (el._voiceSpeakingApplied === speaking &&
+            el.classList.contains('speaking') === speaking &&
+            label === nextLabel) return;
+        el._voiceSpeakingApplied = speaking;
+        el.classList.toggle('speaking', speaking);
+        el.setAttribute('aria-label', nextLabel);
     },
 
 _showRecordingConsentModal() {
@@ -31,7 +42,7 @@ _showRecordingConsentModal() {
         modal.className = 'modal recording-consent-modal';
         modal.innerHTML = `
             <div class="modal-overlay"></div>
-            <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="recording-consent-title">
+            <div class="modal-content modal-content-has-body" role="dialog" aria-modal="true" aria-labelledby="recording-consent-title">
                 <div class="modal-header">
                     <h2 id="recording-consent-title"><i class="ph ph-warning"></i> Recording in Progress</h2>
                 </div>

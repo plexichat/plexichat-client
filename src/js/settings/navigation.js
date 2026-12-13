@@ -2,6 +2,7 @@
  * Settings Module - Navigation
  * @module settings/navigation
  */
+import { handleHistoryPop, unregisterHistoryDismiss } from '../ui/history-dismiss.js';
 
 let sections = [];
 let navLinks = [];
@@ -31,6 +32,18 @@ function activateSection(section) {
     sections.forEach((candidate) => {
         candidate.classList.toggle('active', candidate === targetSection);
     });
+
+    // The nav column is its own scroll container (layout/sidebar.css), but
+    // activation never moved it. On a short viewport (or in the mobile
+    // drawer) a deep link or a restored tab could mark a row active below the
+    // fold while the column stayed at scrollTop 0 -- the selection was
+    // invisible until the user scrolled by hand. Bring the active row into
+    // the scrollport; `block: 'nearest'` is a no-op when it is already
+    // visible, so an ordinary click on a visible tab does not move anything.
+    const activeLink = navLinks.find((link) => link.dataset.section === section);
+    if (activeLink && typeof activeLink.scrollIntoView === 'function') {
+        activeLink.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
 
     // Panels live inside one scroll container (.settings-main). Without this a
     // switch from a long panel to another keeps the previous scroll offset, so
@@ -129,6 +142,11 @@ export function setupNavigation() {
                 const overlay = document.querySelector('.mobile-overlay');
                 sidebar?.classList.remove('open');
                 overlay?.classList.remove('active');
+                // This close path bypasses settings-page.js's closeSidebar,
+                // so drop the drawer's Back guard here too; the guard leaves
+                // the section entry pushed above untouched (see sync() in
+                // ui/history-dismiss.js) and skips its stale marker on Back.
+                unregisterHistoryDismiss('settings-sidebar');
                 // Selecting a section is another close path for the settings
                 // sidebar disclosure. Refresh the trigger so aria-expanded
                 // does not stay "true" over a panel that is now hidden.
@@ -171,15 +189,29 @@ export function setupNavigation() {
 
     const applyHash = () => {
         const hashSection = sectionFromHash();
-        if (!hashSection || !activateSection(hashSection)) {
-            activateSection(navLinks[0].dataset.section);
-        }
+        if (hashSection && activateSection(hashSection)) return;
+        // Back/Forward can land on the hash-less entry that opened settings.
+        // That entry carries no section in the URL, but history.state names
+        // the section it was showing (seeded by navigation-state.js), so
+        // restore it instead of snapping to the first tab.
+        const state = window.history && window.history.state;
+        const stateSection = state && typeof state === 'object' ? state.settingsSection : '';
+        if (!hashSection && stateSection && activateSection(stateSection)) return;
+        activateSection(navLinks[0].dataset.section);
     };
 
     if (!hashNavigationBound) {
         hashNavigationBound = true;
         window.addEventListener('hashchange', applyHash);
-        window.addEventListener('popstate', applyHash);
+        window.addEventListener('popstate', (event) => {
+            // An open settings drawer (or the marker entry it pushed) owns
+            // this Back press: it was already dismissed, do not also replay
+            // the settings-section entry underneath it. Mirrors the shell
+            // popstate guard in app/listeners-shell.js; the shared guard
+            // deduplicates the same event across listeners.
+            if (handleHistoryPop(event)) return;
+            applyHash();
+        });
     }
     applyHash();
 }

@@ -111,13 +111,23 @@
 
 /* Keyboard focus for the ribbon tablist. wireRibbonActions() in
    plexiscribe/toolbar/actions.js gives each tab `role="tab"` and a roving
-   tabindex, while the `:hover` rule above is the pointer-only cue. This file
-   had no component-level `:focus-visible` rule for the tabs. Draw the shared
-   `--focus-ring` token as a box-shadow so the tab keeps its geometry; no
-   `!important` outline is declared here, so the global forced-colors
-   `:focus-visible { outline: 2px solid CanvasText !important }` still wins. */
+   tabindex, while the `:hover` rule above is the pointer-only cue. The
+   shared `--focus-ring` token is an OUTWARD layered ring reaching 4px
+   out, but .plexiscribe-ribbon-tabs is an overflow-x:auto scrollport
+   with 0 vertical padding and a 0 gap: the tabs sit flush with its
+   top/bottom edges, so both horizontal arms are clipped whole, and
+   each neighbour begins immediately beside the focused tab, painting
+   over its side arms - keyboard focus on the ribbon tabs was
+   effectively invisible. Draw the same 2px --ring marker as an inset
+   shadow inside the tab instead (the emoji-tab / ribbon-btn-in-group
+   treatment for the same clipped geometry): layout-neutral, it cannot
+   be clipped or covered, and the global forced-colors
+   `:focus-visible { outline: 2px solid CanvasText !important }` still
+   wins once shadows are stripped. No tab state carries a box-shadow
+   (hover is background/ink, .active is ink/border/weight), so the
+   inset ring clobbers nothing. */
 .plexiscribe-ribbon-tab:focus-visible {
-  box-shadow: var(--focus-ring);
+  box-shadow: inset 0 0 0 2px var(--ring, var(--accent));
   outline: none;
 }
 
@@ -125,6 +135,32 @@
   color: var(--accent);
   border-bottom-color: var(--accent);
   font-weight: 700;
+}
+
+/* Windows High Contrast / `forced-colors: active`: every ribbon tab
+   carries a real 2px bottom border - transparent when idle, accent when
+   active. Only background-color keeps its alpha channel under
+   forced-colors (transparent backgrounds remain transparent); border
+   colours have no such exemption, so the idle transparent edge is forced
+   to an opaque CanvasText underline on every tab, and the active tab's
+   accent edge collapses to the same colour, leaving only its 700 weight
+   to mark the open ribbon panel. Hide the idle edge with the Canvas
+   system colour (system colours are not re-forced, and Canvas matches
+   the Canvas-forced tab strip, preserving the 2px geometry) and redraw
+   the active tab with the Highlight / HighlightText pair plus a real
+   2px CanvasText bottom border, leaving the normal theme untouched.
+   This is the PlexiScribe sibling of the plexisum sheet-tab and Univer
+   sheet-tab fixes. */
+@media (forced-colors: active) {
+  .plexiscribe-ribbon-tab {
+    border-bottom-color: Canvas;
+  }
+
+  .plexiscribe-ribbon-tab.active {
+    background: Highlight;
+    color: HighlightText;
+    border-bottom: 2px solid CanvasText;
+  }
 }
 
 .plexiscribe-ribbon-panels {
@@ -206,6 +242,57 @@
   background: rgb(99, 102, 241, 0.15);
   border-color: rgb(99, 102, 241, 0.3);
   color: var(--accent-ink);
+}
+
+/* Windows High Contrast / `forced-colors: active`: the pressed ribbon
+   tool button (the aria-pressed toggles synced in toolbar/a11y.js, plus
+   the track-changes toggle) is marked only with a translucent accent
+   wash, an alpha accent border and --accent-ink. The idle button carries
+   `border: 1px solid transparent`, and border colours have no alpha
+   exemption under forced-colors, so that transparent edge is forced to
+   an opaque CanvasText box on every button; the active wash keeps only
+   its 0.15 alpha over Canvas while its ink/border collapse to
+   CanvasText, so the pressed state looks identical to idle. Redraw with
+   Highlight / HighlightText plus a real 1px CanvasText border (the same
+   1px edge every button carries, so the geometry is unchanged), and
+   repaint the label span, whose --text-muted ink would otherwise be
+   forced to CanvasText on the Highlight fill. The track-changes
+   selector is spelled out one class stronger: its author rule later in
+   this file sets its own wash/ink at (0,3,0), and the grouped
+   `.plexiscribe-ribbon .ribbon-btn[data-action="track-changes"].active`
+   selector at (0,4,0) beats it regardless of order. The normal theme is
+   untouched. This is the ribbon-button sibling of the find-option
+   pressed-state fix below and of the ribbon-tab fix above. */
+@media (forced-colors: active) {
+  .ribbon-btn.active,
+  .plexiscribe-ribbon .ribbon-btn[data-action="track-changes"].active {
+    background: Highlight;
+    color: HighlightText;
+    border: 1px solid CanvasText;
+  }
+
+  .ribbon-btn.active span,
+  .plexiscribe-ribbon .ribbon-btn[data-action="track-changes"].active span {
+    color: HighlightText;
+  }
+}
+
+/* Keyboard focus for the ribbon tool buttons. They had no component-level
+   rule, so they relied on the global reset outline (2px wide at a 2px
+   offset, reaching 4px out) - but .ribbon-group-content packs them at a
+   2px gap (1px at <=768px) inside groups with only 4px of vertical
+   padding: the next button paints over a focused button's right arm (its
+   band spans 2-4px out, exactly where the sibling begins), and the top
+   and bottom arms just touch the group edge. Draw the same 2px --ring
+   marker as an inset shadow inside the button instead (the message
+   hover-toolbar / emoji-tab treatment for the same clipped geometry):
+   layout-neutral, it cannot be covered or clipped, and the global
+   forced-colors outline (!important) still wins once shadows are
+   stripped. Scoped to group content so ribbon-btns in dialogs and
+   popovers keep the outward ring their looser containers afford. */
+.ribbon-group-content .ribbon-btn:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--ring, var(--accent));
 }
 
 .ribbon-btn i {
@@ -332,6 +419,21 @@
 
 /* ==================== Editor Wrap ==================== */
 .plexiscribe-editor-wrap {
+  /* Paper palette. The document page and the notes sheet are paper-white in
+     every theme (see the editor comment below), so the app's surface tokens
+     cannot be used as ink inside them: --bg-tertiary is near-black in the
+     dark themes and near-white in the light one, which left the page text at
+     1.03-1.14:1 on its own background. These are fixed ink values tuned for a
+     white sheet, declared once on the wrap that contains both sheets. */
+  --scribe-paper: oklch(100% 0 0deg);
+  --scribe-ink: oklch(22% 0 0deg);
+  --scribe-ink-strong: oklch(16% 0 0deg);
+  --scribe-ink-muted: oklch(42% 0 0deg);
+  --scribe-rule: oklch(65% 0 0deg);
+  --scribe-link: color-mix(in oklch, var(--accent), black 55%);
+  --scribe-link-hover: color-mix(in oklch, var(--accent), black 65%);
+  --scribe-danger: color-mix(in oklch, var(--danger), black 35%);
+
   flex: 1;
   min-height: 0;
   overflow: hidden auto;
@@ -369,11 +471,11 @@
   max-width: 210mm;
   min-height: 297mm;
   padding: 25.4mm 30mm;
-  background: var(--color-primary-contrast, #fff);
-  border: 1px solid var(--text-primary);
+  background: var(--scribe-paper, #fff);
+  border: 1px solid var(--scribe-rule, oklch(65% 0 0deg));
   border-radius: 4px;
   box-shadow: 0 2px 16px rgb(0, 0, 0, 0.35), 0 1px 4px rgb(0, 0, 0, 0.25);
-  color: var(--bg-tertiary);
+  color: var(--scribe-ink, oklch(22% 0 0deg));
   font-family: var(--font-sans);
   font-size: 12pt;
   line-height: 1.6;
@@ -399,7 +501,7 @@
   font-family: 'Playfair Display', Georgia, serif;
   font-size: 2rem;
   font-weight: 700;
-  color: var(--bg-secondary);
+  color: var(--scribe-ink-strong, oklch(16% 0 0deg));
   line-height: 1.2;
   margin: 24px 0 12px;
   break-after: avoid;
@@ -409,7 +511,7 @@
   font-family: Inter, system-ui, sans-serif;
   font-size: 1.375rem;
   font-weight: 600;
-  color: var(--bg-secondary);
+  color: var(--scribe-ink-strong, oklch(16% 0 0deg));
   line-height: 1.3;
   margin: 18px 0 8px;
   break-after: avoid;
@@ -419,7 +521,7 @@
   font-family: Inter, system-ui, sans-serif;
   font-size: var(--text-lg);
   font-weight: 600;
-  color: var(--bg-tertiary);
+  color: var(--scribe-ink-strong, oklch(16% 0 0deg));
   line-height: 1.35;
   margin: 12px 0 6px;
 }
@@ -428,7 +530,7 @@
   font-family: Inter, system-ui, sans-serif;
   font-size: 0.9375rem;
   font-weight: 500;
-  color: var(--bg-tertiary);
+  color: var(--scribe-ink-strong, oklch(16% 0 0deg));
   line-height: 1.4;
   margin: 8px 0 4px;
 }
@@ -442,8 +544,8 @@
 .plexiscribe-editor blockquote {
   margin: 8px 0;
   padding: 0 0 0 12px;
-  border-left: 3px solid var(--accent);
-  color: var(--border-strong);
+  border-left: 3px solid var(--scribe-link, oklch(35% 0.08 165deg));
+  color: var(--scribe-ink-muted, oklch(42% 0 0deg));
   font-family: Lora, Georgia, serif;
   font-size: var(--text-sm);
   font-style: italic;
@@ -497,17 +599,17 @@
 }
 
 .plexiscribe-editor a {
-  color: var(--accent-hover, var(--accent));
+  color: var(--scribe-link, oklch(35% 0.08 165deg));
   text-decoration: underline;
 }
 
 .plexiscribe-editor a:hover {
-  color: var(--accent);
+  color: var(--scribe-link-hover, oklch(28% 0.07 165deg));
 }
 
 .plexiscribe-editor .plexiscribe-suggestion {
   background: rgb(99, 102, 241, 0.18);
-  border-bottom: 2px dotted var(--accent);
+  border-bottom: 2px dotted var(--scribe-link, oklch(35% 0.08 165deg));
   padding: 0 1px;
 }
 
@@ -531,7 +633,7 @@
 
 .plexiscribe-editor figure.plexiscribe-image-block figcaption {
   font-size: var(--text-2xs);
-  color: var(--text-muted);
+  color: var(--scribe-ink-muted, oklch(42% 0 0deg));
   margin-top: 4px;
   font-style: italic;
 }
@@ -539,7 +641,7 @@
 .plexiscribe-editor th,
 .plexiscribe-editor td {
   padding: 6px 10px;
-  border: 1px solid var(--text-primary);
+  border: 1px solid var(--scribe-rule, oklch(65% 0 0deg));
   text-align: left;
 }
 
@@ -551,7 +653,7 @@
 
 .plexiscribe-editor hr {
   border: none;
-  border-top: 1px solid var(--text-primary);
+  border-top: 1px solid var(--scribe-rule, oklch(65% 0 0deg));
   margin: 12px 0;
 }
 
@@ -566,8 +668,8 @@
 }
 
 .plexiscribe-editor mark {
-  background: var(--warning);
-  color: var(--bg-tertiary);
+  background: color-mix(in oklch, var(--warning) 35%, var(--scribe-paper, #fff));
+  color: var(--scribe-ink-strong, oklch(16% 0 0deg));
   padding: 0 2px;
   border-radius: 2px;
 }
@@ -583,7 +685,7 @@
    conventional bars with the editor's existing ink token. */
 .plexiscribe-editor .plexiscribe-equation {
   display: inline-block;
-  color: var(--bg-tertiary);
+  color: var(--scribe-ink, oklch(22% 0 0deg));
   line-height: 1.2;
 }
 
@@ -596,7 +698,7 @@
 
 .plexiscribe-editor .plexiscribe-equation-frac .num {
   padding: 0 2px;
-  border-bottom: 1px solid var(--bg-tertiary);
+  border-bottom: 1px solid var(--scribe-ink, oklch(22% 0 0deg));
 }
 
 .plexiscribe-editor .plexiscribe-equation-frac .den {
@@ -605,7 +707,7 @@
 
 .plexiscribe-editor .plexiscribe-equation-sqrt .rad {
   padding: 0 2px;
-  border-top: 1px solid var(--bg-tertiary);
+  border-top: 1px solid var(--scribe-ink, oklch(22% 0 0deg));
 }
 
 .plexiscribe-editor[contenteditable="false"] {
@@ -733,7 +835,25 @@
 .plexiscribe-table-menu {
   position: fixed;
   z-index: 100001;
-  min-width: 180px;
+
+  /* openTableMenu() in notes-ui.js estimates the menu height as
+     items.length * 34 + 12 and clamps top/left with Math.min, but that
+     clamp cannot shrink the box and (below a 250px viewport) yielded a
+     negative top. The seven rows floor at 232px (12px --text-xs at the
+     inherited 1.5 line box + 12px row padding = 30px a row, 6x2px flex
+     gaps, 8px menu padding, 2px borders), past the 224px a 240px-tall
+     viewport offers between the 8px placement insets, and with no
+     max-height or scrollport the last table actions sat below the fold
+     unreachable. Cap the used width and height to the viewport minus
+     both 8px gutters (the 180px min-width floor capped with min() so it
+     cannot win below a 196px viewport) and scroll vertically - the
+     components/context-menu.css treatment; the placement side floors
+     top/left at the same 8px inset in notes-ui.js. */
+  min-width: min(180px, calc(100vw - 16px));
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
   padding: 4px;
   background: var(--bg-secondary);
   border: 1px solid var(--border-strong);
@@ -1301,7 +1421,7 @@
   font-size: 0.7em;
   line-height: 1;
   vertical-align: super;
-  color: var(--accent);
+  color: var(--scribe-link, oklch(35% 0.08 165deg));
   cursor: pointer;
   margin: 0 1px;
 }
@@ -1314,13 +1434,13 @@
   width: 100%;
   max-width: 210mm;
   margin-top: 18px;
-  background: var(--color-primary-contrast, #fff);
-  border: 1px solid var(--text-primary);
-  border-top: 3px solid var(--text-muted);
+  background: var(--scribe-paper, #fff);
+  border: 1px solid var(--scribe-rule, oklch(65% 0 0deg));
+  border-top: 3px solid var(--scribe-ink-muted, oklch(42% 0 0deg));
   border-radius: 4px;
   padding: 16px 24px;
   box-sizing: border-box;
-  color: var(--bg-tertiary);
+  color: var(--scribe-ink, oklch(22% 0 0deg));
   font-family: Inter, system-ui, -apple-system, sans-serif;
 }
 
@@ -1331,13 +1451,13 @@
 .plexiscribe-notes-group + .plexiscribe-notes-group {
   margin-top: 20px;
   padding-top: 20px;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--scribe-rule, oklch(65% 0 0deg));
 }
 
 .plexiscribe-notes-heading {
   font-size: var(--text-xs);
   font-weight: 600;
-  color: var(--text-muted);
+  color: var(--scribe-ink-muted, oklch(42% 0 0deg));
   margin-bottom: 10px;
 }
 
@@ -1359,7 +1479,7 @@
   flex-shrink: 0;
   font-size: 0.75em;
   vertical-align: super;
-  color: var(--accent);
+  color: var(--scribe-link, oklch(35% 0.08 165deg));
   min-width: 1.5em;
   text-align: right;
 }
@@ -1374,7 +1494,7 @@
 }
 
 .plexiscribe-note-item-body:focus {
-  border-bottom-color: var(--accent-hover, var(--accent));
+  border-bottom-color: var(--scribe-link, oklch(35% 0.08 165deg));
 }
 
 .plexiscribe-note-jump,
@@ -1382,7 +1502,7 @@
   flex-shrink: 0;
   border: none;
   background: transparent;
-  color: var(--text-muted);
+  color: var(--scribe-ink-muted, oklch(42% 0 0deg));
   cursor: pointer;
   font-size: 0.8125rem;
   line-height: 1;
@@ -1391,12 +1511,12 @@
 }
 
 .plexiscribe-note-jump:hover {
-  color: var(--accent);
+  color: var(--scribe-link, oklch(35% 0.08 165deg));
   background: rgb(99 102 241 / 0.12);
 }
 
 .plexiscribe-note-delete:hover {
-  color: var(--error);
+  color: var(--scribe-danger, oklch(45% 0.15 25deg));
   background: rgb(239 68 68 / 0.12);
 }
 
@@ -1509,6 +1629,30 @@
 .plexiscribe-form-actions {
   display: flex;
   justify-content: flex-end;
+  gap: 8px;
+}
+
+/* Legacy dialog action rows (dialogs.js): the Insert/Apply + Cancel pairs
+   (and the Find/Replace button groups) sit in .find-replace-actions, but
+   no rule laid that row out -- the inline-flex .ribbon-btn buttons were
+   concatenated in the markup with no whitespace or gap between them, so
+   they rendered flush-touching, unlike .plexiscribe-form-actions above.
+   Lay the row out as a wrapping flex row with the same 8px gap. */
+.find-replace-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Legacy dialog field rows (dialogs.js): each .find-replace-row pairs a
+   <label> with its input/select, concatenated in the markup with no
+   whitespace between them, and no rule laid the row out -- so the field
+   rendered flush against its label, unlike .plexiscribe-form-actions
+   above. Lay the row out as a flex row with the same 8px gap. */
+.find-replace-row {
+  display: flex;
+  align-items: center;
   gap: 8px;
 }
 
@@ -2080,6 +2224,26 @@
 .plexiscribe-history-actions {
   display: flex;
   gap: 4px;
+
+  /* Cap the group at the row width, as `.channel-topic-history-actions`
+     (features/channel-topic-history.css) and `.device-actions` /
+     `.passkey-item .passkey-actions` (features/settings.css) do: the
+     group is a flex item of the `.plexiscribe-history-row` flex row, so
+     it is floored at its min-content -- Preview + Restore nowrap
+     `.btn-sm` labels plus the label input at its 150px max-width -- and
+     the input's `min-width: 0` cannot lower that floor, because the
+     automatic minimum is taken on this nested container, not on the
+     input. With the `min-width: 0` `.plexiscribe-history-meta` already
+     shrunk away, at the panel width a 320px viewport allows
+     (`min(360px, calc(100vw - 32px))` = 288px, minus list and row
+     padding) the group painted ~49px past the row instead of wrapping
+     inside it. The cap is invisible at wider widths, where max-content
+     is below it, and `justify-content: flex-end` (a no-op at
+     max-content) keeps each internally wrapped button at the right
+     edge the group occupies at wider widths. */
+  flex-wrap: wrap;
+  max-width: 100%;
+  justify-content: flex-end;
 }
 
 .plexiscribe-history-preview {

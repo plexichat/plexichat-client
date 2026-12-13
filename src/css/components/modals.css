@@ -10,6 +10,12 @@
     display: flex;
     align-items: center;
     justify-content: center;
+
+    /* Keep centered dialogs inside the device safe area. The values are 0px
+       on screens without cutouts, so the flex centering is unchanged there;
+       on a notched phone in landscape they stop the dialog from sliding
+       under the notch or the home indicator. */
+    padding: var(--safe-area-top) var(--safe-area-right) var(--safe-area-bottom) var(--safe-area-left);
 }
 
 .modal.hidden {
@@ -85,6 +91,16 @@
     max-height: none;
     border-radius: 0;
     margin: 0;
+
+    /* The frame stays edge-to-edge, but its contents may not paint under the
+       cutout: add the safe-area insets to the frame padding so the header
+       (and its close control) clears the notch and the footer clears the
+       home indicator in both orientations. */
+    padding:
+        calc(var(--space-lg) + var(--safe-area-top))
+        calc(var(--space-lg) + var(--safe-area-right))
+        calc(var(--space-lg) + var(--safe-area-bottom))
+        calc(var(--space-lg) + var(--safe-area-left));
 }
 
 /* ==================== Modal Header ==================== */
@@ -102,6 +118,17 @@
 /* ==================== Modal Actions ==================== */
 .modal-actions {
     display: flex;
+
+    /* WCAG 1.4.10 / 1.4.4: `.btn` pins every label to one line
+       (`white-space: nowrap`), so this row's minimum width is the sum of its
+       buttons. At the 320px viewport required by 1.4.10 a `.modal-content`
+       is 90vw wide with `--space-lg` padding on each side -- a 240px content
+       box -- and the forced-username dialog's "Update Username" + "Logout"
+       pair already exceeds that (and overflows much earlier with 200% text
+       resizing). The row painted outside the dialog instead of stacking.
+       Wrapping is the smallest fix: it only kicks in when the items no
+       longer fit, so the normal single-row layout is untouched. */
+    flex-wrap: wrap;
     justify-content: flex-end;
     gap: var(--space-3);
     margin-top: var(--space-lg);
@@ -131,7 +158,15 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: var(--space-md);
+
+    /* The panel is centered, so the container pad is what keeps it off the
+       notch and the home indicator. max() preserves the original rhythm on
+       screens whose insets are smaller than the spacing token. */
+    padding:
+        max(var(--space-md), var(--safe-area-top))
+        max(var(--space-md), var(--safe-area-right))
+        max(var(--space-md), var(--safe-area-bottom))
+        max(var(--space-md), var(--safe-area-left));
 }
 
 .pcx-dialog-backdrop {
@@ -219,6 +254,10 @@
 
 .pcx-dialog-footer {
     display: flex;
+
+    /* Same reflow guard as .modal-actions: confirm/prompt footers hold nowrap
+       buttons and can overflow the panel on a narrow viewport. */
+    flex-wrap: wrap;
     justify-content: flex-end;
     gap: var(--space-sm);
     padding: 0 var(--space-lg) var(--space-lg);
@@ -264,7 +303,12 @@
     width: 100%;
     padding: 10px 12px;
     background: var(--bg-tertiary);
-    border: 1px solid var(--border);
+
+    /* WCAG 1.4.11: same boundary as .pcx-dialog-input - the fill is
+       ~1.02-1.23:1 against the dialog panel, and --border only reaches
+       1.06-1.29:1 against the fill. --text-muted clears 3:1 in every theme
+       (5.14-6.41:1) and matches the rest of the form controls. */
+    border: 1px solid var(--text-muted);
     border-radius: var(--radius);
     color: var(--text-primary);
     font-size: var(--text-sm);
@@ -349,28 +393,31 @@
    header -- with its close button -- and the footer actions scrolled out
    of view and the dialog could only be dismissed by scrolling it first.
    The shared .pcx-dialog-panel already avoids this by making only its
-   body scroll. Mirror that here, scoped by :has(.modal-body) so
-   body-less cards (profile, artifact/whiteboard editors) keep their own
+   body scroll. Mirror that here, scoped by the `modal-content-has-body`
+   class stamped by the markup/JS that builds the frame (and re-synced by
+   ui/modal.js on open) so body-less cards (profile, artifact/whiteboard
+   editors) keep their own
    shell rules untouched: the frame becomes a flex column that clips its
    own overflow, header and actions keep their natural height, and the
    body absorbs the remaining height and is the only scroll region.
    `min-height: 0` is what lets the body actually shrink below its
    content size instead of forcing the frame past its max-height.
-   The descendant form is deliberate: the selector budget rejects a child
-   combinator inside :has(), and .modal-content never nests another
-   .modal-content, so `:has(.modal-body)` selects the same frames. */
-.modal .modal-content:has(.modal-body) {
+   The stamped form is deliberate: a descendant :has(.modal-body) scan
+   over every always-loaded modal frame is the expensive shape the
+   selector budget exists to avoid, and the builders already know
+   whether they emit a body when they stamp the frame. */
+.modal .modal-content.modal-content-has-body {
     display: flex;
     flex-direction: column;
     overflow: hidden;
 }
 
-.modal .modal-content:has(.modal-body) > .modal-header,
-.modal .modal-content:has(.modal-body) > .modal-actions {
+.modal .modal-content.modal-content-has-body > .modal-header,
+.modal .modal-content.modal-content-has-body > .modal-actions {
     flex: 0 0 auto;
 }
 
-.modal .modal-content:has(.modal-body) > .modal-body {
+.modal .modal-content.modal-content-has-body > .modal-body {
     flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;

@@ -33,10 +33,11 @@ function blockFor(source, selector) {
     return source.slice(open + 1, close);
 }
 
-test('both passkeys loaders still render the bare .text-danger failure state', () => {
+test('both passkeys loaders still render the .text-danger failure state', () => {
     for (const [name, js] of [['passkeys.js', jsA], ['settings-sessions.js', jsB]]) {
-        const hits = js.match(/<p class="text-danger">Failed to load passkeys\.<\/p>/g) || [];
-        assert.equal(hits.length, 2, `${name}: refused-load and caught-throw branches both render the error copy`);
+        const hits = js.match(/renderPasskeyLoadError\(passkeyList\);/g) || [];
+        assert.equal(hits.length, 2, `${name}: refused-load and caught-throw branches both render the error state`);
+        assert.match(js, /<p class="text-danger">Failed to load passkeys\.<\/p>/, `${name}: failure copy is preserved`);
         assert.match(js, /<p class="text-muted">No passkeys registered yet\.<\/p>/, `${name}: honest empty state stays distinct`);
         assert.match(js, /<p class="text-muted">Passkeys are not supported in this browser\.<\/p>/, `${name}: unsupported state stays distinct`);
     }

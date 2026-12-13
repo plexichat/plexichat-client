@@ -70,6 +70,35 @@
     }
 }
 
+/* Edit Profile form rows: showEditProfileModal() (js/features/profile.js)
+   pairs Custom Status/Status Emoji and Pronouns/Location in
+   `.form-row > .form-group.col` inside #edit-profile-modal, but no rule
+   styled that pair for this modal (only the create-invite and
+   export-transcript modals scope their own .form-row), so the fields
+   stacked full-width at every width instead of sharing the row the markup
+   asks for. Lay them out as those modals do, with min-width: 0 so each
+   field can shrink below its longest placeholder at narrow widths, and
+   stack below 480px so neither field is squeezed. Audit: the regex-builder
+   and AutoMod checkbox .form-rows hold bare .checkbox-labels, which already
+   render on their own lines (.checkbox-label is display:flex), and the
+   server-settings .form-rows carry no .col intent, so the Edit Profile
+   pairs were the one modal form-row with a real defect. */
+#edit-profile-modal .form-row {
+    display: flex;
+    gap: var(--space-md);
+}
+
+#edit-profile-modal .form-row .col {
+    flex: 1;
+    min-width: 0;
+}
+
+@media (width <= 480px) {
+    #edit-profile-modal .form-row {
+        flex-direction: column;
+    }
+}
+
 /* ==================== Profile Content ==================== */
 .profile-content {
     display: flex;
@@ -232,7 +261,7 @@
     color: var(--text-secondary);
     display: block;
     margin-bottom: 4px;
-    overflow-wrap: break-word;
+    overflow-wrap: anywhere;
 }
 
 /* Unset pronouns (or a profile the visibility projection withholds them
@@ -610,4 +639,25 @@
 .profile-status.invisible {
     visibility: visible;
     color: var(--text-muted);
+}
+
+/* Windows High Contrast / `forced-colors: active`: the profile modal's
+   `.profile-status` pill paints its presence state only with an author
+   `color` token - online / idle / dnd in this file, offline in members.css,
+   invisible at the end of this file - and every sibling presence indicator
+   (`.presence-dot`, `.profile-presence-dot`, `.member-status`,
+   `.status-indicator`) already remaps its states to distinct system
+   colours, but this pill did not: forced-colors collapses each author ink
+   to CanvasText, so with a custom status text (formatStatusText shows the
+   custom text instead of the state word) every state read identically.
+   Map each state to the same distinct system inks the sibling dots use for
+   their fills. Normal theming is untouched; this block sits after the
+   invisible rule above so it wins the equal-specificity cascade. */
+@media (forced-colors: active) {
+    .profile-status.online { color: Highlight; }
+    .profile-status.idle { color: LinkText; }
+    .profile-status.dnd { color: ButtonText; }
+
+    .profile-status.offline,
+    .profile-status.invisible { color: GrayText; }
 }

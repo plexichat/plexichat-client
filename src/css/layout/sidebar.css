@@ -69,11 +69,15 @@
    `.active` and `aria-current="page"` (server-list.js). Redraw the selection
    with the Highlight / HighlightText system colours; the normal theme is
    untouched. `background-color` is used instead of the `background` shorthand
-   so a server icon painted as an inline background-image survives. */
+   so a server icon painted as an inline background-image survives. That icon
+   is opaque and covers the Highlight fill, so a CanvasText edge is drawn on
+   top as well: it is the only part of the selection cue that stays visible on
+   a tile with a loaded icon. */
 @media (forced-colors: active) {
     .server-item.active,
     .server-item[aria-current="page"] {
         background-color: Highlight;
+        border: 2px solid CanvasText;
         color: HighlightText;
     }
 }
@@ -96,6 +100,20 @@
     background: var(--accent);
     border: 2px solid var(--bg-primary);
     pointer-events: none;
+}
+
+/* Windows High Contrast / `forced-colors: active`: the activity dot above is
+   filled only with the author `--accent` background, which forced-colors
+   collapses to Canvas, so on an inactive tile the dot lost its solid fill and
+   read as an empty ring against the tile. Remap it to the Highlight fill with
+   a CanvasText edge (the same treatment as `.voice-rec-dot`); on the active
+   tile, whose forced background is also Highlight, the edge is what keeps the
+   dot's disc separate from the tile. Normal themes are untouched. */
+@media (forced-colors: active) {
+    .server-item .activity-dot {
+        background: Highlight;
+        border-color: CanvasText;
+    }
 }
 
 .server-item svg {
@@ -250,6 +268,17 @@
 
 .sidebar-toggle-btn.collapsed svg {
     transform: rotate(180deg);
+}
+
+/* The collapse toggle is the only in-app control that expands a compact rail
+   again, but the broad `.channel-header .icon-btn` hide rule above also
+   matched it (it is one of the header icon buttons): once collapsed, the
+   button vanished and the rail stayed at --channel-sidebar-compact-width until
+   the Appearance setting was changed. Re-show just the toggle; the other
+   header actions stay hidden in compact mode. `.hidden` still wins on mobile
+   and when collapsible mode is off because it is `display: none !important`. */
+.channel-sidebar.compact .channel-header .sidebar-toggle-btn {
+    display: inline-flex;
 }
 
 /* ==================== Channel Header ==================== */
@@ -814,6 +843,26 @@
 
 .server-settings-nav .settings-tab.danger:hover {
     background: color-mix(in srgb, var(--error) 12%, transparent);
+}
+
+/* The Delete Server tab is the one rail tab carrying both `.danger` and
+   `.active` (selectServerSettingsTab toggles `.active` onto whichever tab is
+   selected). `.danger` is declared after `.active` at equal specificity, so
+   its error ink won over the active rule's on-accent ink while `.active`
+   kept the accent fill: --error on --accent lands at ~1.0-2.0:1 across the
+   accent variants (red on the red accent is ~1.0:1), far below AA for the
+   14px label, and the currentcolor inset bar faded with it. Restore the
+   on-accent ink for the combined state at higher specificity; the accent
+   fill and inset bar are untouched, and the danger meaning still reads from
+   the label and the delete panel. On hover the danger tint replaces the
+   accent fill (see `.danger:hover` above), so the companion hover rule puts
+   the error ink back -- the on-accent ink would sit on the dark sidebar. */
+.server-settings-nav .settings-tab.danger.active {
+    color: var(--color-primary-contrast);
+}
+
+.server-settings-nav .settings-tab.danger.active:hover {
+    color: var(--error);
 }
 
 /* Keyboard focus for the server-settings rail tabs. Each `.settings-tab` is a

@@ -4,7 +4,8 @@
  * Extracted from servers.js
  */
 
-import { describeInviteError, setLastJoinError } from './invite-error.js';
+import { describeInviteError, isDefinitiveInviteRefusal, setLastJoinError, takeJoinError } from './invite-error.js';
+import { claimInviteHandling, deadInviteParkingMessage, getSharedInviteProbe, isDeadInviteParked, normalizeInviteCode, parkDeadInvite, releaseInviteHandling } from './join-button-feedback.js';
 
 /** Server template definitions */
 const SERVER_TEMPLATES = {
@@ -62,8 +63,22 @@ async function createServer(name, description, template = 'blank') {
     const templateDef = SERVER_TEMPLATES[template];
     const failedChannels = [];
     if (templateDef && templateDef.channels && templateDef.channels.length > 0) {
+        // A new server already has the backend's default #general channel and
+        // every non-blank template lists one too, so the template used to
+        // create a duplicate. Skip names the server already has; a failed probe
+        // falls back to the old behaviour instead of dropping channels.
+        let existingNames = new Set();
+        if (typeof PlexiAPI.getServerChannels === 'function') {
+            const existing = await PlexiAPI.getServerChannels(result.id);
+            if (Array.isArray(existing)) {
+                existingNames = new Set(existing
+                    .map(ch => String(ch?.name || '').trim().toLowerCase())
+                    .filter(Boolean));
+            }
+        }
         window.showToast('Creating channels from template...', 'info');
         for (const ch of templateDef.channels) {
+            if (existingNames.has(String(ch.name).trim().toLowerCase())) continue;
             const channelResult = await PlexiAPI.createChannel(result.id, {
                 name: ch.name,
                 channel_type: ch.channel_type,
@@ -150,33 +165,81 @@ async function updateServer(serverId, data) {
     return result;
 }
 
+// Module-scoped per-code in-flight set, mirroring the guarded twin in
+// parts/server-membership.js: this redemption path is re-exported via
+// the modules/servers/__init__.js barrel and installs itself as
+// window.joinServer, and its callers (join modal, in-message buttons,
+// both QR scanners, deep-link handleInviteCode) guard only locally, so
+// a cross-entry duplicate (Enter re-submit, QR scan racing an embed
+// click) must not spend a second redeem attempt on the same normalized
+// code. The duplicate resolves null promptly while the first caller
+// owns the toast/selection; a transport rejection still propagates and
+// the entry is released in `finally` so a later retry may redeem again.
+const joinServerInFlight = new Set();
+
 async function joinServer(inviteCode) {
-    const code = inviteCode.replace(/.*\/invite\//, '').trim();
+    // normalizeInviteCode, not a bare prefix strip: a punctuated or
+    // query-carrying form pasted into the join field must redeem the
+    // bare code, exactly as the dead-invite registry keys it.
+    const code = normalizeInviteCode(inviteCode);
+    if (joinServerInFlight.has(code)) return null;
+    joinServerInFlight.add(code);
+    try {
+        const result = await PlexiAPI.joinServer(code);
+        if (result.error) {
+            setLastJoinError(result.error);
+            window.showToast('Failed to join server: ' + describeInviteError(result.error), 'error');
+            return null;
+        }
 
-    const result = await PlexiAPI.joinServer(code);
-    if (result.error) {
-        setLastJoinError(result.error);
-        window.showToast('Failed to join server: ' + describeInviteError(result.error), 'error');
-        return null;
+        setLastJoinError(null);
+        window.showToast('Joined server!', 'success');
+        await window.loadServers();
+        if (result.server_id) window.selectServer(result.server_id);
+        return result;
+    } finally {
+        joinServerInFlight.delete(code);
     }
-
-    setLastJoinError(null);
-    window.showToast('Joined server!', 'success');
-    await window.loadServers();
-    if (result.server_id) window.selectServer(result.server_id);
-    return result;
 }
+
+// Shared per-code in-flight claim (join-button-feedback.js), mirroring
+// the joinServer guard above: this deep-link twin probes the invite,
+// asks for confirmation and then redeems it, and none of that was
+// guarded against a second concurrent invocation for the same
+// normalized code (a re-fired initial-route pass, a duplicate
+// deep-link dispatch, or the parts twin handling the same code).
+// The duplicate returns promptly while the first caller owns the
+// probe/confirm/redeem; a different code may still proceed
+// concurrently, and the claim is released in `finally` so a later
+// retry may handle the code again.
 
 async function handleInviteCode(code) {
     if (!code) return;
 
-    const inviteCode = code.replace(/.*\/invite\//, '').trim();
+    const inviteCode = normalizeInviteCode(code);
+
+    // An invite already parked as dead this session (message button, QR
+    // scan, join modal) must not be re-probed, re-confirmed, or re-redeemed
+    // via a deep link: explain the recorded reason and stop.
+    if (isDeadInviteParked(inviteCode)) {
+        window.showToast(
+            deadInviteParkingMessage(inviteCode) || 'This invite is unavailable. Ask the server owner for a new link.',
+            'error',
+        );
+        return;
+    }
+
+    if (!claimInviteHandling(inviteCode)) return;
 
     try {
-        const invite = await PlexiAPI.getInvite(inviteCode);
+        const invite = await getSharedInviteProbe(inviteCode, (inviteCode) => PlexiAPI.getInvite(inviteCode));
 
         if (invite.error) {
-            window.showToast(describeInviteError(invite.error), 'error');
+            const message = describeInviteError(invite.error);
+            if (isDefinitiveInviteRefusal(invite.error)) {
+                parkDeadInvite(inviteCode, message);
+            }
+            window.showToast(message, 'error');
             return;
         }
 
@@ -189,11 +252,19 @@ async function handleInviteCode(code) {
 
         const confirmJoin = confirm(`Join "${invite.server_name || 'this server'}"?`);
         if (confirmJoin) {
-            await window.joinServer(inviteCode);
+            const result = await window.joinServer(inviteCode);
+            if (!result) {
+                const refusal = takeJoinError();
+                if (isDefinitiveInviteRefusal(refusal)) {
+                    parkDeadInvite(inviteCode, describeInviteError(refusal));
+                }
+            }
         }
     } catch (err) {
         console.error('Error handling invite:', err);
         window.showToast('Failed to process invite', 'error');
+    } finally {
+        releaseInviteHandling(inviteCode);
     }
 }
 

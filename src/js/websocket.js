@@ -254,7 +254,12 @@ var WebSocketManager = window.WebSocketManager || {
         document.addEventListener('visibilitychange', () => {
             if (document.hidden) {
                 this.isTabHidden = true;
-                this.wasConnectedBeforeHide = this.isConnected();
+                // A handshake that is still in flight is live work too: if it
+                // fails while hidden, onClose() returns early and nothing else
+                // would retry on return. Treat it like an open socket so the
+                // show branch resumes the connection instead of stranding it.
+                this.wasConnectedBeforeHide = this.isConnected() ||
+                    Boolean(AppState.ws && AppState.ws.readyState === WebSocket.CONNECTING);
                 // A retry may already be queued for an outage. Clearing it
                 // below used to strand the client offline for good: on return
                 // the handler only reconnected if the socket had been OPEN
@@ -272,8 +277,12 @@ var WebSocketManager = window.WebSocketManager || {
                 this.wasConnectedBeforeHide = false;
                 this.reconnectPendingBeforeHide = false;
                 // Tab became visible again - reconnect if the socket was live
-                // before hiding or an outage retry was in flight.
-                if (resumeReconnect && !this.isConnected()) {
+                // before hiding or an outage retry was in flight. Skip while a
+                // handshake is still in flight: connect() would stack a second
+                // socket on top of it and orphan the first.
+                const connecting = Boolean(
+                    AppState.ws && AppState.ws.readyState === WebSocket.CONNECTING);
+                if (resumeReconnect && !this.isConnected() && !connecting) {
                     console.log('Tab visible again, reconnecting WebSocket...');
                     AppState.wsReconnectAttempts = 0; // Reset attempts for fresh reconnect
                     this.connect();
@@ -376,7 +385,15 @@ var WebSocketManager = window.WebSocketManager || {
                 // De-duplicate replayed events: after a RESUME the server
                 // replays buffered events with s > client_seq, but any event
                 // delivered live during that window is also streamed again.
-                else if (seq != null && seq > 0 && this.lastAppliedSequence &&
+                // RESUMED is exempt: it is a session-boundary marker, not a
+                // replayed data event, and its `s` is the session high-water
+                // mark. On a clean resume (nothing buffered while away) that
+                // mark equals the applied cursor, so the floor check would
+                // drop it and skip the dispatch handler that re-pins Sum
+                // subscriptions the server dropped on disconnect. The floor
+                // still does not advance on RESUMED (see below), so buffered
+                // replays in (floor, M] are delivered normally.
+                else if (t !== 'RESUMED' && seq != null && seq > 0 && this.lastAppliedSequence &&
                          seq <= this.lastAppliedSequence) {
                     break;
                 }
@@ -680,21 +697,42 @@ var WebSocketManager = window.WebSocketManager || {
         if (canBatch) batching.beginStateBatch();
         try {
             for (const item of pending) {
-                this.handleDispatch(item.eventType, item.data);
+                // Collect before dispatch: a presence handler can apply the new
+                // status and then throw on a later UI step, and the dot still
+                // has to be patched from the state that was applied.
                 if (item.eventType === 'PRESENCE_UPDATE' && item.data && item.data.user_id != null) {
                     presenceIds.add(String(item.data.user_id));
+                }
+                // Isolate each frame. The whole burst is drained in one
+                // microtask, so a single handler that throws (malformed
+                // payload, UI module bug) used to abort the loop: every later
+                // typing/unread/presence frame in the same burst was silently
+                // dropped and the microtask rejected unhandled. The
+                // synchronous path is already isolated per frame by
+                // onMessage's try/catch; the batched path keeps the same
+                // contract - every handler still runs, only the timing is
+                // coalesced.
+                try {
+                    this.handleDispatch(item.eventType, item.data);
+                } catch (err) {
+                    console.error('[WebSocket] dispatch failed for', item.eventType, err);
                 }
                 if (batching && typeof batching.markStateDirty === 'function') {
                     batching.markStateDirty(scopeForEvent(item.eventType, item.data));
                 }
             }
-            // All handlers have now written the new presence into AppState.
-            // Patch the affected dots once instead of once per frame, and never
-            // rebuild a message row for a status flip.
-            if (presenceIds.size && messageState && typeof messageState.refreshMessagePresences === 'function') {
-                messageState.refreshMessagePresences(presenceIds);
-            }
         } finally {
+            // All handlers have run (or failed in isolation). Patch the
+            // affected dots once instead of once per frame, and never rebuild
+            // a message row for a status flip. A failing patch must not skip
+            // the batch close below.
+            if (presenceIds.size && messageState && typeof messageState.refreshMessagePresences === 'function') {
+                try {
+                    messageState.refreshMessagePresences(presenceIds);
+                } catch (err) {
+                    console.warn('[WebSocket] presence dot refresh failed:', err);
+                }
+            }
             if (canBatch) batching.endStateBatch();
         }
         return pending.length;
@@ -836,7 +874,7 @@ var WebSocketManager = window.WebSocketManager || {
 
         modal.innerHTML = `
             <div class="modal-overlay"></div>
-            <div class="modal-content modal-warning">
+            <div class="modal-content modal-warning modal-content-has-body">
                 <div class="modal-header">
                     <h2>Security Precaution</h2>
                 </div>
@@ -1022,11 +1060,10 @@ var WebSocketManager = window.WebSocketManager || {
         return AppState.ws && AppState.ws.readyState === WebSocket.OPEN;
     },
 
-    updatePresence(status, customStatus = null, customEmoji = null) {
-        this.send({
-            op: WS_OPCODES.PRESENCE_UPDATE,
-            d: { status, custom_status: customStatus, custom_emoji: customEmoji }
-        });
+    updatePresence(status, customStatus = null, customEmoji = null, customStatusExpiry = null) {
+        const d = { status, custom_status: customStatus, custom_emoji: customEmoji };
+        if (customStatusExpiry) d.custom_status_expiry = customStatusExpiry;
+        this.send({ op: WS_OPCODES.PRESENCE_UPDATE, d });
     },
 
     /**
@@ -1259,7 +1296,7 @@ var WebSocketManager = window.WebSocketManager || {
         const docsUrl = escapeAttribute(sanitizeUrl(`${serverUrl}/docs`));
         modal.innerHTML = `
             <div class="modal-overlay"></div>
-            <div class="modal-content modal-warning">
+            <div class="modal-content modal-warning modal-content-has-body">
                 <div class="modal-header">
                     <h2><i class="ph ph-warning"></i> Connection Issue</h2>
                 </div>

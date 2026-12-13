@@ -408,8 +408,11 @@ body.hide-timestamps:not(.mobile-layout) .message:focus-visible .message-hover-t
   padding-bottom: 1px;
 }
 
-/* Give the last row of a group room before the next author */
-.message-compact:not(:has(+ .message-compact)) {
+/* Give the last row of a group room before the next author. The
+   `message-compact-group-last` class is stamped by the message renderers
+   (message-grouping.js) instead of a :not(:has(+ ...)) lookup, which
+   re-scanned siblings on every style recalculation in the hot list. */
+.message-compact-group-last {
   padding-bottom: 10px;
   margin-bottom: 2px;
 }
@@ -464,9 +467,16 @@ body.hide-timestamps:not(.mobile-layout) .message:focus-visible .message-hover-t
   opacity: 1 !important;
 }
 
-body.compact-mode .message {
-  padding-top: 6px;
-  padding-bottom: 6px;
+/* Compact mode trims the padding around the smaller 32px avatar column.
+   Grouped continuation rows already collapse to 1-10px through the
+   .message-compact rules above, and system notes keep their 1px rhythm; a
+   bare `body.compact-mode .message` rule outranks both at (0,2,1) and
+   re-inflated them back to the 6px base, so the density toggle only ever
+   shrank the avatar. Scope it to full author rows and make it actually
+   tighter than the base padding. */
+body.compact-mode .message:not(.message-compact, .message-system) {
+  padding-top: var(--space-3xs);
+  padding-bottom: var(--space-3xs);
 }
 
 body.compact-mode .message-avatar,
@@ -481,11 +491,22 @@ body.compact-mode .message-avatar {
   min-height: 32px;
 }
 
-/* ==================== Scroll to Bottom Button ==================== */
+/* ==================== Scroll to Bottom Button ====================
+   Anchored to the message pane, not the viewport. The control is appended
+   inside .messages-container (the scrollport), which already ends where the
+   composer begins and sits between the sidebars. `position: fixed` with a
+   magic 100px/40px offset ignored all of that: it floated over the composer
+   as soon as the input grew (multi-line draft, reply/edit indicator) and on
+   mobile it landed on top of the composer above the bottom nav, and it
+   painted over the members sidebar when that was open. Sticky keeps it
+   pinned above the composer while scrolling, inside the pane, at every
+   width, without measuring anything. */
 .scroll-to-bottom-btn {
-  position: fixed;
-  bottom: 100px;
-  right: 40px;
+  position: sticky;
+  bottom: var(--space-md);
+  width: max-content;
+  margin-left: auto;
+  margin-right: var(--space-md);
   background: var(--bg-secondary);
   color: var(--text-primary);
   border: 1px solid var(--border);
@@ -642,6 +663,12 @@ body.compact-mode .message-avatar {
 
 
 .reply-preview {
+  /* Flex child of .message-reply-ref beside the fixed-size .reply-icon.
+     `white-space: nowrap` makes its automatic minimum size the whole
+     unbroken excerpt, so without `min-width: 0` the ellipsis below was a
+     dead declaration and a long quoted body overflowed the message column
+     (same treatment as .reply-author). */
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -671,6 +698,14 @@ body.compact-mode .message-avatar {
 .message-text p { margin: 0 0 6px; }
 .message-text p:last-child { margin-bottom: 0; }
 .message-text ul, .message-text ol { margin: 4px 0; padding-left: 22px; }
+
+/* base/reset.css clears the UA markers for every list (the app's nav lists
+   draw their own affordances), but markdown lists are content: without these
+   rules a rendered `- item` / `1. item` loses its bullet or number in every
+   theme and an ordered list reads as a run of paragraphs. Restore the native
+   marker per list type, scoped to message text. */
+.message-text ul { list-style: disc; }
+.message-text ol { list-style: decimal; }
 .message-text li { margin: 2px 0; }
 
 .message-text blockquote {
@@ -776,6 +811,22 @@ body.compact-mode .message-avatar {
 .message.show-actions .message-actions {
   display: flex;
   gap: 2px;
+}
+
+/* Keyboard focus for the hover-toolbar buttons (Add Reaction, Reply,
+   Edit, Delete). They had no component-level rule, so they relied on the
+   global reset outline (2px wide at a 2px offset, reaching 4px out) -
+   but the toolbar packs them at a 2px gap with only 4px of padding:
+   the next button paints over a focused button's right arm (its band
+   spans 2-4px out, exactly where the sibling begins), and the top and
+   bottom arms just touch the toolbar border. Draw the same 2px --ring
+   marker as an inset shadow inside the button instead (the emoji-tab /
+   emoji-item treatment for the same clipped geometry): layout-neutral,
+   it cannot be covered or clipped, and the global forced-colors
+   outline (!important) still wins once shadows are stripped. */
+.message-actions .icon-btn:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--ring, var(--accent));
 }
 
 /* ==================== Reactions ====================
@@ -1274,14 +1325,14 @@ body.compact-mode .message-avatar {
   background: var(--bg-hover);
 }
 
+/* The shared `.poll-option-results, .poll-option-choice, .poll-option-button`
+   block below re-declares display/padding/border/background/border-radius
+   for this row at the same specificity, so those five declarations were
+   dead in this first block; only the layout/ink this block uniquely owns
+   remains. */
 .poll-option-choice {
-  display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  background: var(--bg-secondary);
-  border-radius: var(--radius-sm);
   color: var(--text-primary);
 }
 
@@ -1290,13 +1341,8 @@ body.compact-mode .message-avatar {
 }
 
 .poll-option-results {
-  display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  background: var(--bg-secondary);
-  border-radius: var(--radius-sm);
 }
 
 .message-poll {
@@ -1309,11 +1355,17 @@ body.compact-mode .message-avatar {
   box-shadow: 0 4px 15px rgb(0, 0, 0, 0.15);
 }
 
+/* Poll question and option labels are user-controlled text. A single
+   unbroken token (URL, hash, base64) kept its min-content width: in the flex
+   `.poll-option-header` it widened `.message-poll` past the message column
+   and was unreachable at ~320px (WCAG 1.4.10). Let the text shrink and break
+   long tokens; word-spaced text is laid out exactly as before. */
 .poll-question {
   font-weight: 600;
   font-size: var(--text-base);
   margin-bottom: 6px;
   color: var(--text-primary);
+  overflow-wrap: anywhere;
 }
 
 .poll-meta {
@@ -1372,6 +1424,7 @@ body.compact-mode .message-avatar {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
   margin-bottom: 8px;
   position: relative;
   z-index: 2;
@@ -1380,12 +1433,15 @@ body.compact-mode .message-avatar {
 .poll-option-text {
   font-size: var(--text-sm);
   font-weight: 500;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .poll-option-count {
   font-size: var(--text-xs);
   color: var(--text-muted);
   font-weight: 600;
+  flex: 0 0 auto;
 }
 
 .poll-bar {
@@ -1404,14 +1460,9 @@ body.compact-mode .message-avatar {
   transition: width 0.6s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.poll-option-results.poll-option-selected,
-.poll-option-choice.selected,
-.poll-option-button.selected {
+.poll-option-results.poll-option-selected {
   border-color: var(--accent);
   background: var(--surface-selected) !important;
-}
-
-.poll-option-results.poll-option-selected {
   border-left-width: 4px;
 }
 
@@ -1731,6 +1782,20 @@ body.compact-mode .message-avatar {
   animation: typingBounce 1.4s infinite ease-in-out both;
 }
 
+/* Without an offset every dot runs the same loop on the same clock, so the
+   trio pulses in unison and reads as one blinking blob rather than a typing
+   wave. The canonical `.pcx-dots` group (utilities/animations.css) already
+   staggers its second and third dots; mirror those offsets here. The delay
+   only shifts each dot's timeline -- geometry, keyframes and the
+   reduced-motion cancel are untouched. */
+.typing-dots span:nth-child(2) {
+  animation-delay: 0.18s;
+}
+
+.typing-dots span:nth-child(3) {
+  animation-delay: 0.36s;
+}
+
 @keyframes typingBounce {
   0%, 80%, 100% { transform: scale(0.6); opacity: 0.5; }
   40% { transform: scale(1); opacity: 1; }
@@ -1868,15 +1933,20 @@ body.compact-mode .message-avatar {
   border-color: var(--border);
 }
 
+/* White on the dark-theme --success/--danger fills sits at ~2.15:1 /
+   ~3.43:1 (sunset included) -- below AA for the bot-button labels. Use the
+   theme-aware page ink instead, as .btn-success / .btn-accept do: near-black
+   on the dark semantic fills and near-white on the light theme's darkened
+   fills, clearing AA in both directions. */
 .interaction-button.style-3 {
   background: var(--success);
-  color: white;
+  color: var(--bg-primary);
   border-color: var(--success);
 }
 
 .interaction-button.style-4 {
   background: var(--danger);
-  color: white;
+  color: var(--bg-primary);
   border-color: var(--danger);
 }
 
@@ -2181,6 +2251,19 @@ body.compact-mode .message-avatar {
   display: flex;
   gap: 8px;
   flex-shrink: 0;
+
+  /* Cap the group at the card width, as `.bot-actions` /
+     `.request-actions` (servers.css) do: `flex-shrink: 0` sizes it to
+     its max-content (Edit + Token + Delete on one line), so without a
+     cap -- and without `flex-wrap` -- at card widths narrower than
+     that triple the nowrap `.btn` labels paint past the card instead
+     of stacking inside it. The cap is invisible at wider widths,
+     where max-content is below it, and `justify-content: flex-end`
+     (a no-op at max-content) keeps each internally wrapped button
+     right-aligned like the dropped line in settings.css. */
+  flex-wrap: wrap;
+  max-width: 100%;
+  justify-content: flex-end;
 }
 
 /* Bot profile form */

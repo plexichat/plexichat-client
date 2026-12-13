@@ -188,6 +188,9 @@ function setupDeleteAccount() {
         form.reset();
         if (error) error.textContent = '';
         clearFieldError('delete-password', 'delete-account-error');
+        // A generic rejection flags both credential fields; reopening must
+        // not leave the 2FA code stale-flagged against the cleared alert.
+        clearFieldError('delete-2fa-code', 'delete-account-error');
         if (twofaGroup) {
             const user = window.currentUser || window.AppState?.currentUser || null;
             twofaGroup.style.display = user?.totp_enabled ? 'block' : 'none';
@@ -207,22 +210,49 @@ function setupDeleteAccount() {
         submitBtn.setAttribute('aria-busy', 'true');
         submitBtn.textContent = 'Scheduling Deletion...';
         if (error) error.textContent = '';
-        // A retry must not keep the password flagged invalid or described by
-        // a stale error from the previous failed attempt.
+        // A retry must not keep either credential flagged invalid or
+        // described by a stale error from the previous failed attempt.
         clearFieldError('delete-password', 'delete-account-error');
+        clearFieldError('delete-2fa-code', 'delete-account-error');
 
         try {
             const result = await PlexiAPI.deleteAccount(password, code || null);
             if (result.error) {
-                let errorMsg = result.error.message;
-                if (result.error.code === 401) errorMsg = 'Invalid password or 2FA code';
-                else if (result.error.code === 400) errorMsg = 'Validation failed: ' + result.error.message;
-                // Validation failures belong to the credential field: flag
-                // it, link the alert via aria-describedby, announce and move
-                // focus there instead of leaving focus on the submit button.
-                // The sibling delete form (settings/account/delete.js) and
-                // the other forms in this module use the same contract.
-                flagFieldError('delete-password', 'delete-account-error', errorMsg);
+                const serverMessage = String(result.error.message || '');
+                const namesBoth = /password or (?:2fa )?code/i.test(serverMessage);
+                const namesPassword = /incorrect password|invalid password/i.test(serverMessage);
+                const namesCode = /invalid (?:2fa )?code|2fa code required/i.test(serverMessage);
+                // A credential rejection must flag the field it actually
+                // names (WCAG 3.3.1), like the disable-2FA gate: its 401s are
+                // distinguishable ("Invalid password" vs "Invalid 2FA code"),
+                // while this route collapses both into one generic
+                // "Invalid password or 2FA code" (400 from the current
+                // server, 401 from older ones). Flagging the password for
+                // every rejection -- including a code-only 401, a 429 or a
+                // 500 whose credentials may be correct -- sent the user to
+                // fix the wrong field. The sibling delete form
+                // (settings/account/delete.js) uses the same contract: a
+                // generic rejection flags both fields and focuses the
+                // first; non-credential failures stay banner-only.
+                const isCredentialRejection = result.error.code === 401
+                    || (result.error.code === 400 && (namesBoth || namesPassword || namesCode));
+                if (isCredentialRejection) {
+                    if (namesPassword && !namesCode && !namesBoth) {
+                        const errorMsg = 'Invalid password';
+                        flagFieldError('delete-password', 'delete-account-error', errorMsg);
+                    } else if (namesCode && !namesPassword && !namesBoth) {
+                        flagFieldError('delete-2fa-code', 'delete-account-error', 'Invalid 2FA code');
+                    } else {
+                        const errorMsg = 'Invalid password or 2FA code';
+                        flagFieldError('delete-2fa-code', 'delete-account-error', errorMsg);
+                        flagFieldError('delete-password', 'delete-account-error', errorMsg);
+                    }
+                } else {
+                    const bannerMsg = result.error.code === 400
+                        ? 'Validation failed: ' + result.error.message
+                        : result.error.message;
+                    if (error) error.textContent = bannerMsg;
+                }
                 submitBtn.disabled = false;
                 submitBtn.removeAttribute('aria-busy');
                 submitBtn.textContent = 'Confirm Deletion';
@@ -235,7 +265,11 @@ function setupDeleteAccount() {
                 }, 2000);
             }
         } catch {
-            flagFieldError('delete-password', 'delete-account-error', 'Failed to schedule deletion.');
+            // A network failure never reached credential validation, so the
+            // password may be correct: stay banner-only like the
+            // settings/account/delete.js copy instead of flagging (and
+            // focusing) #delete-password for a transport failure.
+            if (error) error.textContent = 'Failed to schedule deletion. Please try again.';
             submitBtn.disabled = false;
             submitBtn.removeAttribute('aria-busy');
             submitBtn.textContent = 'Confirm Deletion';
@@ -281,6 +315,10 @@ function setupAvatar() {
         if (!file) return;
         // A fresh pick clears any stale invalid state left by a rejected file.
         clearFieldError('avatar-input', 'avatar-input-error');
+        // An upload rejection in the preview modal leaves the same picker
+        // linked to #avatar-error; a new file must clear that state too
+        // before the reused modal reopens (settings/profile/index.js does).
+        clearFieldError('avatar-input', 'avatar-error');
         if (file.size > 5 * 1024 * 1024) {
             const message = 'Avatar must be less than 5MB';
             flagFieldError('avatar-input', 'avatar-input-error', message);
@@ -574,7 +612,17 @@ async function setupDataExport() {
                 let msg = result.error.message || 'Failed to submit request';
                 if (result.error.code === 429) msg = 'You can only request one export every 24 hours. Please try again later.';
                 else if (result.error.code === 403) msg = 'Incorrect password. Please try again.';
-                flagFieldError('data-export-password', 'data-export-error', msg);
+                // Only a 403 names the password field. A 429 (rate limit),
+                // 400 or 500 may follow a correct password, so flagging
+                // #data-export-password for every rejection sent the user
+                // to fix the wrong field (WCAG 3.3.1) -- the
+                // settings/account/data-export.js copy already stays
+                // banner-only for those; mirror it here.
+                if (result.error.code === 403) {
+                    flagFieldError('data-export-password', 'data-export-error', msg);
+                } else if (error) {
+                    error.textContent = msg;
+                }
                 submitBtn.disabled = false;
                 submitBtn.removeAttribute('aria-busy');
                 modal?.removeAttribute?.('aria-busy');
@@ -585,7 +633,9 @@ async function setupDataExport() {
             modal.classList.add('hidden');
             await refreshList();
         } catch {
-            flagFieldError('data-export-password', 'data-export-error', 'Failed to submit request');
+            // A transport failure says nothing about the password: stay
+            // banner-only like the settings/account/data-export.js copy.
+            if (error) error.textContent = 'Failed to submit request';
             submitBtn.disabled = false;
             submitBtn.removeAttribute('aria-busy');
             modal?.removeAttribute?.('aria-busy');

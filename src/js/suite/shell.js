@@ -44,6 +44,10 @@ import {
     getSuiteAppManifest,
     PLEXISUITE_APP_MANIFESTS,
 } from './registry/app-manifests.js';
+import {
+    registerHistoryDismiss,
+    unregisterHistoryDismiss,
+} from '../ui/history-dismiss.js';
 
 // Every shell-originated status change goes through one live region.
 let lastAnnouncedAppId = undefined;
@@ -174,6 +178,14 @@ function wireAppPicker() {
     const close = (restoreFocus = false) => {
         picker.classList.add('hidden');
         button.setAttribute('aria-expanded', 'false');
+        // Drop the Back guard on every close path (Escape, toggle, outside
+        // click, tile pick): its marker entry is popped without replaying
+        // navigation. On a Back dismissal the guard has already cleared the
+        // registry, so this is a no-op there. Tile picks navigate BEFORE
+        // close() (see tile handlers) so the guard's sync() sees the new
+        // route entry above the marker and leaves it alone instead of
+        // popping back over it.
+        unregisterHistoryDismiss('suite-app-picker');
         if (restoreFocus) button.focus();
     };
 
@@ -204,8 +216,22 @@ function wireAppPicker() {
             label.textContent = manifest.label;
             tile.append(glyph, label);
             tile.addEventListener('click', () => {
-                close();
+                // Plexichat leaves the suite document for a real page load.
+                // close() pops the picker's history marker with history.back(),
+                // and starting the load in the same task let that pop cancel
+                // it, stranding the page on its old suite route. Close first
+                // and load once the pop has been processed, so the marker
+                // leaves no extra entry behind.
+                if (id === 'plexichat') {
+                    close();
+                    setTimeout(() => openSuiteApp(id), 0);
+                    return;
+                }
+                // Navigate first: openSuiteHome pushes the new route entry
+                // synchronously, so close()'s guard unregister sees a
+                // non-marker current entry and does not pop over the pick.
                 openSuiteApp(id);
+                close();
             });
             row.appendChild(tile);
         }
@@ -261,8 +287,18 @@ function wireAppPicker() {
             text.append(label, full);
             tile.append(icon, text);
             tile.addEventListener('click', () => {
-                close();
+                // Same full-load case as refreshRecentSection: the marker
+                // pop must settle before the load starts, or history.back()
+                // cancels it.
+                if (manifest.id === 'plexichat') {
+                    close();
+                    setTimeout(() => openSuiteApp(manifest.id), 0);
+                    return;
+                }
+                // Navigate first, as in refreshRecentSection: the pushed
+                // route entry shields the pick from the marker cleanup pop.
                 openSuiteApp(manifest.id);
+                close();
             });
             grid.appendChild(tile);
         }
@@ -275,8 +311,10 @@ function wireAppPicker() {
         home.type = 'button';
         home.textContent = 'Suite home';
         home.addEventListener('click', () => {
-            close();
+            // Navigate first (synchronous pushState in openSuiteHome), then
+            // close, so the Back-guard cleanup cannot pop over the home route.
             if (typeof window.openSuiteHome === 'function') void window.openSuiteHome();
+            close();
         });
         const settings = document.createElement('a');
         settings.href = '/settings';
@@ -298,6 +336,10 @@ function wireAppPicker() {
         if (picker.classList.contains('hidden')) {
             picker.classList.remove('hidden');
             button.setAttribute('aria-expanded', 'true');
+            // Arm the Back guard on reveal: Back closes the picker (restoring
+            // focus like Escape, via close(true)) instead of replaying the
+            // suite hash route underneath it. close() unregisters.
+            registerHistoryDismiss('suite-app-picker', () => close(true));
             pickerNav.focusFirst();
         } else {
             close();
@@ -515,6 +557,10 @@ function wireSettingsMenu() {
     setDisclosure(button, menu, false, { role: 'menu' });
     const close = (restoreFocus = false) => {
         const focusInside = menu.contains(document.activeElement);
+        // Drop the Back guard on every close path (Escape, toggle, outside
+        // click, item pick): the marker cleanup pop replays no navigation.
+        // On a Back dismissal the guard already cleared the registry.
+        unregisterHistoryDismiss('suite-settings-menu');
         menu.classList.add('hidden');
         setDisclosure(button, menu, false, { role: 'menu' });
         if (settingsRowRoving) {
@@ -526,6 +572,10 @@ function wireSettingsMenu() {
     const open = () => {
         menu.classList.remove('hidden');
         setDisclosure(button, menu, true, { role: 'menu' });
+        // Arm the Back guard on reveal: Back closes the menu (focus returns
+        // to the trigger like Escape, via close(true)) instead of replaying
+        // the suite hash route underneath it. close() unregisters.
+        registerHistoryDismiss('suite-settings-menu', () => close(true));
         const first = settingsMenuItems()[0];
         if (!first) return;
         if (settingsRowRoving) {

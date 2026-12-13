@@ -132,7 +132,7 @@ test('close and icon buttons suppress inherited underlines and borders', () => {
 test('theme-next modal headers with a close control have no underline rule', () => {
     const header = ruleFor(
         BUTTONS,
-        'body.theme-next .modal-header:has(.close-btn, .icon-btn, .modal-close)',
+        'body.theme-next .modal-header.modal-header-has-close',
     );
     assert.equal(header.get('border-bottom'), '0');
 });

@@ -257,13 +257,22 @@ function _getCached(key, opts = {}) {
  * Unlike _getCached this never deletes the entry, so the ETag revalidation
  * path can still answer a 304 from the stale body after the fresh-cache check
  * has run its deleting lookup.
+ *
+ * `clone: false` returns the cached snapshot itself (treated as immutable).
+ * It exists for callers that only need to HOLD the body until a conditional
+ * response arrives: cloning eagerly there charged a full top-level copy to
+ * every warm GET, even the ones answered from the fresh cache or by a 200.
+ * Such a caller must clone before handing the value to anyone who could
+ * mutate it.
  * @param {string} key
+ * @param {{deepClone?: boolean, clone?: boolean}} [opts]
  * @returns {*|null}
  */
 function _peekCached(key, opts = {}) {
     const cached = _cache.get(key);
     if (!cached) return null;
     _touchCache(key);
+    if (opts.clone === false) return cached.data;
     return (opts.deepClone ? _deepCloneCachedValue : _cloneCachedValue)(cached.data);
 }
 
@@ -611,6 +620,7 @@ export {
     configureCacheTTL,
     _getCached,
     _peekCached,
+    _cloneCachedValue,
     _setCache,
     _setEtagCache,
     _getEtagCache,

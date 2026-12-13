@@ -96,19 +96,33 @@ function discoverModules(root) {
 // whose import already ran against a different window.
 let sweep = 0;
 
+// Import a bounded number of unrelated modules at once. The sweep cares about
+// each module's own import graph, not about the order modules are visited, so
+// overlapping them lets V8 compile and link in parallel instead of paying that
+// cost once per module -- the sequential sweep measured ~5s of nominal work and
+// tripped the 5s slow-test ceiling whenever the runner was busy. Failures keep
+// their file order because each import writes back to its own slot.
+const IMPORT_CONCURRENCY = 8;
+
 async function importAll(files) {
-    const failures = [];
-    for (const file of files) {
-        const specifier = `${pathToFileURL(file).href}?import-safety=${sweep}`;
-        try {
-            await import(specifier);
-        } catch (err) {
-            failures.push(
-                `${relative(SRC_JS, file)}: ${err?.name ?? 'Error'}: ${err?.message ?? err}`,
-            );
+    const failures = new Array(files.length).fill(null);
+    let next = 0;
+    const worker = async () => {
+        while (next < files.length) {
+            const index = next;
+            next += 1;
+            const file = files[index];
+            const specifier = `${pathToFileURL(file).href}?import-safety=${sweep}`;
+            try {
+                await import(specifier);
+            } catch (err) {
+                failures[index] =
+                    `${relative(SRC_JS, file)}: ${err?.name ?? 'Error'}: ${err?.message ?? err}`;
+            }
         }
-    }
-    return failures;
+    };
+    await Promise.all(Array.from({ length: Math.min(IMPORT_CONCURRENCY, files.length) }, worker));
+    return failures.filter((failure) => failure !== null);
 }
 
 test('every client module imports in a browser-like environment', async () => {

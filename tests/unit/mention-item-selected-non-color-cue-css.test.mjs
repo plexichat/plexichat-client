@@ -10,9 +10,11 @@
  * which row the arrow keys had highlighted.
  *
  * The fix adds an inset left bar via box-shadow on `.mention-item.selected`:
- * a persistent shape cue independent of hue. Original colour tokens are
- * untouched. This test reads the stylesheet as text only (scalar/boolean
- * assertions, no DOM or deep diffs).
+ * a persistent shape cue independent of hue. The accent fill is untouched;
+ * the ink was later switched from literal white to the canonical
+ * on-accent token for AA (see the contrast regression test). This test
+ * reads the stylesheet as text only (scalar/boolean assertions, no DOM
+ * or deep diffs).
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -27,7 +29,7 @@ const js = readFileSync(
     'utf8',
 );
 
-const CUE = 'box-shadow: inset 3px 0 0 var(--color-primary-contrast, #fff)';
+const CUE = 'box-shadow: inset 3px 0 0 var(--color-primary-contrast, #000)';
 
 /** Declaration body for an exact selector prelude (brace-balanced, grouped-safe). */
 function ruleFor(selector) {
@@ -70,12 +72,17 @@ function accentSelectedRule() {
     throw new Error('accent .mention-item.selected rule not found');
 }
 
-test('highlighted mention keeps its original colour tokens (no restyle)', () => {
+test('highlighted mention keeps its accent fill and AA ink', () => {
     const sel = accentSelectedRule();
     assert.equal(sel.includes('background: var(--accent)'), true,
         'the accent fill must stay untouched');
-    assert.equal(sel.includes('color: white'), true,
-        'the white ink must stay untouched');
+    // Was literal white (1.69:1-2.92:1 on --accent in every theme); the
+    // on-accent ink now clears AA -- see
+    // mention-selected-accent-ink-contrast-css.test.mjs.
+    assert.equal(sel.includes('color: var(--color-primary-contrast)'), true,
+        'the ink must be the canonical on-accent token, not literal white');
+    assert.equal(sel.includes('color: white'), false,
+        'literal white must not return');
 });
 
 test('highlighted mention exposes an inset left bar as a non-colour cue', () => {

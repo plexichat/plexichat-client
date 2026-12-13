@@ -9,16 +9,13 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import {
   fillKeyActivates,
   fillTargetBelow,
   labelFillHandle,
 } from '../../src/js/suite/apps/plexisum/workspace/fill-keyboard.js';
+import { workspaceGridSource } from './helpers/workspace-grid-source.mjs';
 
-function src(rel) {
-  return readFileSync(new URL('../../' + rel, import.meta.url), 'utf8');
-}
 
 function mockHandle(initialAttrs = {}) {
   const attrs = { ...initialAttrs };
@@ -72,7 +69,7 @@ test('labelFillHandle tolerates a missing element', () => {
 });
 
 test('the grid wires keyboard fill onto the handle alongside the pointer drag', () => {
-  const code = src('src/js/suite/apps/plexisum/workspace/grid.js');
+  const code = workspaceGridSource();
   assert.equal(code.includes("from './fill-keyboard.js'"), true, 'imports the shared helper');
   assert.equal((code.match(/labelFillHandle\(handle,/g) || []).length === 1, true, 'handle is labelled with a tab stop');
   assert.equal(code.includes("handle.setAttribute('tabindex', '-1')"), false, 'handle no longer removed from tab order');

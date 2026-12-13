@@ -1,7 +1,9 @@
 /**
  * WCAG 1.4.1 (Use of Color) regression for the settings toggle's disabled state.
  *
- * `.toggle:has(input:disabled)` used to contain only `cursor: not-allowed`:
+ * `.toggle.toggle-disabled` (stamped by the settings code that disables
+ * the switch; formerly a `:has(input:disabled)` scan) used to contain
+ * only `cursor: not-allowed`:
  * the label text kept its enabled ink and the only other cue was a literal
  * `opacity: 0.5` on the sibling `.toggle-slider`, which is neither token-backed
  * nor a non-colour cue. Sibling disabled controls already carry dashed edge
@@ -48,7 +50,7 @@ function ruleBody(source, selector) {
 const INPUTS_CSS = headBlob('src/css/components/inputs.css');
 const RESET_CSS = headBlob('src/css/base/reset.css');
 
-const DISABLED_TOGGLE = '.toggle:has(input:disabled)';
+const DISABLED_TOGGLE = '.toggle.toggle-disabled';
 const SLIDER_DISABLED = '.toggle input:disabled + .toggle-slider';
 
 test('disabled toggle label still advertises the state with not-allowed', () => {

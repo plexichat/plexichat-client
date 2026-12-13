@@ -55,6 +55,10 @@ import {
 } from '../../../ui/modal.js';
 
 import {
+  resetServerSettingsFormState,
+} from './server-settings-form-reset.js';
+
+import {
   applyServerSettingsTabSemantics,
   resolveServerSettingsTabIndex,
   selectServerSettingsTab,
@@ -189,7 +193,7 @@ function openServerSettings(server) {
                                 </div>
                                 <div class="error-message" id="server-settings-error"></div>
                                 <div class="form-actions">
-                                    <button type="submit" class="btn btn-primary">Save Changes</button>
+                                    <button type="submit" class="btn btn-primary" id="save-server-settings-btn">Save Changes</button>
                                 </div>
                             </form>
                         </div>
@@ -373,7 +377,6 @@ function openServerSettings(server) {
                         <div class="settings-panel" id="panel-automod">
                             <h2>AutoMod</h2>
                             <p class="settings-description">Automatically moderate content in your server with configurable filters, spam detection, and AI moderation.</p>
-                            
                             <div class="automod-header">
                                 <button class="btn btn-primary" id="create-automod-rule-btn">Add Rule</button>
                             </div>
@@ -744,13 +747,11 @@ function openServerSettings(server) {
             panels: [...modal.querySelectorAll('.settings-panel')],
             dividers: [...modal.querySelectorAll('.settings-divider')],
         });
-        
         // Setup event handlers
         modal.querySelector('.modal-overlay').addEventListener('click', () => closeModal('server-settings-modal'));
         modal.querySelectorAll('[data-close]').forEach(btn => {
             btn.addEventListener('click', () => closeModal('server-settings-modal'));
         });
-        
         // ESC key to close
         document.addEventListener('keydown', (e) => {
             if (e.key === 'Escape' && !modal.classList.contains('hidden')) {
@@ -831,6 +832,12 @@ function openServerSettings(server) {
 
         modal.querySelector('#server-settings-form').addEventListener('submit', async (e) => {
             e.preventDefault();
+            const saveBtn = document.getElementById('save-server-settings-btn');
+            // Enter in a field (or a double click) dispatches submit even while
+            // the button is disabled, so the disabled state alone is not a
+            // guard: a second write could start and its slower response could
+            // overwrite the newer values.
+            if (saveBtn?.disabled) return;
             const serverId = modal.dataset.serverId;
             const name = document.getElementById('edit-server-name').value.trim();
             const description = document.getElementById('edit-server-description').value.trim();
@@ -852,16 +859,39 @@ function openServerSettings(server) {
                 return;
             }
             const maxReactions = maxReactionsValidation.value;
-            
-            const result = await updateServer(serverId, { 
-                name, 
-                description: description || null,
-                verification_level: verificationLevel,
-                default_message_notifications: defaultNotifications,
-                max_reactions_per_message: maxReactions
-            });
-            if (result) {
-                window.showToast('Server settings saved', 'success');
+
+            if (saveBtn) {
+                saveBtn.disabled = true;
+                saveBtn.setAttribute('aria-busy', 'true');
+            }
+            try {
+                const result = await updateServer(serverId, { 
+                    name, 
+                    description: description || null,
+                    verification_level: verificationLevel,
+                    default_message_notifications: defaultNotifications,
+                    max_reactions_per_message: maxReactions
+                });
+                if (result) {
+                    window.showToast('Server settings saved', 'success');
+                }
+            } catch (err) {
+                // request() throws on a transport failure; updateServer only
+                // reports resolved {error} responses, so an uncaught rejection
+                // left the user with no feedback at all.
+                const reason = typeof err?.message === 'string' ? err.message.trim() : '';
+                const message = 'Failed to save server settings: ' + (reason || 'request failed');
+                if (error) {
+                    error.textContent = message;
+                    error.setAttribute('role', 'alert');
+                    error.setAttribute('aria-live', 'assertive');
+                }
+                window.showToast(message, 'error');
+            } finally {
+                if (saveBtn) {
+                    saveBtn.disabled = false;
+                    saveBtn.removeAttribute('aria-busy');
+                }
             }
         });
         
@@ -931,6 +961,11 @@ function openServerSettings(server) {
 
         // Channel settings save button
         modal.querySelector('#save-channel-settings-btn')?.addEventListener('click', async () => {
+            const saveBtn = modal.querySelector('#save-channel-settings-btn');
+            // Mirror the Overview guard: a double click (or a programmatic
+            // dispatch while disabled) must not start a second write whose
+            // slower response could overwrite the newer values / baseline.
+            if (saveBtn?.disabled) return;
             const serverId = modal.dataset.serverId;
             const defaultChannelId = document.getElementById('default-channel-select')?.value || null;
             const systemChannelId = document.getElementById('system-channel-select')?.value || '';
@@ -942,6 +977,10 @@ function openServerSettings(server) {
             // an empty select value means "None".
             payload.system_channel_id = systemChannelId ? String(systemChannelId) : '0';
 
+            if (saveBtn) {
+                saveBtn.disabled = true;
+                saveBtn.setAttribute('aria-busy', 'true');
+            }
             try {
                 const result = await updateServer(serverId, payload);
                 // updateServer resolves to {error} for a refused save; the old
@@ -961,6 +1000,11 @@ function openServerSettings(server) {
                 // click handler rejected and the user saw no feedback at all.
                 const reason = typeof err?.message === 'string' ? err.message.trim() : '';
                 window.showToast('Failed to save channel settings: ' + (reason || 'request failed'), 'error');
+            } finally {
+                if (saveBtn) {
+                    saveBtn.disabled = false;
+                    saveBtn.removeAttribute('aria-busy');
+                }
             }
         });
         
@@ -1032,7 +1076,14 @@ function openServerSettings(server) {
                 
                 const result = await PlexiAPI.createSticker(serverId, name, file);
                 if (result.error) {
-                    window.showToast(`Failed to upload ${file.name}: ${result.error.message}`, 'error');
+                    // Mirror the emoji upload: a toast alone is transient and
+                    // not associated with the picker, so flag the hidden input,
+                    // link + announce the inline error and focus the visible
+                    // button that proxies it.
+                    const message = `Failed to upload ${file.name}: ${result.error.message || 'request failed'}`;
+                    flagFieldError('sticker-upload-input', 'sticker-upload-error', message);
+                    modal.querySelector('#upload-sticker-btn')?.focus();
+                    window.showToast(message, 'error');
                 } else {
                     window.showToast(`Sticker ${name} uploaded!`, 'success');
                 }
@@ -1057,10 +1108,8 @@ function openServerSettings(server) {
     document.getElementById('edit-server-description').value = server.description || '';
     document.getElementById('edit-server-verification').value = server.verification_level || 0;
     document.getElementById('edit-server-notifications').value = server.default_message_notifications || 0;
-    document.getElementById('server-settings-error').textContent = '';
-    clearFieldError('edit-server-name', 'server-settings-error');
-    clearFieldError('edit-server-max-reactions', 'server-settings-error');
-    
+    resetServerSettingsFormState();
+
     // Hide tabs based on permissions
     const serverId = server.id;
     const isOwner = String(server.owner_id) === String(AppState.currentUser?.id);

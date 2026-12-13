@@ -2,7 +2,7 @@
  * Inactive invite row state - scalar CSS-text assertions only.
  *
  * renderInvites() / the revoke handler in
- * src/js/modules/servers/parts/server-settings-data.js tag revoked or expired
+ * src/js/modules/servers/parts/server-settings-data.js tag revoked, expired or exhausted
  * invites with `.is-inactive` on the `.invite-item` row. The committed cascade
  * styled `.invite-item` and the `.invite-state.is-revoked` / `.is-expired`
  * chips, but had no rule for `.is-inactive`, so the row itself kept full
@@ -31,8 +31,8 @@ function blockFor(selector) {
 test('invite renderer emits the is-inactive state (non-vacuity)', () => {
     assert.match(
         invitesJs,
-        /class="invite-item \$\{isRevoked \|\| isExpired \? 'is-inactive' : ''\}"/,
-        'renderInvites must tag revoked/expired rows with is-inactive',
+        /class="invite-item \$\{isRevoked \|\| isExpired \|\| isExhausted \? 'is-inactive' : ''\}"/,
+        'renderInvites must tag revoked/expired/exhausted rows with is-inactive',
     );
     assert.match(
         invitesJs,
@@ -67,4 +67,5 @@ test('base invite row and status chip styling remain intact', () => {
     assert.match(blockFor('.invite-item'), /background:\s*var\(--bg-secondary\)\s*;/);
     assert.doesNotThrow(() => blockFor('.invite-state.is-revoked'));
     assert.doesNotThrow(() => blockFor('.invite-state.is-expired'));
+    assert.doesNotThrow(() => blockFor('.invite-state.is-exhausted'));
 });

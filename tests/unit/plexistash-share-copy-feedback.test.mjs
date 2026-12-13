@@ -3,6 +3,10 @@
 // a successful copy showed no confirmation, a rejected copy was silent apart
 // from selecting the field, and the button never changed state or reset. Scalar
 // assertions + plain stubs only (no happy-dom DOM deep-diff).
+//
+// The feedback reset is a 1200 ms timer, so this file drives it with Node's
+// fake timers instead of sleeping 1300 ms and hoping the event loop was on
+// time: a loaded runner could delay the timer past the sleep and flake.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -63,9 +67,13 @@ function reset() {
 function copyButton(node) {
     return node.children.find((child) => child.tagName === 'BUTTON');
 }
-const tick = () => new Promise((resolve) => setTimeout(resolve, 30));
+// Flush the clipboard promise chain (microtasks) without advancing timers.
+const flush = async () => {
+    for (let i = 0; i < 10; i += 1) await Promise.resolve();
+};
 
-test('a successful copy confirms, acknowledges on the button, then resets it', async () => {
+test('a successful copy confirms, acknowledges on the button, then resets it', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
     reset();
     const node = renderShareLink('https://x.test/s?token=t');
     const button = copyButton(node);
@@ -73,37 +81,39 @@ test('a successful copy confirms, acknowledges on the button, then resets it', a
     const original = button.textContent;
 
     button.dispatch('click');
-    await tick();
+    await flush();
 
     assert.equal(copies.length, 1, 'the link is written to the clipboard');
     assert.equal(toasts.length, 1, 'success is reported to the user');
     assert.equal(toasts[0].type, 'success');
     assert.notEqual(button.textContent, original, 'the button acknowledges the copy');
 
-    await new Promise((resolve) => setTimeout(resolve, 1300));
+    t.mock.timers.tick(1200);
     assert.equal(button.textContent, original, 'the button label is reset after the feedback window');
 });
 
-test('a failed copy reports an error and leaves no stale success state', async () => {
+test('a failed copy reports an error and leaves no stale success state', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
     reset();
     failCopy = true;
     const node = renderShareLink('https://x.test/s?token=t');
     const button = copyButton(node);
 
     button.dispatch('click');
-    await tick();
+    await flush();
 
     assert.equal(toasts.length, 1, 'a rejected copy is reported, not silent');
     assert.equal(toasts[0].type, 'error');
     assert.equal(button.textContent, 'Copy link', 'no stale success label after a failure');
 });
 
-test('copy feedback strings are i18n-aware', async () => {
+test('copy feedback strings are i18n-aware', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
     reset();
     globalThis.window.i18n.t = (key) => (key === 'plexistash.share.copied' ? 'Lien copié' : undefined);
     const node = renderShareLink('https://x.test/s?token=t');
     copyButton(node).dispatch('click');
-    await tick();
+    await flush();
 
     assert.ok(
         toasts.some((t) => t.message === 'Lien copié'),

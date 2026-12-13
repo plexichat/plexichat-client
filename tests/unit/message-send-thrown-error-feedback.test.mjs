@@ -65,9 +65,11 @@ test('the composer keeps the draft when sendMessage reports the null sentinel', 
         ['show', 'HEAD:src/js/app/listeners-composer.js'],
         { cwd: root, encoding: 'utf8' },
     );
+    // The plain-send path bails out before settleSentDraft(), which is what
+    // clears the composer draft for a delivered message.
     assert.match(
         composer,
-        /if \(sent === null\) return;\s*\n\s*messageInput\.value = "";/,
+        /if \(sent === null\) return;\s*\n\s*settleSentDraft\(/,
         'the plain-send path keeps the draft when sendMessage returns null',
     );
     assert.match(

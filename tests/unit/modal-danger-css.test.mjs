@@ -36,7 +36,9 @@ function blockFor(selector) {
 
 test('the account-suspended dialog emits the danger class (non-vacuity)', () => {
     assert.match(js, /export function showAccountSuspendedModal/, 'emitter must exist');
-    assert.match(js, /class="modal-content modal-danger"/, 'the forced dialog must carry modal-danger');
+    // The dialog also carries the state stamps the always-loaded modal CSS
+    // keys on (e.g. modal-content-has-body), so only the prefix is pinned.
+    assert.match(js, /class="modal-content modal-danger[ "]/, 'the forced dialog must carry modal-danger');
     assert.match(js, /data-persistent/, 'the dialog must remain a hard stop');
 });
 

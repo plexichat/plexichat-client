@@ -1,6 +1,6 @@
 {
   "name": "plexichat-client",
-  "version": "1.0.0a150",
+  "version": "1.0.0a151",
   "description": "A modern web client for the Plexichat server.",
   "main": "index.js",
   "scripts": {
@@ -126,6 +126,7 @@
       "nanoid": "3.3.18"
     },
     "@grpc/grpc-js": "1.14.5",
+    "protobufjs": "7.6.6",
     "brace-expansion": "5.0.12"
   }
 }

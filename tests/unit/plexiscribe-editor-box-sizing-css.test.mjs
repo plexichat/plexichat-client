@@ -66,7 +66,7 @@ test('.plexiscribe-editor is a 100%-wide control with padding and a border', () 
   assert.match(block, /width:\s*100%\s*;/);
   assert.match(block, /max-width:\s*210mm\s*;/);
   assert.match(block, /padding:\s*25\.4mm 30mm\s*;/);
-  assert.match(block, /border:\s*1px solid var\(--text-primary\)\s*;/);
+  assert.match(block, /border:\s*1px solid var\(--scribe-rule\b/);
 });
 
 test('.plexiscribe-editor declares border-box so padding stays inside the page', () => {

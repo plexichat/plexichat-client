@@ -24,6 +24,14 @@
     flex-shrink: 0;
 }
 
+/* The "×" delete glyph inked with --danger-color, a token no theme
+   declares, so it always fell back to the hardcoded #dc2626 -- which
+   drops below WCAG AA on the dialog's flat surfaces in most themes
+   (~2.99:1 on --bg-hover in the root palette, ~1.54:1 on --bg-elevated
+   in nord). Ink it with --danger-hover instead, the stronger danger
+   tone every theme declares and the one .icon-btn.danger uses: it
+   clears AA on every flat surface (including the --bg-hover wash
+   .icon-btn:hover paints under it) in every theme. */
 .snippet-item-actions .snippet-delete {
-    color: var(--danger-color, #dc2626);
+    color: var(--danger-hover);
 }

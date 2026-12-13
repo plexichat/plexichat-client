@@ -41,7 +41,7 @@ function clearTwoFAFieldError(fieldId, errorId) {
     if (error) error.textContent = '';
 }
 
-function flagTwoFAFieldError(fieldId, errorId, message) {
+function flagTwoFAFieldError(fieldId, errorId, message, { focus = true } = {}) {
     const field = document.getElementById?.(fieldId);
     const error = document.getElementById?.(errorId);
     if (!field || !error) return;
@@ -55,7 +55,7 @@ function flagTwoFAFieldError(fieldId, errorId, message) {
         .filter((token) => token && token !== errorId);
     describedBy.push(errorId);
     field.setAttribute('aria-describedby', describedBy.join(' '));
-    field.focus();
+    if (focus) field.focus();
     const onCorrection = () => clearTwoFAFieldError(fieldId, errorId);
     field[TWOFA_FIELD_ERROR_HANDLER] = onCorrection;
     field.addEventListener('input', onCorrection);
@@ -155,13 +155,16 @@ export async function startEnable2FA() {
 /**
  * Completes the 2FA enable process
  * @param {string} password - User's password
+ * @returns {Promise<{ok: boolean, code?: number, message?: string}>} Outcome for
+ *   the password-gate caller: `ok:true` on success; on failure the normalized
+ *   server code/message (401 = the gate password itself was rejected).
  * @async
  * @function
  * @export
  * @name doEnable2FA
  */
 export async function doEnable2FA(password) {
-    if (!password) return;
+    if (!password) return { ok: false, code: 400, message: 'Password is required' };
 
     // Drop credentials from any earlier attempt before rendering new ones.
     clear2FASetupCredentials();
@@ -180,15 +183,21 @@ export async function doEnable2FA(password) {
         if (error) error.textContent = message;
         announceTwoFAStatus(message);
         window.showToast(message, 'error');
-        return;
+        return { ok: false, code: 0, message };
     }
 
     if (result.error) {
         let errorMsg = result.error.message;
         if (result.error.code === 401) errorMsg = 'Invalid password';
         else if (result.error.code === 409) errorMsg = '2FA is already enabled';
+        // Like the disable/confirm server-rejection paths, mirror the copy
+        // into the persistent assertive region instead of leaving only a
+        // transient toast. The caller (the edit-modal gate) uses the returned
+        // code: a 401 is a field-level failure it reopens the password gate
+        // for, while 409/500 stay toast + announcement only.
+        announceTwoFAStatus(errorMsg || 'Failed to enable 2FA');
         window.showToast(errorMsg, 'error');
-        return;
+        return { ok: false, code: result.error.code, message: errorMsg };
     }
 
     document.getElementById('2fa-actions').classList.add('hidden');
@@ -220,6 +229,19 @@ export async function doEnable2FA(password) {
             backupList.innerHTML = result.backup_codes.map(code => `<code>${settingsEscapeHtml(code)}</code>`).join('');
         }
     }
+    return { ok: true };
+}
+
+/**
+ * Move focus into a panel that was just revealed, or back to the action that
+ * replaced a hidden one. Hiding the focused element's ancestor drops focus to
+ * <body> in every browser, so a panel swap without this strands keyboard users
+ * at the top of the document.
+ * @param {string} elementId
+ */
+function focusAfter2FAPanelSwap(elementId) {
+    const element = document.getElementById?.(elementId);
+    if (element && typeof element.focus === 'function') element.focus();
 }
 
 /**
@@ -231,6 +253,10 @@ export async function doEnable2FA(password) {
 export function showDisable2FA() {
     document.getElementById('2fa-actions').classList.add('hidden');
     document.getElementById('2fa-disable-container').classList.remove('hidden');
+    // The button that opened this panel is now hidden with its container.
+    // Move focus to the first field of the revealed form instead of letting
+    // the browser drop it to <body>.
+    focusAfter2FAPanelSwap('disable-2fa-password');
 }
 
 /**
@@ -246,6 +272,8 @@ export function cancelDisable2FA() {
     document.getElementById('disable-2fa-code').value = '';
     clearTwoFAFieldError('disable-2fa-password', 'disable-2fa-error');
     clearTwoFAFieldError('disable-2fa-code', 'disable-2fa-error');
+    // Same swap in reverse: the focused Cancel button is hidden with the form.
+    focusAfter2FAPanelSwap('setup-2fa-btn');
 }
 
 /**
@@ -327,7 +355,35 @@ export async function handleDisable2FA(e) {
         let errorMsg = result.error.message;
         if (result.error.code === 401) errorMsg = 'Invalid password or 2FA code';
         else if (result.error.code === 400) errorMsg = 'Invalid request';
-        error.textContent = errorMsg;
+        // A server rejection only wrote to the banner: focus stayed on the
+        // re-enabled submit button and neither credential was identified as
+        // the one to fix, unlike the empty-field paths above and the confirm
+        // form's server-rejection path (WCAG 3.3.1). The disable route's
+        // 401s are distinguishable -- "Invalid password" vs "Invalid 2FA
+        // code" -- so flag only the named field; a generic 401 that names
+        // neither (older servers) flags both, like login's 401, and focus
+        // lands on the first. A 400 (required / 2FA not enabled), 429
+        // (too many attempts -- a correct credential is not invalid) or
+        // 500 stays banner-only rather than marking a field that may be
+        // correct.
+        if (result.error.code === 401) {
+            const serverMessage = String(result.error.message || '');
+            const namesPassword = /invalid password/i.test(serverMessage);
+            const namesCode = /invalid (?:2fa )?code/i.test(serverMessage);
+            if (namesPassword && !namesCode) {
+                flagTwoFAFieldError('disable-2fa-password', 'disable-2fa-error', 'Invalid password');
+                errorMsg = 'Invalid password';
+            } else if (namesCode && !namesPassword) {
+                flagTwoFAFieldError('disable-2fa-code', 'disable-2fa-error', 'Invalid 2FA code');
+                errorMsg = 'Invalid 2FA code';
+            } else {
+                flagTwoFAFieldError('disable-2fa-password', 'disable-2fa-error', errorMsg, { focus: false });
+                flagTwoFAFieldError('disable-2fa-code', 'disable-2fa-error', errorMsg, { focus: false });
+                document.getElementById('disable-2fa-password')?.focus();
+            }
+        } else {
+            error.textContent = errorMsg;
+        }
         // The visible error element has no live region; mirror the same
         // localizable copy into the persistent assertive region so assistive tech
         // learns the async disable failed.
@@ -469,6 +525,9 @@ export function handleCancel2FA() {
     document.getElementById('2fa-actions').classList.remove('hidden');
     document.getElementById('2fa-confirm-code').value = '';
     clearTwoFAFieldError('2fa-confirm-code', '2fa-error');
+    // The Cancel button that was just used lives in the hidden panel; hand
+    // focus to the revealed action rather than dropping it to <body>.
+    focusAfter2FAPanelSwap('setup-2fa-btn');
 }
 
 /**

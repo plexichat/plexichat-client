@@ -7,7 +7,7 @@
         <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
         <link rel="apple-touch-icon" href="/favicon.svg" />
         <link rel="preload" href="/fonts/inter/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
-        <script src="/config.js?v=1.0.0a150"></script>
+        <script src="/config.js?v=1.0.0a151"></script>
         <script src="/js/theme-init.js"></script>
         <link rel="stylesheet" href="/css/entry-main.css" />
     </head>
@@ -16,7 +16,7 @@
         <script src="/js/config-bootstrap.js"></script>
 
         <div class="settings-container">
-            <aside class="settings-sidebar" aria-label="Settings sidebar" tabindex="0">
+            <aside class="settings-sidebar" id="settings-sidebar" aria-label="Settings sidebar" tabindex="0">
                 <div class="settings-header">
                     <a href="/app" class="back-btn">
                         <i class="ph ph-arrow-left"></i>
@@ -82,7 +82,7 @@
 
             <main class="settings-main" id="settings-main" tabindex="-1">
                 <div class="settings-mobile-header">
-                    <button id="settings-mobile-menu-btn" class="icon-btn" aria-label="Open settings navigation">
+                    <button id="settings-mobile-menu-btn" class="icon-btn" type="button" aria-label="Open settings navigation" aria-expanded="false" aria-controls="settings-sidebar">
                         <i class="ph ph-list"></i>
                     </button>
                     <p class="settings-mobile-title">Settings</p>
@@ -238,6 +238,18 @@
                                 />
                             </div>
                             <div class="form-group">
+                                <label for="custom-status-expiry">Clears after</label>
+                                <select id="custom-status-expiry">
+                                    <option value="">Never</option>
+                                    <option value="30m">30 minutes</option>
+                                    <option value="1h">1 hour</option>
+                                    <option value="4h">4 hours</option>
+                                    <option value="8h">8 hours</option>
+                                    <option value="1d">1 day</option>
+                                    <option value="7d">7 days</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
                                 <label for="custom-emoji">Emoji</label>
                                 <div class="input-with-button">
                                     <input
@@ -323,19 +335,21 @@
                                         class="error-message"
                                         id="2fa-error"
                                     ></div>
-                                    <button
-                                        type="submit"
-                                        class="btn btn-primary"
-                                    >
-                                        Confirm &amp; Enable 2FA
-                                    </button>
-                                    <button
-                                        type="button"
-                                        class="btn btn-secondary"
-                                        id="cancel-2fa-btn"
-                                    >
-                                        Cancel
-                                    </button>
+                                    <div class="twofa-form-actions">
+                                        <button
+                                            type="submit"
+                                            class="btn btn-primary"
+                                        >
+                                            Confirm &amp; Enable 2FA
+                                        </button>
+                                        <button
+                                            type="button"
+                                            class="btn btn-secondary"
+                                            id="cancel-2fa-btn"
+                                        >
+                                            Cancel
+                                        </button>
+                                    </div>
                                 </form>
                             </div>
                         </div>
@@ -367,16 +381,18 @@
                                     class="error-message"
                                     id="disable-2fa-error"
                                 ></div>
-                                <button type="submit" class="btn btn-danger">
-                                    Disable 2FA
-                                </button>
-                                <button
-                                    type="button"
-                                    class="btn btn-secondary"
-                                    id="cancel-disable-2fa-btn"
-                                >
-                                    Cancel
-                                </button>
+                                <div class="twofa-form-actions">
+                                    <button type="submit" class="btn btn-danger">
+                                        Disable 2FA
+                                    </button>
+                                    <button
+                                        type="button"
+                                        class="btn btn-secondary"
+                                        id="cancel-disable-2fa-btn"
+                                    >
+                                        Cancel
+                                    </button>
+                                </div>
                             </form>
                         </div>
                     </div>
@@ -409,6 +425,7 @@
                         </div>
                         <!-- Add Passkey Modal -->
                         <div id="add-passkey-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="add-passkey-modal-title">
+                            <div class="modal-overlay"></div>
                             <div class="modal-content">
                                 <h2 id="add-passkey-modal-title">Add a Passkey</h2>
                                 <p>
@@ -1034,6 +1051,21 @@
                         <p class="setting-description">
                             Get notified when someone @mentions you.
                         </p>
+
+                        <label class="toggle settings-stack-item">
+                            <input
+                                type="checkbox"
+                                role="switch"
+                                id="daily-digest"
+                                aria-describedby="daily-digest-hint"
+                            />
+                            <span class="toggle-slider"></span>
+                            Daily digest
+                        </label>
+                        <p class="setting-description" id="daily-digest-hint">
+                            Get one daily summary of your notifications instead
+                            of an alert for each one. Off by default.
+                        </p>
                     </div>
                 </section>
 
@@ -1431,7 +1463,7 @@
                             <div class="bot-token-display" id="bot-token-display">
                                 <span id="bot-token-value">••••••••••••••••</span>
                                 <button class="btn btn-small btn-secondary" id="copy-token-btn" type="button" aria-label="Copy bot token">Copy</button>
-                                <button class="btn btn-small btn-secondary" id="reveal-token-btn" type="button">Reveal</button>
+                                <button class="btn btn-small btn-secondary" id="reveal-token-btn" type="button" aria-pressed="false">Reveal</button>
                                 <button class="btn btn-small btn-danger" id="regenerate-token-btn" type="button">Regenerate</button>
                             </div>
                             <p id="bot-token-onetime-hint" class="form-help onetime-hint hidden" role="status" style="margin-top:8px;"></p>
@@ -1687,8 +1719,8 @@
         <!-- Delete Account Modal -->
         <div id="delete-account-modal" class="modal hidden">
             <div class="modal-overlay"></div>
-            <div class="modal-content">
-                <div class="modal-header">
+            <div class="modal-content modal-content-has-body">
+                <div class="modal-header modal-header-has-close">
                     <h2>Delete Account</h2>
                     <button class="close-btn" data-close aria-label="Close delete account dialog"><i class="ph ph-x"></i></button>
                 </div>
@@ -1767,8 +1799,8 @@
         <!-- Data Export Modal -->
         <div id="data-export-modal" class="modal hidden">
             <div class="modal-overlay"></div>
-            <div class="modal-content">
-                <div class="modal-header">
+            <div class="modal-content modal-content-has-body">
+                <div class="modal-header modal-header-has-close">
                     <h2>Request Data Export</h2>
                     <button class="close-btn" data-close aria-label="Close data export dialog"><i class="ph ph-x"></i></button>
                 </div>
@@ -1840,7 +1872,7 @@
         <div id="edit-modal" class="modal hidden">
             <div class="modal-overlay"></div>
             <div class="modal-content">
-                <div class="modal-header">
+                <div class="modal-header modal-header-has-close">
                     <h2 id="edit-modal-title">Edit</h2>
                     <button class="close-btn" data-close aria-label="Close edit dialog"><i class="ph ph-x"></i></button>
                 </div>

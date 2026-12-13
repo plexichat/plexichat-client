@@ -91,12 +91,14 @@ test('a burst of suspended-context tones coalesces into one resume()', async () 
 
     assert.equal(resumeCalls, 1,
         `25 synchronous tones issued ${resumeCalls} resume() calls; expected 1 coalesced call`);
-    assert.equal(oscillatorCalls, BURST,
-        'each tone still schedules its own oscillator (sound is not suppressed)');
+    assert.equal(oscillatorCalls, 0,
+        'no tone is queued on the frozen timeline while the context is suspended');
     assert.equal(contextsCreated, 1, 'a single AudioContext is reused for the whole burst');
 
     await flush();
     assert.equal(manager._audioCtx.state, 'running', 'the context actually resumed');
+    assert.equal(oscillatorCalls, 1,
+        'the burst plays one cue after resume instead of stacking all 25 tones');
 });
 
 test('a later tone after resume does not call resume() again', async () => {
@@ -122,5 +124,6 @@ test('a closed context is rebuilt and may resume again (bounded, no leak)', asyn
     manager.playSound('message');
     assert.equal(contextsCreated, 2, 'a closed context is replaced once');
     assert.equal(resumeCalls, 2, 'the fresh suspended context resumes exactly once');
+    await flush();
     assert.equal(oscillatorCalls, 2, 'both tones played');
 });

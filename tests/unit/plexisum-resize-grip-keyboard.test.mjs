@@ -8,16 +8,13 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import {
   resizeSizeFromKey,
   labelResizeGrip,
   RESIZE_KEY_STEP,
 } from '../../src/js/suite/apps/plexisum/workspace/resize-keyboard.js';
+import { workspaceGridSource } from './helpers/workspace-grid-source.mjs';
 
-function src(rel) {
-  return readFileSync(new URL('../../' + rel, import.meta.url), 'utf8');
-}
 
 function mockElement(initialAttrs = {}) {
   const attrs = { ...initialAttrs };
@@ -77,7 +74,7 @@ test('labelResizeGrip tolerates a missing element', () => {
 });
 
 test('the grid wires keyboard resizing onto both separator grips alongside the pointer path', () => {
-  const code = src('src/js/suite/apps/plexisum/workspace/grid.js');
+  const code = workspaceGridSource();
   assert.equal(code.includes("from './resize-keyboard.js'"), true, 'imports the shared helper');
   assert.equal((code.match(/labelResizeGrip\(grip,/g) || []).length === 2, true, 'both grips are labelled');
   assert.equal((code.match(/resizeSizeFromKey\(event\.key,/g) || []).length === 2, true, 'both grips have a key handler');
@@ -86,7 +83,7 @@ test('the grid wires keyboard resizing onto both separator grips alongside the p
 });
 
 test('keyboard resizing writes the same size state as the drag path', () => {
-  const code = src('src/js/suite/apps/plexisum/workspace/grid.js');
+  const code = workspaceGridSource();
   assert.equal(code.includes('function applyColumnWidth(column, width)'), true);
   assert.equal(code.includes('function applyRowHeight(row, height)'), true);
   assert.equal(code.includes('state.columnWidths.set(column, value);'), true);

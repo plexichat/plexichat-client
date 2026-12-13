@@ -77,9 +77,14 @@
     border: 1px solid rgb(255, 184, 0, 0.25);
 }
 
+/* The pale pink literal (#ff9b9b) on this 12% red wash measured ~1.45:1
+   in the light theme over the pane's --bg-tertiary surface, so the error
+   notice read as blank. Route the ink through --danger-hover, the stronger
+   danger tone every theme declares; it clears AA on this wash over
+   --bg-tertiary in every theme. The wash is unchanged. */
 .capability-error {
     background: rgb(255, 85, 85, 0.12);
-    color: #ff9b9b;
+    color: var(--danger-hover);
     border: 1px solid rgb(255, 85, 85, 0.25);
 }
 
@@ -584,26 +589,64 @@
         top: 0;
         right: 0;
         bottom: 0;
-        z-index: var(--z-drawer, 100);
+
+        /* This fixed drawer sits outside .main-content, so it competes at the
+           root with the app chrome. It used `var(--z-drawer, 100)` -- a token
+           that does not exist in the design system -- so the fallback 100 put
+           it under the sticky top bar / mobile sidebars (--z-sticky 200,
+           --z-sidebar 300) and the bottom nav (--z-nav 400): the pane header,
+           its close button and the last artifact rows were covered. Use the
+           same drawer tier as the thread panels. */
+        z-index: var(--z-sidebar);
         width: 88vw;
         max-width: 360px;
         box-shadow: var(--shadow-elevated);
+    }
+
+    /* The bottom nav stays above the drawer (--z-nav 400 > --z-sidebar 300),
+       so reserve its height plus the safe areas exactly as the thread panels
+       do; the drawer covers the top bar and owns the top inset. */
+    body.mobile-layout .artifacts-pane {
+        padding-top: var(--safe-area-top);
+        padding-bottom: calc(var(--mobile-nav-height) + var(--safe-area-bottom));
+    }
+
+    /* While the keyboard is open mobile.js hides the bottom nav, so drop its
+       reserved space and let the drawer reclaim it. */
+    body.mobile-layout.keyboard-visible .artifacts-pane {
+        padding-bottom: 0;
     }
 }
 
 /* ==================== Create Menu ==================== */
 .artifacts-create-menu {
     position: fixed;
-    z-index: var(--z-dropdown, 400);
-    min-width: 200px;
 
-    /* JS right-anchors this fixed menu to the "+" button via
-       `menu.style.right = window.innerWidth - rect.right`, with no left
-       floor. On a narrow viewport the 200px min-width pushes the menu's
-       left edge off-screen and its first items are unreachable. Cap the
-       used width to the viewport minus the 16px gutters used by the other
-       dropdowns (WCAG 1.4.10 reflow). */
+    /* Anchored popup owned by the drawer: it must clear the drawer's own
+       tier (--z-sidebar) as well as the rest of the app chrome, so it uses
+       the shared menu tier like the context menu, emoji picker and voice
+       menu. At --z-dropdown (100) the raised drawer would bury it. */
+    z-index: var(--z-context-menu);
+
+    /* openCreateMenu() in artifacts.js right-anchors this fixed menu to
+       the "+" button and clamps the measured box to an 8px gutter, but
+       clamping an offset cannot shrink the box. The bare 200px min-width
+       defeated the max-width below a 216px viewport (min-width wins over
+       max-width), pushing the left edge off-screen, and there was no
+       max-height or scrollport: the four rows floor at 178px (14px
+       --text-sm at the inherited 1.5 line box plus 10px row padding top
+       and bottom = 41px a row, plus 6px menu padding and 1px borders),
+       past the 164px a 180px-tall viewport offers between the 8px
+       insets, so Upload sat below the fold unreachable. Cap the used
+       width and height to the viewport minus both 8px gutters (vh
+       fallback first, then dvh; the 200px floor capped with min()) and
+       scroll vertically - the components/context-menu.css treatment the
+       voice participant menu also follows (WCAG 1.4.10 reflow). */
+    min-width: min(200px, calc(100vw - 16px));
     max-width: calc(100vw - 16px);
+    max-height: calc(100vh - 16px);
+    max-height: calc(100dvh - 16px);
+    overflow-y: auto;
     background: var(--bg-secondary, #1b1b24);
     border: 1px solid var(--border, #2a2a36);
     border-radius: var(--radius-lg, 12px);

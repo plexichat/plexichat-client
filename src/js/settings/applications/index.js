@@ -27,6 +27,12 @@ let currentBotToken = null;
 let tokenRevealed = false;
 let tokenPanelCleanupBound = false;
 
+// Every token fetch/clear takes a ticket. An async response is applied only
+// while its ticket is still current, so a slow response for a previously
+// selected application can never repopulate the panel after the user switched
+// apps, started another fetch, or left the section (which clears the secret).
+let tokenRequestSeq = 0;
+
 /**
  * Shows or hides the one-time "copy it now" warning. Hidden by default and on
  * every mask/clear so a stale warning never outlives the secret it refers to
@@ -47,8 +53,20 @@ function setOneTimeHintVisible(visible) {
  * legacy `dataset.token`/`dataset.revealed` attributes in case an older code
  * path (or a cached page) wrote the secret there.
  */
+function syncRevealTokenButton() {
+    var revealBtn = document.getElementById('reveal-token-btn');
+    if (!revealBtn) return;
+    revealBtn.setAttribute('aria-pressed', tokenRevealed ? 'true' : 'false');
+    revealBtn.textContent = tokenRevealed ? 'Hide' : 'Reveal';
+}
+
 function maskTokenDisplay() {
     var tokenDisplay = document.getElementById('bot-token-value');
+    // Keep the Reveal/Hide toggle in sync with the masked state on every
+    // reset path (app switch, panel hide, regenerate), so the button never
+    // claims the secret is visible after maskTokenDisplay() hid it.
+    tokenRevealed = false;
+    syncRevealTokenButton();
     if (!tokenDisplay) return;
     // The span doubles as the masked secret / loading placeholder / one-time
     // info copy. Strip assertive alert semantics on every reset so a previous
@@ -85,6 +103,9 @@ function showTokenError(message) {
  * @name clearBotToken
  */
 export function clearBotToken() {
+    // Invalidate any in-flight token request: its response must not
+    // repopulate the panel after the secret was deliberately dropped.
+    tokenRequestSeq += 1;
     currentBotToken = null;
     maskTokenDisplay();
 }
@@ -197,7 +218,7 @@ export async function loadApplications() {
                 list.querySelectorAll('.delete-app-btn').forEach(function(btn) {
                     btn.addEventListener('click', function() {
                         var card = btn.closest('.application-card');
-                        deleteApplication(card.dataset.appId);
+                        deleteApplication(card.dataset.appId, btn);
                     });
                 });
             }
@@ -275,6 +296,33 @@ export async function editApplication(appId) {
     }
 }
 
+// A successful delete rebuilds the list via loadApplications(), which
+// detaches the clicked Delete button. Remember whether it held focus and the
+// card slot it occupied, then move focus to the Delete button of the card
+// that slides into that slot (scanning forward, then backward), or keep a
+// focus stop on the list when no card remains -- mirroring refocusBotAction
+// for server bot actions. A delete that never held focus must not steal it.
+function refocusApplicationDelete(list, hadFocus, slot) {
+    if (!hadFocus || !list) return;
+    const cards = list.querySelectorAll('.application-card');
+    const start = cards.length ? Math.min(Math.max(slot, 0), cards.length - 1) : 0;
+    let nextBtn = null;
+    for (let i = start; i < cards.length && !nextBtn; i += 1) {
+        nextBtn = cards[i].querySelector('.delete-app-btn');
+    }
+    for (let i = start - 1; i >= 0 && !nextBtn; i -= 1) {
+        nextBtn = cards[i].querySelector('.delete-app-btn');
+    }
+    if (nextBtn) {
+        nextBtn.focus();
+    } else {
+        // No card left to host focus: keep a stop in the list so a keyboard
+        // user is not dumped on <body>.
+        if (!list.hasAttribute('tabindex')) list.setAttribute('tabindex', '-1');
+        list.focus();
+    }
+}
+
 /**
  * Deletes an application
  * @async
@@ -282,15 +330,23 @@ export async function editApplication(appId) {
  * @export
  * @name deleteApplication
  */
-export async function deleteApplication(appId) {
+export async function deleteApplication(appId, deleteBtn) {
     if (!confirm('Are you sure you want to delete this application? This action cannot be undone.')) return;
+    var list = document.getElementById('applications-list');
+    var hadFocus = !!(deleteBtn && document.activeElement === deleteBtn);
+    var card = deleteBtn ? deleteBtn.closest('.application-card') : null;
+    var slot = card && list
+        ? Array.prototype.indexOf.call(list.querySelectorAll('.application-card'), card)
+        : -1;
     try {
         var result = await PlexiAPI.deleteApplication(appId);
         if (result && !result.error) {
             if (tokenAppId === String(appId)) tokenAppId = null;
             clearBotToken();
             window.showToast('Application deleted', 'success');
-            loadApplications();
+            await loadApplications();
+            refocusApplicationDelete(
+                document.getElementById('applications-list') || list, hadFocus, slot);
         } else {
             window.showToast('Failed to delete application', 'error');
         }
@@ -314,11 +370,15 @@ export async function showBotToken(appId) {
     // DOM or memory while the new token is in flight.
     clearBotToken();
     tokenAppId = String(appId);
+    // Ticket for this fetch; clearBotToken() (app switch, panel hide,
+    // regenerate) bumps the counter and makes this response stale.
+    var requestSeq = tokenRequestSeq;
     tokenDisplay.innerHTML = window.renderInlineLoading('Loading...');
     container.classList.remove('hidden');
 
     try {
         var result = await PlexiAPI.getBotToken(appId);
+        if (requestSeq !== tokenRequestSeq) return;
         if (result && !result.error && result.token) {
             currentBotToken = result.token;
             tokenDisplay.textContent = MASKED_TOKEN_DISPLAY;
@@ -335,6 +395,7 @@ export async function showBotToken(appId) {
             showTokenError('Failed to load token');
         }
     } catch {
+        if (requestSeq !== tokenRequestSeq) return;
         showTokenError('Failed to load token');
     }
 }
@@ -346,6 +407,10 @@ export async function showBotToken(appId) {
  * @name setupApplicationHandlers
  */
 export function setupApplicationHandlers() {
+    // Paint the toggle's initial pressed/label state up front: the shipped
+    // markup (or a cached page) may omit aria-pressed, and no fetch/mask
+    // path runs before the panel can first be shown.
+    syncRevealTokenButton();
     document.getElementById('create-app-btn')?.addEventListener('click', function() {
         currentAppId = null;
         clearBotToken();
@@ -384,6 +449,10 @@ export function setupApplicationHandlers() {
 
         var btn = document.getElementById('save-app-btn');
         btn.disabled = true;
+        // A disabled button with a busy label is silent to assistive tech;
+        // expose the in-flight state through aria-busy like sibling
+        // settings submit handlers, and clear it in finally below.
+        btn.setAttribute('aria-busy', 'true');
         btn.dataset.originalText = 'Save';
         btn.innerHTML = window.renderSpinner('sm') + ' Saving...';
         error.textContent = '';
@@ -413,6 +482,7 @@ export function setupApplicationHandlers() {
             flagFieldError('app-name', 'app-form-error', error.textContent);
         } finally {
             btn.disabled = false;
+            btn.removeAttribute('aria-busy');
             btn.innerHTML = btn.dataset.originalText || 'Save';
         }
     });
@@ -426,9 +496,25 @@ export function setupApplicationHandlers() {
 
     document.getElementById('reveal-token-btn')?.addEventListener('click', function() {
         var tokenDisplay = document.getElementById('bot-token-value');
-        if (!currentBotToken) return;
+        // Bail out before flipping any state when the display is missing:
+        // flipping tokenRevealed first and then dereferencing a null
+        // display threw mid-handler and desynced the internal state from
+        // the button, so the next click masked instead of revealing.
+        if (!currentBotToken || !tokenDisplay) return;
         tokenRevealed = !tokenRevealed;
         tokenDisplay.textContent = tokenRevealed ? currentBotToken : MASKED_TOKEN_DISPLAY;
+        // The toggle label/pressed state must follow the secret's visibility:
+        // a button still reading "Reveal" while the token is on screen (with
+        // no aria-pressed) gives sighted and assistive-tech users no cue that
+        // a second click will hide it again.
+        syncRevealTokenButton();
+        // Keep focus on the toggle, as the auth password toggles do
+        // (login.js/register.js/reset-password-page.js): explicitly
+        // restoring it keeps the toggle the keyboard target across the
+        // flip instead of leaving focus to chance after the sync rewrites
+        // the button's contents.
+        var revealBtn = document.getElementById('reveal-token-btn');
+        if (revealBtn && typeof revealBtn.focus === 'function') revealBtn.focus();
     });
 
     document.getElementById('regenerate-token-btn')?.addEventListener('click', async function(e) {
@@ -441,6 +527,11 @@ export function setupApplicationHandlers() {
         }
         if (!confirm('Regenerate bot token? The old token will stop working immediately.')) return;
 
+        // Ticket for this regeneration: a later app switch or panel hide bumps
+        // tokenRequestSeq, and the response must then not be painted into a
+        // display that no longer belongs to this application.
+        var requestSeq = tokenRequestSeq;
+
         // Regeneration is an async round-trip that silently invalidates the old
         // token. Disable the button and show in-progress feedback so an impatient
         // double-click cannot fire a second regeneration (which would discard the
@@ -448,11 +539,18 @@ export function setupApplicationHandlers() {
         var btn = e.currentTarget;
         if (btn) {
             btn.disabled = true;
+            btn.setAttribute('aria-busy', 'true');
             btn.dataset.originalText = 'Regenerate';
             btn.innerHTML = window.renderSpinner('sm') + ' Regenerating...';
         }
         try {
             var result = await PlexiAPI.regenerateBotToken(appId);
+            if (requestSeq !== tokenRequestSeq) {
+                // The panel moved on while the request was in flight; the old
+                // token is already invalid, but its replacement belongs to a
+                // different application than the one now displayed.
+                return;
+            }
             if (result && !result.error) {
                 var newSecret = result.secret || result.token || '';
                 currentBotToken = newSecret;
@@ -475,6 +573,7 @@ export function setupApplicationHandlers() {
         } finally {
             if (btn) {
                 btn.disabled = false;
+                btn.removeAttribute('aria-busy');
                 btn.innerHTML = btn.dataset.originalText || 'Regenerate';
             }
         }

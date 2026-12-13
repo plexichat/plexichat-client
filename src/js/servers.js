@@ -12,13 +12,14 @@ import './modules/servers/parts/server-join-ui.js';
 import './modules/servers/parts/server-list.js';
 import './modules/servers/parts/server-channels-menus.js';
 import './modules/servers/parts/server-membership.js';
-// Server Settings is a rarely-used view. Its modal shell (and the AutoMod
-// editor it pulls in) is fetched on first open via the adapter below.
+// Server Settings is a rarely-used view. Its modal shell -- and the AutoMod
+// editor it owns -- is fetched on first open via the adapter below. Importing
+// the editor here as well put ~39 KB of settings-only modules on every chat
+// startup even though nothing outside the modal imports them.
 import './modules/servers/parts/lazy-server-settings.js';
 import './modules/servers/parts/server-roles.js';
 import './modules/servers/parts/server-settings-data.js';
 import './modules/servers/parts/server-unread-create.js';
-import './modules/servers/parts/server-automod.js';
 import './modules/servers/parts/server-extras.js';
 
 // Re-export the primary actions for ES-module consumers, each from its part.

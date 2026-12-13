@@ -200,8 +200,8 @@ body.mobile-layout .content-header {
 /* Make the header actions touch-friendly on mobile */
 body.mobile-layout .content-header-actions .header-action-btn,
 body.mobile-layout .content-header-actions .icon-btn {
-    min-width: 40px;
-    min-height: 40px;
+    min-width: 44px;
+    min-height: 44px;
 }
 
 /* Ensure the message input is tall enough for touch on mobile */
@@ -212,8 +212,8 @@ body.mobile-layout #message-input {
 
 /* Make composer buttons touch-friendly */
 body.mobile-layout .composer .icon-btn {
-    min-width: 40px;
-    min-height: 40px;
+    min-width: 44px;
+    min-height: 44px;
     flex-shrink: 0;
 }
 
@@ -265,7 +265,14 @@ body.mobile-layout .notification-dropdown {
     left: 12px;
     right: 12px;
     width: auto;
-    max-height: min(60vh, 480px);
+
+    /* Re-cap for the fixed anchor: keep the 480px tall-viewport
+       preference, but cap to the space below the anchor plus an 8px
+       bottom gutter (100dvh), so the list scrollport stays on screen
+       on short/landscape viewports; the old 60vh cap also overshot
+       where vh exceeds the visible dvh. vh line is the fallback. */
+    max-height: min(480px, calc(100vh - var(--header-height) - var(--safe-area-top) - 16px));
+    max-height: min(480px, calc(100dvh - var(--header-height) - var(--safe-area-top) - 16px));
 }
 
 body.mobile-layout .mobile-nav {

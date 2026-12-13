@@ -69,7 +69,11 @@
     margin-left: -3px;
     background: var(--bg-elevated);
     border: 1px solid var(--border);
-    transform: rotate(45deg);
+
+    /* tooltip.js writes --pcx-tooltip-caret-shift from the resolved bubble
+       position: 0 keeps the caret centred, while a viewport-clamped or
+       flipped bubble slides it back towards its trigger. */
+    transform: translateX(var(--pcx-tooltip-caret-shift, 0)) rotate(45deg);
 }
 
 .pcx-tooltip--top::after {

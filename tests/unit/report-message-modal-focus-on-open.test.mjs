@@ -29,7 +29,7 @@ test('click-opened Report Message dialog moves focus into the dialog on open', (
   );
   assert.ok(openAt !== -1, 'report dialog open/submit wiring present');
   const openBlock = SRC.slice(openAt, openAt + 900);
-  assert.ok(/modal\.classList\.remove\("hidden"\);/.test(openBlock), 'dialog unhide site present');
+  assert.ok(/openModal\("report-message-modal"\);/.test(openBlock), 'dialog joins the shared modal stack');
   assert.ok(
     /modal\.querySelector\("#report-msg-category"\)\?\.focus\?\.\(\);/.test(openBlock),
     'focus lands on the first control when the dialog opens',

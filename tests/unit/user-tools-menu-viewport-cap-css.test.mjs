@@ -1,13 +1,15 @@
 /**
  * Narrow-viewport guard for the right-anchored user tools (kebab) dropdown.
  *
- * `.user-tools-menu` is `position: absolute; right: 12px` with a 210px
- * min-width and no left edge or width cap. The user panel's kebab button sits
- * at the right end of the sidebar; on a narrow viewport the dropdown's left
- * edge is pushed off-screen and its first items are unreachable
- * (WCAG 1.4.10 reflow). The fix keeps 210px as the preferred floor and caps the
+ * `.user-tools-menu` is `position: absolute; right: 12px`. The user panel's
+ * kebab button sits at the right end of the sidebar; on a narrow viewport the
+ * dropdown's left edge is pushed off-screen and its first items are
+ * unreachable (WCAG 1.4.10 reflow). The bare 210px min-width also defeated the
+ * earlier max-width below a 226px viewport (min-width wins over max-width).
+ * The fix keeps 210px as the preferred floor, capped with min(), and caps the
  * used width to the viewport minus the 16px gutters used by the other
  * dropdowns:
+ *   min-width: min(210px, calc(100vw - 16px));
  *   max-width: calc(100vw - 16px);
  *
  * Reads the stylesheet directly — scalar/attribute assertions only, no DOM
@@ -37,7 +39,9 @@ test('the tools dropdown is still right-anchored with a 210px floor', () => {
     const block = blockFor('.user-tools-menu');
     assert.match(block, /position:\s*absolute\s*;/);
     assert.match(block, /right:\s*12px\s*;/);
-    assert.match(block, /min-width:\s*210px\s*;/);
+    // The 210px floor is capped with min() so the bare floor cannot win
+    // over max-width on sub-226px viewports (min-width beats max-width).
+    assert.match(block, /min-width:\s*min\(210px,\s*calc\(100vw\s*-\s*16px\)\)\s*;/);
 });
 
 test('the tools dropdown is capped to the viewport minus both gutters', () => {

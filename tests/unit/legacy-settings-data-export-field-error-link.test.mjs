@@ -103,16 +103,20 @@ test('legacy data-export form imports and reuses the accepted shared helper', ()
     'the shared contract is used for both clearing and flagging');
 });
 
-test('no rejection path is visible-only text', () => {
+test('only a wrong-password rejection flags the field; other failures stay banner-only', () => {
   const body = submitBody();
-  assert.equal(/error\.textContent\s*=\s*msg\b/.test(body), false,
-    'a rejected result must flag/link the password field, not just write text');
-  assert.equal(/error\.textContent\s*=\s*['"]Failed to submit request['"]/.test(body), false,
-    'a thrown failure must flag/link the password field, not just write text');
-  assert.ok(body.includes("flagFieldError('data-export-password', 'data-export-error', msg)"),
-    'rejected result routes through flagFieldError');
-  assert.ok(body.includes("flagFieldError('data-export-password', 'data-export-error', 'Failed to submit request')"),
-    'thrown failure routes through flagFieldError');
+  // A 403 names the password: flag/link/focus it via the shared helper.
+  assert.match(body, /result\.error\.code === 403\) \{\s*flagFieldError\('data-export-password', 'data-export-error', msg\)/,
+    'the 403 wrong-password branch flags the password field');
+  // A 429/400/500 may follow a correct password, and a thrown failure never
+  // reached validation: like settings/account/data-export.js those stay
+  // banner-only instead of flagging the password (WCAG 3.3.1).
+  assert.ok(body.includes('error.textContent = msg'),
+    'a non-403 rejection stays visible as banner text');
+  assert.equal(body.includes("flagFieldError('data-export-password', 'data-export-error', 'Failed to submit request')"), false,
+    'a thrown failure must not flag the password field');
+  assert.ok(body.includes("error.textContent = 'Failed to submit request'"),
+    'a thrown failure stays visible as banner text');
   assert.match(body, /Incorrect password\. Please try again\./, 'wrong-password copy preserved');
   assert.match(body, /one export every 24 hours/, 'rate-limit copy preserved');
 });

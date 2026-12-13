@@ -9,11 +9,9 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readMessageUiSource } from './helpers/message-ui-source.mjs';
 
-const SRC = new URL('../../src/js/modules/messages/message-ui.js', import.meta.url);
-
-function code() { return readFileSync(SRC, 'utf8'); }
+function code() { return readMessageUiSource(); }
 
 function methodBody() {
   const src = code();

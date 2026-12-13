@@ -84,6 +84,11 @@ export function formatTimestamp(timestamp, short = false, allowFuture = false) {
     // Standardize to milliseconds if it's in seconds
     const normalizedTimestamp = value < 10000000000 ? value * 1000 : value;
     const date = new Date(normalizedTimestamp);
+    // Intl.DateTimeFormat#format throws a RangeError on an invalid Date. A
+    // malformed server/legacy timestamp must degrade to an empty label (the
+    // same contract as formatAbsoluteTimestamp) instead of aborting the whole
+    // message list or panel that is rendering it.
+    if (Number.isNaN(date.getTime())) return '';
 
     if (short) {
         return getDateTimeFormatter('time-24', { hour: '2-digit', minute: '2-digit', hour12: false }).format(date);
@@ -109,4 +114,37 @@ export function formatTimestamp(timestamp, short = false, allowFuture = false) {
     if (diff < 86400000) return getDateTimeFormatter('time', { hour: '2-digit', minute: '2-digit' }).format(date);
     if (diff < 604800000) return getDateTimeFormatter('weekday-time', { weekday: 'short', hour: '2-digit', minute: '2-digit' }).format(date);
     return getDateTimeFormatter('date', { month: 'short', day: 'numeric', year: 'numeric' }).format(date);
+}
+
+/**
+ * Absolute local date and time, for tooltips and accessible names.
+ *
+ * `formatTimestamp` deliberately returns a relative label ("Just now",
+ * "5m ago") for recent messages. That label is computed once when a row
+ * renders, so it goes stale while the view stays open, and it drops the date
+ * entirely for anything under a week old. A `title`/accessible name must not
+ * inherit that behaviour: it needs the exact instant, stable regardless of
+ * when it is read. Accepts the same millisecond / legacy-seconds / digit-only
+ * string inputs as `formatTimestamp`.
+ *
+ * @param {number|string} timestamp
+ * @returns {string} e.g. "Jun 15, 2024, 12:00 PM"; '' for empty/invalid input
+ */
+export function formatAbsoluteTimestamp(timestamp) {
+    if (!timestamp) return '';
+    let value = timestamp;
+    if (typeof value === 'string' && /^\d+$/.test(value)) {
+        value = Number(value);
+    }
+    if (typeof value === 'number' && !Number.isFinite(value)) return '';
+    const normalizedTimestamp = typeof value === 'number' && value > 0 && value < 1e12 ? value * 1000 : value;
+    const date = new Date(normalizedTimestamp);
+    if (Number.isNaN(date.getTime())) return '';
+    return getDateTimeFormatter('datetime-absolute', {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+    }).format(date);
 }

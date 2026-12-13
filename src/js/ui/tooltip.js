@@ -81,6 +81,52 @@ export function resolveTooltipPosition(anchor, bubble, placement, viewport, marg
 }
 
 /**
+ * Pure scalar caret placement for the tooltip bubble.
+ *
+ * The caret was pinned to the middle of the bubble and to the requested
+ * placement side. `resolveTooltipPosition()` clamps the bubble into the
+ * viewport and can flip it to the other side of the trigger, so near an edge
+ * the caret pointed at empty space, and after a flip it pointed away from the
+ * trigger. Keep the centred caret in the common case and only move / mirror
+ * it when the resolved bubble actually moved.
+ *
+ * @param {{left:number, top:number, width:number, height:number, bottom?:number}} anchor
+ * @param {{width:number, height:number}} bubble
+ * @param {{left:number, top:number}} position - Resolved bubble position.
+ * @param {'top'|'bottom'} placement - Requested side.
+ * @param {number} [inset=10] - Smallest distance from a bubble corner.
+ * @returns {{placement:'top'|'bottom', shift:number}} `shift` moves the caret
+ *  from the bubble's midpoint along the x axis, in px.
+ */
+export function resolveTooltipCaret(anchor, bubble, position, placement, inset = 10) {
+    const num = (value) => (Number.isFinite(value) ? value : 0);
+    const aLeft = num(anchor?.left);
+    const aTop = num(anchor?.top);
+    const aWidth = num(anchor?.width);
+    const aHeight = num(anchor?.height);
+    const aBottom = Number.isFinite(anchor?.bottom) ? anchor.bottom : aTop + aHeight;
+    const bWidth = num(bubble?.width);
+    const bHeight = num(bubble?.height);
+    const pLeft = num(position?.left);
+    const pTop = num(position?.top);
+
+    // Horizontal: aim at the trigger centre, but never let the 6px caret
+    // hang over a rounded corner. A zero-width bubble degrades to a 0 shift.
+    const half = bWidth / 2;
+    const minOffset = Math.min(inset, half);
+    const maxOffset = Math.max(half, bWidth - inset);
+    const offset = Math.min(Math.max(aLeft + aWidth / 2 - pLeft, minOffset), maxOffset);
+
+    // Vertical: the resolved position wins over the requested side, so a
+    // flipped bubble keeps its caret on the anchor-facing edge.
+    let side = placement === 'bottom' ? 'bottom' : 'top';
+    if (pTop + bHeight <= aTop) side = 'top';
+    else if (pTop >= aBottom) side = 'bottom';
+
+    return { placement: side, shift: offset - half };
+}
+
+/**
  * Attach a tooltip to a trigger element.
  *
  * @param {Element} target - Trigger (typically an icon-only button).
@@ -134,6 +180,16 @@ export function attachTooltip(target, text, options = {}) {
         );
         tooltip.style.left = `${left}px`;
         tooltip.style.top = `${top}px`;
+        // The clamp may have pushed the bubble off-centre or flipped it to the
+        // other side of the trigger; keep the caret pointing at the trigger.
+        const caret = resolveTooltipCaret(
+            { left: rect.left, top: rect.top, width: rect.width, height: rect.height, bottom: rect.bottom },
+            { width: tip.width, height: tip.height },
+            { left, top },
+            placement,
+        );
+        tooltip.className = `pcx-tooltip pcx-tooltip--${caret.placement}`;
+        tooltip.style.setProperty('--pcx-tooltip-caret-shift', `${caret.shift}px`);
     }
 
     function show() {

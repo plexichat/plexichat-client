@@ -49,7 +49,9 @@ test('voice participant context menu is capped to the viewport minus both gutter
 
 test('the cap keeps the 180px preferred minimum width', () => {
     const block = blockFor('.voice-context-menu');
-    assert.match(block, /min-width:\s*180px\s*;/);
+    // The 180px floor is capped with min() so the bare floor cannot win
+    // over max-width on sub-196px viewports (min-width beats max-width).
+    assert.match(block, /min-width:\s*min\(180px,\s*calc\(100vw\s*-\s*16px\)\)\s*;/);
     assert.doesNotMatch(block, /max-width:\s*180px\s*;/);
     assert.doesNotMatch(block, /max-width:\s*100%\s*;/);
 });

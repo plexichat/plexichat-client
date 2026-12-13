@@ -20,7 +20,7 @@ const JS_PATH = new URL('../../src/js/friends/index.js', import.meta.url);
 test('Add Friend row source is a labelled keyboard button', async () => {
     const source = await readFile(JS_PATH, 'utf8');
     const start = source.indexOf("const addFriendBtn = document.createElement('div');");
-    const end = source.indexOf('list.appendChild(addFriendBtn);', start);
+    const end = source.indexOf('.appendChild(addFriendBtn);', start);
     assert.ok(start >= 0 && end > start, 'Add Friend button builder block is present');
     const block = source.slice(start, end);
     assert.match(block, /setAttribute\(\s*['"]role['"]\s*,\s*['"]button['"]\s*\)/,

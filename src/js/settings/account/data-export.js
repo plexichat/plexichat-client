@@ -445,6 +445,10 @@ export async function setupDataExport() {
 
     requestBtn.addEventListener('click', () => {
         form.reset();
+        // Reopening after a rejected attempt must not keep the password field
+        // flagged invalid or described by the stale error copy; plain
+        // textContent clearing leaves the field-level state behind.
+        clearFieldError('data-export-password', 'data-export-error');
         if (error) error.textContent = '';
         openModal('data-export-modal');
     });

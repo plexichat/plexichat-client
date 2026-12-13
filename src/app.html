@@ -7,7 +7,7 @@
         <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
         <link rel="apple-touch-icon" href="/favicon.svg" />
         <link rel="preload" href="/fonts/inter/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
-        <script src="/config.js?v=1.0.0a150"></script>
+        <script src="/config.js?v=1.0.0a151"></script>
         <script src="/js/theme-init.js"></script>
         <link rel="stylesheet" href="/css/entry-main.css" />
         <script src="/js/suite-hash-capture.js"></script>
@@ -23,7 +23,7 @@
 
         <div class="app-container">
             <!-- Server Sidebar -->
-            <aside class="server-sidebar" aria-label="Servers">
+            <aside class="server-sidebar" id="server-sidebar" aria-label="Servers">
                 <div class="server-list" id="server-list" aria-live="polite" tabindex="0" role="region" aria-label="Servers">
                     <div
                         class="server-item home active"
@@ -57,7 +57,7 @@
             </aside>
 
             <!-- Channel Sidebar -->
-            <aside class="channel-sidebar" aria-label="Channels">
+            <aside class="channel-sidebar" id="channel-sidebar" aria-label="Channels">
                 <div class="channel-header" id="channel-header">
                     <h2>Direct Messages</h2>
                     <button
@@ -66,6 +66,7 @@
                         title="Collapse sidebar"
                         aria-label="Collapse sidebar"
                         aria-expanded="true"
+                        aria-controls="channel-sidebar"
                     >
                         <i class="ph ph-caret-left"></i>
                     </button>
@@ -145,6 +146,7 @@
                             aria-label="Tools"
                             aria-haspopup="true"
                             aria-expanded="false"
+                            aria-controls="user-tools-menu"
                         >
                             <i class="ph ph-dots-three"></i>
                         </button>
@@ -179,6 +181,7 @@
                         title="Open navigation"
                         aria-label="Open navigation"
                         aria-expanded="false"
+                        aria-controls="server-sidebar channel-sidebar"
                     >
                         <i class="ph ph-list"></i>
                     </button>
@@ -217,8 +220,10 @@
                             class="header-action-btn"
                             id="artifacts-toggle-btn"
                             type="button"
-                            title="Artifacts"
-                            aria-label="Toggle artifacts pane"
+                            title="Show artifacts"
+                            aria-label="Show artifacts"
+                            aria-expanded="false"
+                            aria-controls="artifacts-pane"
                         >
                             <i class="ph ph-cube"></i>
                         </button>
@@ -229,6 +234,7 @@
                             title="Show members"
                             aria-label="Show members list"
                             aria-expanded="false"
+                            aria-controls="members-sidebar"
                         >
                             <i class="ph ph-users"></i>
                         </button>
@@ -239,7 +245,8 @@
                                 title="Notifications"
                                 aria-label="Notifications"
                                 aria-haspopup="true"
-                                aria-expanded="false">
+                                aria-expanded="false"
+                                aria-controls="notification-dropdown">
                                 <i class="ph ph-bell"></i>
                                 <span
                                     id="notification-badge"
@@ -569,7 +576,7 @@
         <div id="user-profile-modal" class="modal modal-profile hidden">
             <div class="modal-overlay"></div>
             <div class="modal-content">
-                <div class="modal-header">
+                <div class="modal-header modal-header-has-close">
                     <button class="close-btn" data-close aria-label="Close"><i class="ph ph-x"></i></button>
                 </div>
                 <div class="profile-content">
@@ -607,6 +614,12 @@
                                 class="detail-value"
                             ></span>
                         </div>
+                        <div class="profile-detail-item">
+                            <span
+                                id="profile-local-time"
+                                class="detail-value"
+                            ></span>
+                        </div>
                     </div>
                     <div id="profile-actions" class="profile-actions"></div>
                     <!-- Private note about this user, visible only to the
@@ -624,8 +637,8 @@
         <!-- Add/Join Server Modal -->
         <div id="add-server-modal" class="modal hidden">
             <div class="modal-overlay"></div>
-            <div class="modal-content">
-                <div class="modal-header">
+            <div class="modal-content modal-content-has-body">
+                <div class="modal-header modal-header-has-close">
                     <h2>Add a Server</h2>
                     <button class="icon-btn" data-close aria-label="Close"><i class="ph ph-x"></i></button>
                 </div>
@@ -652,7 +665,7 @@
         <div id="create-server-modal" class="modal hidden">
             <div class="modal-overlay"></div>
             <div class="modal-content">
-                <div class="modal-header">
+                <div class="modal-header modal-header-has-close">
                     <h2>Create Your Server</h2>
                     <button class="icon-btn" data-close aria-label="Close"><i class="ph ph-x"></i></button>
                 </div>
@@ -761,7 +774,7 @@
         <div id="join-server-modal" class="modal hidden">
             <div class="modal-overlay"></div>
             <div class="modal-content">
-                <div class="modal-header">
+                <div class="modal-header modal-header-has-close">
                     <h2>Join a Server</h2>
                     <button class="icon-btn" data-close aria-label="Close"><i class="ph ph-x"></i></button>
                 </div>
@@ -803,7 +816,7 @@
         <div id="create-channel-modal" class="modal hidden">
             <div class="modal-overlay"></div>
             <div class="modal-content">
-                <div class="modal-header">
+                <div class="modal-header modal-header-has-close">
                     <h2 id="channel-modal-title">Create Channel</h2>
                     <button class="icon-btn" data-close aria-label="Close"><i class="ph ph-x"></i></button>
                 </div>
@@ -891,7 +904,7 @@
         <div id="add-friend-modal" class="modal hidden">
             <div class="modal-overlay"></div>
             <div class="modal-content">
-                <div class="modal-header">
+                <div class="modal-header modal-header-has-close">
                     <h2>Add Friend</h2>
                     <button class="icon-btn" data-close aria-label="Close"><i class="ph ph-x"></i></button>
                 </div>
@@ -982,8 +995,8 @@
         <!-- Create Invite Modal -->
         <div id="create-invite-modal" class="modal hidden">
             <div class="modal-overlay"></div>
-            <div class="modal-content">
-                <div class="modal-header">
+            <div class="modal-content modal-content-has-body">
+                <div class="modal-header modal-header-has-close">
                     <h2>Invite Friends</h2>
                     <button class="icon-btn" data-close aria-label="Close"><i class="ph ph-x"></i></button>
                 </div>
@@ -1039,8 +1052,8 @@
         <!-- Readers Modal (Message Read By) -->
         <div id="readers-modal" class="modal hidden">
             <div class="modal-overlay"></div>
-            <div class="modal-content">
-                <div class="modal-header">
+            <div class="modal-content modal-content-has-body">
+                <div class="modal-header modal-header-has-close">
                     <h2>Message Read By</h2>
                     <button class="icon-btn" data-close aria-label="Close"><i class="ph ph-x"></i></button>
                 </div>
@@ -1062,7 +1075,7 @@
         <div id="create-poll-modal" class="modal hidden">
             <div class="modal-overlay"></div>
             <div class="modal-content">
-                <div class="modal-header">
+                <div class="modal-header modal-header-has-close">
                     <h2>Create Poll</h2>
                     <button class="icon-btn" data-close aria-label="Close"><i class="ph ph-x"></i></button>
                 </div>
@@ -1153,8 +1166,8 @@
         <!-- Convert to Edit Modal -->
         <div id="convert-to-edit-modal" class="modal hidden">
             <div class="modal-overlay"></div>
-            <div class="modal-content">
-                <div class="modal-header">
+            <div class="modal-content modal-content-has-body">
+                <div class="modal-header modal-header-has-close">
                     <h2>Convert to artifact</h2>
                     <button class="icon-btn" data-close aria-label="Close"><i class="ph ph-x"></i></button>
                 </div>
@@ -1180,7 +1193,7 @@
             aria-label="Server Notice"
         >
             <div class="modal-overlay"></div>
-            <div class="modal-content">
+            <div class="modal-content modal-content-has-body">
                 <div class="modal-header">
                     <h2 id="shutdown-title">Server Notice</h2>
                 </div>
@@ -1227,8 +1240,8 @@
         <!-- Export Transcript Modal -->
         <div id="export-transcript-modal" class="modal hidden">
             <div class="modal-overlay"></div>
-            <div class="modal-content">
-                <div class="modal-header">
+            <div class="modal-content modal-content-has-body">
+                <div class="modal-header modal-header-has-close">
                     <h2>Export Transcript</h2>
                     <button class="icon-btn" data-close aria-label="Close"><i class="ph ph-x"></i></button>
                 </div>
@@ -1274,8 +1287,8 @@
         <!-- OAuth Consent Modal -->
         <div id="oauth-consent-modal" class="modal hidden">
             <div class="modal-overlay"></div>
-            <div class="modal-content">
-                <div class="modal-header">
+            <div class="modal-content modal-content-has-body">
+                <div class="modal-header modal-header-has-close">
                     <h2>Authorize Application</h2>
                     <button class="icon-btn" data-close aria-label="Close"><i class="ph ph-x"></i></button>
                 </div>
@@ -1301,8 +1314,8 @@
         <!-- Artifact Detail Modal -->
         <div id="artifact-detail-modal" class="modal hidden">
             <div class="modal-overlay"></div>
-            <div class="modal-content">
-                <div class="modal-header">
+            <div class="modal-content modal-content-has-body">
+                <div class="modal-header modal-header-has-close">
                     <h2>Artifact</h2>
                     <button class="icon-btn" data-close aria-label="Close"><i class="ph ph-x"></i></button>
                 </div>

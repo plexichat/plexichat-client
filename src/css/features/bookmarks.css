@@ -126,10 +126,15 @@
     font-size: var(--text-sm);
 }
 
+/* Hover ink/tint use the theme danger tokens, not the hardcoded
+   #ef4444 / rgb(239 68 68) literals -- those fell below WCAG AA on
+   the flat row surfaces in most themes (worst ~1.70:1 on nord
+   --bg-hover). --danger-hover on the 12% --error tint clears AA on
+   every flat surface in every theme, as on .icon-btn.danger. */
 #bookmarks-list .feature-item-remove:hover {
-    background: rgb(239, 68, 68, 0.1);
-    border-color: rgb(239, 68, 68, 0.3);
-    color: #ef4444;
+    background: color-mix(in srgb, var(--error) 12%, transparent);
+    border-color: color-mix(in srgb, var(--error) 30%, transparent);
+    color: var(--danger-hover);
 }
 
 /* ==================== Scheduled messages list ==================== */
@@ -204,6 +209,53 @@
     color: var(--text-secondary);
     font-size: var(--text-2xs);
     white-space: nowrap;
+}
+
+/* Create-scheduled form row: showCreateScheduledMessageForm()
+   (js/features/scheduled.js) pairs the Date and Time fields in
+   `.form-row > .form-group.col` inside #create-scheduled-form, but no
+   committed rule styled that pair -- the sibling create-invite,
+   edit-profile and export-transcript modals each scope their own
+   .form-row, so this was the one remaining modal form-row pair carrying
+   .col intent with no layout, and the two fields stacked full-width at
+   every width. Lay them out as those modals do, with min-width: 0 so
+   each field can shrink below its intrinsic date/time width, and stack
+   below 480px so neither field is squeezed past the dialog edge. Audit:
+   the server-settings .form-rows carry no .col (they stack full-width in
+   the wide settings panel, unchanged), and the regex-tester / AutoMod
+   checkbox .form-rows hold bare .checkbox-labels that already render on
+   their own lines. */
+#create-scheduled-form .form-row {
+    display: flex;
+    gap: var(--space-md);
+}
+
+#create-scheduled-form .form-row .col {
+    flex: 1;
+    min-width: 0;
+}
+
+@media (width <= 480px) {
+    #create-scheduled-form .form-row {
+        flex-direction: column;
+    }
+}
+
+/* Create-scheduled actions row: showCreateScheduledMessageForm() puts the
+   Cancel/Schedule buttons in `.form-actions` inside #create-scheduled-form,
+   but the only committed rule for that class (features/servers.css) sets a
+   top margin -- no display or gap. The two inline-flex .btn buttons were
+   therefore separated solely by the collapsible whitespace between them in
+   the JS template string (~4px), unlike the Date/Time row directly above
+   them (flex, var(--space-md) gap) and the sibling snippet/plexiscribe
+   form-actions rows (flex with a token gap). Give this form's actions row
+   the same flex layout and gap token, and let the pair wrap instead of
+   overflowing the dialog at very narrow widths. The inline margin-top in
+   the markup still wins over the global .form-actions margin. */
+#create-scheduled-form .form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-md);
 }
 
 /* Removing a bookmark is an async DELETE. The delegated handler disables the

@@ -685,12 +685,18 @@ export function installRealtime(ctx) {
     function startRealtimeSync() {
         // Subscribe to the workbook's real-time fabric (opcodes 64-67) so
         // remote edits arrive as granular deltas instead of viewport reloads.
-        if (typeof SumRealtime?.subscribe === 'function') {
-            SumRealtime.subscribe(state.workbookId, {
-                baseRevision: state.revision,
-                onOp: (payload) => api.applyRemoteOp(payload),
-                onSync: (payload) => void api.onSumSync(payload),
-            });
+        // A throwing subscribe (or accessor) must not abort mount:
+        // presence/poll timers and listeners below still install.
+        try {
+            if (typeof SumRealtime?.subscribe === 'function') {
+                SumRealtime.subscribe(state.workbookId, {
+                    baseRevision: state.revision,
+                    onOp: (payload) => api.applyRemoteOp(payload),
+                    onSync: (payload) => void api.onSumSync(payload),
+                });
+            }
+        } catch (error) {
+            console.warn('[PlexiSum] SumRealtime.subscribe failed:', error);
         }
         // Presence heartbeat every 20s while the workspace is mounted.
         state.presenceTimer = window.setInterval(() => void api.refreshPresence(), 20000);
@@ -736,8 +742,15 @@ export function installRealtime(ctx) {
 
     function stopRealtimeSync() {
         state.disposed = true;
-        if (typeof SumRealtime?.unsubscribe === 'function') {
-            SumRealtime.unsubscribe(state.workbookId);
+        // A throwing unsubscribe (or accessor) must not abort teardown:
+        // timers, LiveUpdate/offline listeners and panels below are
+        // released regardless, or they leak for the next workspace.
+        try {
+            if (typeof SumRealtime?.unsubscribe === 'function') {
+                SumRealtime.unsubscribe(state.workbookId);
+            }
+        } catch (error) {
+            console.warn('[PlexiSum] SumRealtime.unsubscribe failed:', error);
         }
         if (state.presenceTimer) window.clearInterval(state.presenceTimer);
         if (state.syncTimer) window.clearInterval(state.syncTimer);

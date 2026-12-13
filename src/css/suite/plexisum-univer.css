@@ -98,6 +98,26 @@
     border-bottom-color: var(--primary, #6c5ce7) !important;
 }
 
+/* Windows High Contrast / `forced-colors: active`: Univer marks the
+   selected sheet tab with an author fill and ink, a shadow, and a bold
+   weight (its host override above only repaints the ink and a
+   border-bottom colour on an element with no bottom border width).
+   forced-colors collapses the fill to Canvas, forces ink to CanvasText
+   and strips the shadow, leaving only the weight bump, so the open
+   sheet looks identical to its siblings. Redraw it with the
+   Highlight / HighlightText system colours plus a real 2px CanvasText
+   bottom border. The !important flags are needed to outrank Univer's
+   own !important dark-mode utilities on the same element. This is the
+   Univer sibling of the local plexisum sheet-tab fix, leaving the
+   normal theme untouched. */
+@media (forced-colors: active) {
+    .plexisum-univer-host .univer-sheet-bar-tab.active {
+        background: Highlight !important;
+        color: HighlightText !important;
+        border-bottom: 2px solid CanvasText !important;
+    }
+}
+
 /* Read-only host: subtle overlay hint without blocking view. */
 .plexisum-univer-host.is-readonly::after {
     content: '';
@@ -204,6 +224,15 @@
     margin-right: 6px;
     border-radius: 50%;
     background: var(--plexisum-sheet-color, var(--text-muted, #8b93a7));
+
+    /* The dot is its own role=button control; keep the pointer cue even
+       though the surrounding drag-enabled tab shows a grab cursor. */
+    cursor: pointer;
+}
+
+.plexisum-sheet-tab.is-dragging {
+    opacity: 0.55;
+    cursor: grabbing;
 }
 
 .plexisum-sheet-tab.is-drop-target {
