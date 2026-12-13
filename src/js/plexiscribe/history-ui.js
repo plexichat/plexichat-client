@@ -94,6 +94,18 @@ export function createHistoryUi(ctx) {
     // formatted lazily on first preview since most versions are never
     // previewed.
     const formattedCreatedAt = versions.map((version) => formatTimestamp(version.created_at));
+    // The filter predicate's haystack is the same kind of panel-fixed pure
+    // function of actor + summary + generated label, but renderList() used
+    // to rebuild it -- one string concatenation and one full toLowerCase()
+    // per version -- on EVERY keystroke (measured: 250 versions cost 250
+    // haystack lowercasings and ~30k re-lowered characters per keystroke).
+    // Lowercase each haystack once here, beside the summaries it derives
+    // from, so a keystroke only runs includes() against the retained
+    // string. The retained array is bounded by MAX_HISTORY_VERSIONS and the
+    // actor/summary/label lengths already capped in grouping/summarizing,
+    // and it dies with the panel like the caches above.
+    const filterHaystacks = versions.map((version, i) =>
+      (version.actor + ' ' + summaries[i] + ' ' + version.label).toLowerCase());
     // Per-op preview timestamps have the same panel lifetime, but are only
     // needed for the one version being previewed -- most versions are never
     // previewed, so formatting them all up front would waste the work the
@@ -229,8 +241,7 @@ export function createHistoryUi(ctx) {
       for (let i = 0; i < versions.length; i++) {
         const version = versions[i];
         const summary = summaries[i];
-        if (needle &&
-            !(version.actor + ' ' + summary + ' ' + version.label).toLowerCase().includes(needle)) {
+        if (needle && !filterHaystacks[i].includes(needle)) {
           continue;
         }
         visible.push({ version, summary, formattedTime: formattedCreatedAt[i], index: i });
