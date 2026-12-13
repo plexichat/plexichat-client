@@ -694,7 +694,22 @@
      * cover its first items, blocking clicks and hiding them from view. */
     z-index: var(--z-nav);
     display: grid;
-    min-width: 220px;
+    /* Right-anchored at `right: var(--space-xl)` (32px) below a 68px top,
+       with a bare 220px min-width and no caps: at a 240px viewport the left
+       edge sat at 240-32-220 = -12px, off-screen, and the mobile
+       left/right 16px insets offer only 208px there, less than the floor.
+       There was also no max-height or scrollport for the six app rows
+       (renderSwitcher in router.js over the six PLEXISUITE_APP_MANIFESTS
+       entries; ~264px floored) on a short viewport. Cap the floor and
+       width to the viewport minus the 32px right offset and a 16px
+       gutter, cap the height to the viewport minus the 68px top offset
+       and a 16px bottom gutter (vh fallback first, then dvh), and scroll
+       vertically (WCAG 1.4.10 reflow). */
+    min-width: min(220px, calc(100vw - 48px));
+    max-width: calc(100vw - 48px);
+    max-height: calc(100vh - 84px);
+    max-height: calc(100dvh - 84px);
+    overflow-y: auto;
     padding: var(--space-sm);
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
@@ -1356,6 +1371,14 @@ mark.plexisuite-search-match {
         top: 62px;
         right: var(--space-md);
         left: var(--space-md);
+        /* Both insets are var(--space-md) (16px) here, so the width room
+           is 100vw - 32px and the height room starts below the 62px top:
+           cap to those minus a 16px gutter (vh fallback, then dvh). The
+           base min-width cap (100vw - 48px) stays below the available
+           width, so the floor never overconstrains the stretched box. */
+        max-width: calc(100vw - 32px);
+        max-height: calc(100vh - 78px);
+        max-height: calc(100dvh - 78px);
     }
 
     /* Clear the fixed mobile navigation bar. The suite shell is a sibling of
