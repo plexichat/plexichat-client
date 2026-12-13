@@ -143,6 +143,18 @@ export function createHistoryUi(ctx) {
     // cache dies with the panel and is keyed by index into this panel's
     // fixed `versions` array.
     const rowCache = new Map();
+    // The no-results paragraph is likewise a pure function of its message
+    // (two fixed strings for the panel lifetime), but renderList() built a
+    // fresh one -- createElement, class/text writes, fragment, and a list
+    // remount -- on EVERY keystroke while the filter matched nothing
+    // (measured: 1 createElement + 1 fragment + 1 mount per no-match
+    // keystroke, replacing a paragraph with identical text). Retain one
+    // node per message and track the message currently mounted, so a
+    // repeat no-match render neither rebuilds nor remounts it. Showing
+    // rows again clears the tracked message, so the retained node
+    // remounts (with zero builds) when the filter stops matching again.
+    const emptyNodes = new Map();
+    let shownEmptyMessage = null;
     // Null-prototype label map: version keys are attacker-influenced strings,
     // so inherited Object.prototype keys must never be readable as labels.
     const labels = state.historyLabels || (state.historyLabels = Object.create(null));
@@ -287,17 +299,28 @@ export function createHistoryUi(ctx) {
       // innerHTML and then appending the fragment forced two live
       // mutations per keystroke for rows that were built detached anyway.
       // replaceChildren() swaps the old rows for the new fragment in one.
-      const fragment = document.createDocumentFragment();
       if (!visible.length) {
-        const empty = document.createElement('p');
-        empty.className = 'plexiscribe-history-empty';
-        // Visible mirror for sighted users only. Announcements belong to the
-        // retained emptyStatus region, never to this per-render paragraph.
-        empty.textContent = emptyMessage;
-        fragment.appendChild(empty);
-        list.replaceChildren(fragment);
+        // An identical empty state is already mounted: neither rebuild nor
+        // remount its retained paragraph for this keystroke.
+        if (shownEmptyMessage !== emptyMessage) {
+          let empty = emptyNodes.get(emptyMessage);
+          if (!empty) {
+            empty = document.createElement('p');
+            empty.className = 'plexiscribe-history-empty';
+            // Visible mirror for sighted users only. Announcements belong to
+            // the retained emptyStatus region, never to this paragraph.
+            empty.textContent = emptyMessage;
+            emptyNodes.set(emptyMessage, empty);
+          }
+          const fragment = document.createDocumentFragment();
+          fragment.appendChild(empty);
+          list.replaceChildren(fragment);
+          shownEmptyMessage = emptyMessage;
+        }
         return;
       }
+      shownEmptyMessage = null;
+      const fragment = document.createDocumentFragment();
       visible.forEach(({ version, summary, formattedTime, index }) => {
         const cachedRow = rowCache.get(index);
         if (cachedRow) {
