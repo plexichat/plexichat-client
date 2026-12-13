@@ -7,6 +7,10 @@
  */
 
 import { inertDialogSiblings } from '../../ui/dialog-inert.js';
+import {
+    registerHistoryDismiss,
+    unregisterHistoryDismiss,
+} from '../../ui/history-dismiss.js';
 
 // ---- Focus return ---------------------------------------------------------
 //
@@ -194,6 +198,11 @@ export function createShortcutOverlay({
     const doClose = (restoreFocus = false) => {
         if (!isOpen) return;
         isOpen = false;
+        // Drop the Back guard on every close path (Escape, close button,
+        // backdrop, toggle): its marker entry is popped without replaying
+        // navigation. On a Back dismissal the guard has already cleared the
+        // registry, so this is a no-op there.
+        unregisterHistoryDismiss('suite-shortcuts-overlay');
         root.classList.add('hidden');
         // Release the page behind the overlay on every dismissal path.
         // The handle is reset so a repeated close can never double-restore.
@@ -215,6 +224,10 @@ export function createShortcutOverlay({
         isOpen = true;
         previousFocus = doc.activeElement || null;
         root.classList.remove('hidden');
+        // Arm the Back guard on reveal: Back closes the overlay (restoring
+        // focus like Escape, via doClose(true)) instead of replaying the
+        // suite hash route underneath it. doClose unregisters.
+        registerHistoryDismiss('suite-shortcuts-overlay', () => doClose(true));
         close.focus();
         // Move focus into the dialog before hiding the page behind it.
         // The opener is a sibling of this overlay, so inerting first would
