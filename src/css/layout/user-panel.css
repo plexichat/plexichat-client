@@ -119,14 +119,26 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
-    min-width: 210px;
 
     /* Right-anchored at `right: 12px` with a 210px min-width and no left
        edge; the user panel sits at the bottom of the sidebar, so on a
        narrow viewport the menu's left edge is pushed off-screen and its
-       items are unreachable. Cap the used width to the viewport minus the
-       16px gutters used by the other dropdowns (WCAG 1.4.10 reflow). */
+       items are unreachable. The bare 210px floor also defeated the
+       max-width below a 226px viewport (min-width wins over max-width),
+       and there was no max-height or scrollport: the five rows floor at
+       about 210px (0.8125rem text on the inherited 1.5 line box plus 9px
+       row padding top and bottom, plus 2px gaps, 6px menu padding and
+       1px borders), past what a short viewport offers between the 8px
+       insets, so the first items sat above the fold unreachable. Cap the
+       used width and height to the viewport minus both 8px gutters (vh
+       fallback first, then dvh; the 210px floor capped with min()) and
+       scroll vertically - the components/context-menu.css treatment the
+       suite settings menu also follows (WCAG 1.4.10 reflow). */
+    min-width: min(210px, calc(100vw - 16px));
     max-width: calc(100vw - 16px);
+    max-height: calc(100vh - 16px);
+    max-height: calc(100dvh - 16px);
+    overflow-y: auto;
     z-index: var(--z-dropdown, 50);
     animation: dropdown-in var(--dur) var(--ease-spring);
 }
