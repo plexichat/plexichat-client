@@ -1127,6 +1127,33 @@ body.settings-page.mobile-layout #applications-list .application-actions {
        2.25-3.15:1; keep the token at full opacity instead. */
 }
 
+/* Windows High Contrast / `forced-colors: active`: the export-progress
+   timeline step chips mark the current step only with an accent fill
+   plus a 600 weight bump, and completed steps only with a success tint
+   and ink, both repainting the 1px edge transparent. forced-colors
+   collapses every author fill and ink colour to the system Canvas /
+   CanvasText pair (and transparent stays transparent), so a completed
+   step becomes indistinguishable from an upcoming one, the current
+   step reads apart from its siblings only by weight, and done/current
+   lose the edge upcoming steps keep. Redraw the current step with the
+   Highlight / HighlightText pair plus the real 1px CanvasText edge
+   every chip already carries (the chart-wizard step-chip treatment in
+   plexisum.css), restore that edge on completed steps, and give them
+   the Highlight ink the sibling suite status pills use for their
+   good/done tone. Normal theming is untouched. */
+@media (forced-colors: active) {
+    .data-export-timeline-step[data-state="current"] {
+        background: Highlight;
+        color: HighlightText;
+        border: 1px solid CanvasText;
+    }
+
+    .data-export-timeline-step[data-state="done"] {
+        color: Highlight;
+        border: 1px solid CanvasText;
+    }
+}
+
 /* ==================== Async list loading height floor ==================== */
 
 /* Block-level async hosts in settings.html carry data-loading-label.
