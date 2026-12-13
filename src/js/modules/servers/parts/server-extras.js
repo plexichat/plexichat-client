@@ -194,7 +194,12 @@ function testRegex() {
         }
     } catch (e) {
         statusSpan.textContent = 'INVALID REGEX';
-        statusSpan.style.color = 'var(--danger-color, #f44336)';
+        // --danger-color is a token no theme declares, so the old
+        // hardcoded #f44336 fallback always painted this status --
+        // below WCAG AA on the result card's --bg-secondary in light
+        // (~3.68:1) and nord (~3.70:1). --danger-hover, the stronger
+        // danger tone every theme declares, clears AA there.
+        statusSpan.style.color = 'var(--danger-hover)';
         matchDiv.textContent = e.message;
     }
 }
