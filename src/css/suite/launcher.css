@@ -694,6 +694,7 @@
      * cover its first items, blocking clicks and hiding them from view. */
     z-index: var(--z-nav);
     display: grid;
+
     /* Right-anchored at `right: var(--space-xl)` (32px) below a 68px top,
        with a bare 220px min-width and no caps: at a 240px viewport the left
        edge sat at 240-32-220 = -12px, off-screen, and the mobile
@@ -1371,6 +1372,7 @@ mark.plexisuite-search-match {
         top: 62px;
         right: var(--space-md);
         left: var(--space-md);
+
         /* Both insets are var(--space-md) (16px) here, so the width room
            is 100vw - 32px and the height room starts below the 62px top:
            cap to those minus a 16px gutter (vh fallback, then dvh). The

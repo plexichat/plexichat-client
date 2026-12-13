@@ -792,6 +792,7 @@
 
 .plexistash-command.is-primary {
     background: var(--accent);
+
     /* Fallback is #000 (the --color-primary-contrast luminance), not
        #fff: white sat at 1.69:1-2.92:1 on the accent fill in every
        theme if the token was absent, below WCAG AA. */
@@ -1197,6 +1198,7 @@
     z-index: 20;
     display: flex;
     flex-direction: column;
+
     /* Right-anchored at `right: 0` with a 142px min-width and no left
        edge; the bare floor defeated the max-width below a 158px viewport
        (min-width wins over max-width), and there was no max-height or

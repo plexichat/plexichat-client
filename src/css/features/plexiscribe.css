@@ -2224,6 +2224,7 @@
 .plexiscribe-history-actions {
   display: flex;
   gap: 4px;
+
   /* Cap the group at the row width, as `.channel-topic-history-actions`
      (features/channel-topic-history.css) and `.device-actions` /
      `.passkey-item .passkey-actions` (features/settings.css) do: the

@@ -64,6 +64,7 @@
 /* ==================== Button Variants ==================== */
 .btn-primary {
     background: var(--color-primary);
+
     /* Fallback is #000 (the --color-primary-contrast luminance), not
        white: white sat at 1.66:1-2.71:1 on the primary fills in every
        theme if the token was absent, below WCAG AA. This is the primary
