@@ -71,6 +71,50 @@ test('deleting a channel that is not open leaves the popups alone', () => {
   assert.equal(slashHides, 0, 'an open slash popup in the current channel stays open');
 });
 
+// The five hides in handleChannelDelete ran bare, before the isolated
+// closeThreadPanels call and the Welcome repaint below them. A throwing
+// hide() (e.g. a picker whose lazy chunk half-loaded) aborted the handler
+// after AppState.currentChannel was nulled, so every sibling popup, the
+// thread drawer and the Welcome swap were skipped and the deleted
+// channel's popups/panels floated over whatever was on screen. Each hide
+// must be isolated, mirroring selectChannel / account-switch seams.
+test('a throwing popup hide does not block sibling hides, thread close, or the Welcome repaint', () => {
+  const names = ['MentionAutocomplete', 'SlashCommands', 'EmojiPicker', 'StickerPicker', 'ContextMenu'];
+  for (const throwing of names) {
+    const counts = {};
+    for (const name of names) {
+      counts[name] = 0;
+      window[name] = {
+        hide() {
+          counts[name] += 1;
+          if (name === throwing) throw new Error('boom');
+        },
+      };
+    }
+    let threadCloses = 0;
+    window.closeThreadPanels = () => { threadCloses += 1; };
+    window.document.body.innerHTML =
+      '<div id="welcome-screen" class="hidden"></div>' +
+      '<div id="messages-list"></div>' +
+      '<div id="message-input-container"></div>' +
+      '<h1 id="content-title"></h1>';
+    harness({ id: 'c1' });
+
+    window.handleChannelDelete({ id: 'c1', server_id: 's1' });
+
+    assert.equal(AppState.currentChannel, null, `${throwing} throwing: deleted channel no longer current`);
+    for (const name of names) {
+      assert.equal(counts[name], 1, `${throwing} throwing: ${name} hide still attempted exactly once`);
+    }
+    assert.equal(threadCloses, 1, `${throwing} throwing: thread panels still closed`);
+    assert.equal(window.document.getElementById('welcome-screen').classList.contains('hidden'), false,
+      `${throwing} throwing: Welcome screen still shown`);
+    assert.equal(window.document.getElementById('content-title').textContent, 'Welcome',
+      `${throwing} throwing: title still repainted to Welcome`);
+  }
+  delete window.closeThreadPanels;
+});
+
 test('the personal-notes fallback dismisses both popups on its direct channel assignment', () => {
   const notesSrc = fs.readFileSync(
     new URL('../../src/js/friends/notes/index.js', import.meta.url), 'utf8',

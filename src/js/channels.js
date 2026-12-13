@@ -449,8 +449,8 @@ function handleChannelDelete(data) {
         // resurrects the body-appended dropdown over the Welcome screen
         // with the deleted channel's roster, and the slash list keeps
         // results Enter could still confirm.
-        window.MentionAutocomplete?.hide();
-        window.SlashCommands?.hide();
+        try { window.MentionAutocomplete?.hide(); } catch { /* mention popup unavailable */ }
+        try { window.SlashCommands?.hide(); } catch { /* slash popup unavailable */ }
         // The body-level pickers and context menu are not inside the
         // composer container hidden below, so hiding that container does
         // not dismiss them: left open, the emoji/sticker pickers float
@@ -459,9 +459,9 @@ function handleChannelDelete(data) {
         // open context menu keeps handlers for the deleted channel's
         // messages. Their hide() also cancels a pending show (lazy chunk
         // load / requestAnimationFrame), so nothing resurrects them here.
-        window.EmojiPicker?.hide();
-        window.StickerPicker?.hide();
-        window.ContextMenu?.hide();
+        try { window.EmojiPicker?.hide(); } catch { /* emoji picker unavailable */ }
+        try { window.StickerPicker?.hide(); } catch { /* sticker picker unavailable */ }
+        try { window.ContextMenu?.hide(); } catch { /* context menu unavailable */ }
         // Same bypass: the per-channel thread drawer/pane overlays live
         // outside the containers hidden below and would float over Welcome
         // still bound to the deleted channel's thread.
