@@ -51,7 +51,17 @@ export async function openPersonalNotes() {
     // repainted messages container and would float over Personal Notes
     // still bound to the outgoing channel's thread. Close them on a real
     // switch only, mirroring selectChannel's same-channel reselect.
+    // The body-level emoji/sticker pickers and context menu are the same
+    // shape beyond the thread panels: they live outside the composer
+    // container, a picker callback still writes into the shared textarea
+    // just repainted for Personal Notes, and context-menu handlers still
+    // act on the outgoing channel's messages. selectChannel dismisses all
+    // of them on a real switch (each hide isolated, and a picker's hide()
+    // also cancels its pending lazy-chunk show); do the same here.
     if (String(previousChannelId ?? '') !== localNotesId) {
+        try { window.EmojiPicker?.hide?.(); } catch { /* emoji picker unavailable */ }
+        try { window.StickerPicker?.hide?.(); } catch { /* sticker picker unavailable */ }
+        try { window.ContextMenu?.hide?.(); } catch { /* context menu unavailable */ }
         try { window.closeThreadPanels?.(); } catch { /* thread panels unavailable */ }
     }
 
