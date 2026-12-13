@@ -583,6 +583,20 @@
     background: var(--accent-soft, var(--bg-hover));
 }
 
+/* Conditional-format rule actions (panels-formatting.js renderRules()):
+   the up/down/Edit/Delete .btn buttons are appended into the
+   .plexisum-format-rule-actions span one after another with no
+   whitespace text nodes between them, and that span had no CSS rule
+   anywhere, so the buttons rendered flush against each other -- the
+   parent row's gap only separates the label from this span, not the
+   buttons inside it. Lay them out like the sibling action rows
+   (.plexisum-comment-actions / .plexisum-filter-actions below). */
+.plexisum-format-rule-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
 /* ── data validation panel ─────────────────────────────────────────────── */
 
 .plexisum-validation-list {
