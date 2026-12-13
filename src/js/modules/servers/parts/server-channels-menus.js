@@ -148,8 +148,8 @@ async function selectChannel(channelId) {
     // composer still posts to the outgoing channel's thread. Close both
     // via their window seam (no focus restore: this switch owns focus).
     if (String(oldChannelId ?? '') !== String(channelId)) {
-        window.MentionAutocomplete?.hide();
-        window.SlashCommands?.hide();
+        try { window.MentionAutocomplete?.hide(); } catch { /* mention popup unavailable */ }
+        try { window.SlashCommands?.hide(); } catch { /* slash popup unavailable */ }
         try { window.EmojiPicker?.hide?.(); } catch { /* emoji picker unavailable */ }
         try { window.StickerPicker?.hide?.(); } catch { /* sticker picker unavailable */ }
         try { window.ContextMenu?.hide?.(); } catch { /* context menu unavailable */ }

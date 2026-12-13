@@ -145,3 +145,26 @@ test('a popup whose hide() throws does not block the switch or the other hides',
   assert.equal(AppState.currentChannel?.id, 'chan-b', 'switch completed despite the throwing hide');
   assertAllHiddenOnce('throwing emoji hide on channel switch');
 });
+
+// The suggestion popups are dismissed first in selectChannel, before the
+// isolated picker/menu/thread block. Their hides were bare (unlike the
+// picker hides below them and the account-switch/server-switch seams):
+// a throwing mention hide aborted selectChannel() after
+// AppState.currentChannel was reassigned and the shared textarea was
+// repainted, so the slash popup, emoji/sticker pickers, context menu and
+// thread panels all survived over the new channel and the rest of the
+// switch (message load, focus sync) never ran.
+test('a throwing suggestion-popup hide does not block the channel switch or the other dismissals', async () => {
+  mount();
+  installHideSpies();
+  let threadPanelCloses = 0;
+  window.closeThreadPanels = () => { threadPanelCloses += 1; };
+  window.MentionAutocomplete = { hide() { hides.MentionAutocomplete += 1; throw new Error('boom'); } };
+  setupState();
+
+  await selectChannel('chan-b');
+
+  assert.equal(AppState.currentChannel?.id, 'chan-b', 'switch completed despite the throwing mention hide');
+  assertAllHiddenOnce('throwing mention hide on channel switch');
+  assert.equal(threadPanelCloses, 1, 'thread panels still closed after the mention hide threw');
+});
