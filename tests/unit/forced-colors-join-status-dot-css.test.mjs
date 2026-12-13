@@ -57,7 +57,7 @@ function ruleBodyFor(source, selector) {
 const STATES = [
     ['active', '#00b894', 'Highlight'],
     ['pending', 'var(--warning)', 'LinkText'],
-    ['broken', '#f04747', 'ButtonText'],
+    ['broken', 'var(--danger-hover)', 'ButtonText'],
 ];
 
 test('normal theme defines all three Join-status states with author inks', () => {

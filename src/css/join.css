@@ -323,9 +323,13 @@
     color: var(--warning);
 }
 
+/* The bare red (#f04747) on this 15% red wash fell below AA on the modal
+   surface (--bg-elevated) in most themes (light ~3.04:1, nord ~2.44:1).
+   Route the ink through --danger-hover, the stronger danger tone every
+   theme declares; it clears AA on this wash in every theme. */
 .Join-status.broken {
     background: rgb(240, 71, 71, 0.15);
-    color: #f04747;
+    color: var(--danger-hover);
 }
 
 /* Windows High Contrast / `forced-colors: active`: the Join panel status
