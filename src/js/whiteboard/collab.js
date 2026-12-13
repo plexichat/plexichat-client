@@ -183,7 +183,14 @@ export function createCollab(ctx) {
         if (state.artifact) state.artifact.payload = payload;
       }
     } catch (err) {
-      announceSaveFailure((err && err.message) || "network error");
+      // Reading err.message can itself throw (a hostile error shape from
+      // an accessor or a first-level getter fallthrough); keep the
+      // fallback detail rather than rejecting into the void-called flush.
+      let detail = "network error";
+      try {
+        detail = (err && err.message) || "network error";
+      } catch { /* hostile error shape; keep the fallback detail */ }
+      announceSaveFailure(detail);
       return;
     }
     state.dirty = false;
