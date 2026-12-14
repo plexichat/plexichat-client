@@ -131,6 +131,16 @@ export function createHistoryUi(ctx) {
     // fixed generated label/actor/timestamp, as before), so moving them
     // between the fragment and the preview pane cannot go stale.
     const previewSections = new WeakMap();
+    // Track the version whose retained sections are currently mounted in
+    // the preview pane. Re-clicking that version's Preview button (the
+    // A -> A reopen, as opposed to A -> B -> A) still built a mount
+    // fragment and remounted the identical sections with replaceChildren
+    // -- 1 fragment + 1 mount moving the same nodes to the same place,
+    // and a needless re-announcement from the aria-live preview region
+    // (measured: 1 fragment + 1 mount per consecutive repeat click).
+    // Showing a different version clears the easy path by replacing the
+    // tracked version, so switching previews still mounts exactly once.
+    let shownPreviewVersion = null;
     // Row elements have the same panel lifetime: renderList() runs on every
     // filter keystroke, and a row's elements, listeners, and label field are
     // pure functions of its (fixed) version, summary, and formatted
@@ -223,6 +233,12 @@ export function createHistoryUi(ctx) {
       // with no rebuilding; the caller always passes this panel's fixed
       // summary/timestamp for the version, so the first build captures the
       // same values every later open would have rebuilt.
+      if (shownPreviewVersion === version &&
+          !preview.classList.contains('hidden')) {
+        // This version's retained sections are already mounted and
+        // visible: neither rebuild nor remount them for this click.
+        return;
+      }
       const fragment = document.createDocumentFragment();
       let sections = previewSections.get(version);
       if (!sections) {
@@ -269,6 +285,7 @@ export function createHistoryUi(ctx) {
       for (const section of sections) fragment.appendChild(section);
       preview.replaceChildren(fragment);
       preview.classList.remove('hidden');
+      shownPreviewVersion = version;
     }
 
     function renderList(query) {
