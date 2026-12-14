@@ -2213,9 +2213,14 @@
     color: var(--accent-color, #4f8cff);
 }
 
+/* The hover label rests on the --accent-color fill, so its ink fallback
+   must match --text-on-accent's luminance (#000 via
+   --color-primary-contrast), not white: white sat at 3.22:1 on the
+   #4f8cff fallback fill and 1.72:1-2.34:1 on the themed accents if the
+   token was absent, below WCAG AA. */
 .plexistash-version-quick-restore:hover:not(:disabled) {
     background: var(--accent-color, #4f8cff);
-    color: var(--text-on-accent, #fff);
+    color: var(--text-on-accent, #000);
 }
 
 .plexistash-version-quick-restore[aria-busy='true'] {
