@@ -406,6 +406,9 @@ export function renderFeedFailure(grid, status, message, retry) {
 const STASH_CARD_MENU_HISTORY_KEY = 'plexistash-card-menu';
 let openStashCardMenuEntry = null;
 
+/** Sequence for unique card-menu ids when several cards coexist. */
+let stashCardMenuSeq = 0;
+
 function hideOtherStashCardMenus(openEntry) {
     document.querySelectorAll('.plexistash-card-menu').forEach((other) => {
         if (other !== openEntry.menu) other.hidden = true;
@@ -579,6 +582,7 @@ export function createStashCardMenu(item, appId) {
     trigger.type = 'button';
     trigger.className = 'icon-btn plexistash-card-more';
     trigger.setAttribute('aria-label', 'More actions');
+    trigger.setAttribute('aria-haspopup', 'menu');
     trigger.setAttribute('aria-expanded', 'false');
     trigger.appendChild(createIcon('dots-three'));
 
@@ -586,6 +590,13 @@ export function createStashCardMenu(item, appId) {
     menu.className = 'plexistash-card-menu';
     menu.setAttribute('role', 'menu');
     menu.hidden = true;
+    // Name the whole menu panel on the trigger from construction: the
+    // disclosure announces expanded state on every open/close path but
+    // previously never said which menu it controls, and the menu carried
+    // no id to name (the workspace-header Export toggle pattern).
+    stashCardMenuSeq += 1;
+    menu.id = `plexistash-card-menu-${stashCardMenuSeq}`;
+    trigger.setAttribute('aria-controls', menu.id);
 
     // This card's identity for the shared Back-guard funnel above. `picking`
     // marks a menuitem action in flight holding the guard.
