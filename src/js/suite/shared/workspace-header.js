@@ -17,6 +17,9 @@ import {
 /** Shared history-dismiss registry key for the export dropdown. */
 const HISTORY_DISMISS_KEY = 'suite-export-dropdown';
 
+/** Sequence for unique export-menu ids when several headers coexist. */
+let exportMenuSeq = 0;
+
 const SAFE_ICON = /^[a-z0-9-]+$/;
 
 function icon(name) {
@@ -57,6 +60,12 @@ export function renderExportDropdown(formats, onExport) {
     const menu = el('div', 'plexisuite-export-menu hidden');
     menu.setAttribute('role', 'menu');
     menu.setAttribute('aria-label', 'Export formats');
+    // Name the whole menu panel on the toggle from construction: the
+    // disclosure announces expanded state but previously never said which
+    // panel it controls, and the menu carried no id to name.
+    exportMenuSeq += 1;
+    menu.id = `plexisuite-export-menu-${exportMenuSeq}`;
+    toggle.setAttribute('aria-controls', menu.id);
     for (const format of formats) {
         const item = el('button', 'plexisuite-export-item', format.label);
         item.type = 'button';
