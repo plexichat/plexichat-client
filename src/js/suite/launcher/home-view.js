@@ -7,6 +7,10 @@ import { setStatus } from './ui.js';
 import { elements } from './ui.js';
 import { renderBulkActionBar, runBulkAction } from './bulk-actions.js';
 import { makeMenuKeyboardOperable } from './keyboard-menu.js';
+import {
+    registerHistoryDismiss,
+    unregisterHistoryDismiss,
+} from '../../ui/history-dismiss.js';
 import { formatSuiteCardDate } from './card-date.js';
 // Suite home and feed rendering: the app grid, jump-back-in, recents, the
 // activity feeds, and the per-card Stash action menu.
@@ -391,6 +395,62 @@ export function renderFeedFailure(grid, status, message, retry) {
     setStatus(status, 'Unavailable', 'alert');
 }
 
+// Back dismissal for the per-card Stash menus. There is one menu element per
+// card, but only one can be open at a time, so every card menu shares a
+// single history-dismiss key: opening a card menu hides its siblings and
+// registers that entry (re-registering the same key overwrites the previous
+// card's callback under the one shared marker, with no second marker push),
+// and every close path funnels through closeStashCardMenuEntry so the guard
+// is dropped exactly once. A stale entry closing late never unregisters a
+// newer card's guard: release is ownership-checked against the armed entry.
+const STASH_CARD_MENU_HISTORY_KEY = 'plexistash-card-menu';
+let openStashCardMenuEntry = null;
+
+function hideOtherStashCardMenus(openEntry) {
+    document.querySelectorAll('.plexistash-card-menu').forEach((other) => {
+        if (other !== openEntry.menu) other.hidden = true;
+    });
+    // Hiding a sibling menu must also retract its trigger's announced state.
+    document.querySelectorAll('.plexistash-card-more[aria-expanded="true"]').forEach((button) => {
+        if (button !== openEntry.trigger) button.setAttribute('aria-expanded', 'false');
+    });
+}
+
+function closeStashCardMenuEntry(entry, { restoreFocus = false, releaseGuard = true } = {}) {
+    if (!entry) return;
+    const ownsGuard = openStashCardMenuEntry === entry;
+    // A menuitem pick holds the guard while its async action runs (see the
+    // pick handler in createStashCardMenu): an ordinary close arriving
+    // during the pick -- the keyboard helper's post-activation close fires
+    // right after the click dispatch returns -- must hide the menu without
+    // releasing the guard early, or the marker cleanup pop could land on
+    // top of the navigation the action is about to push.
+    const effectiveRelease = releaseGuard && !entry.picking;
+    if (ownsGuard && effectiveRelease) {
+        openStashCardMenuEntry = null;
+        // On a Back dismissal the guard already cleared the registry, so
+        // unregistering here is a no-op.
+        unregisterHistoryDismiss(STASH_CARD_MENU_HISTORY_KEY);
+    }
+    entry.menu.hidden = true;
+    entry.trigger.setAttribute('aria-expanded', 'false');
+    if (restoreFocus && entry.trigger.isConnected !== false && typeof entry.trigger.focus === 'function') {
+        entry.trigger.focus();
+    }
+}
+
+function armStashCardMenuEntry(entry) {
+    hideOtherStashCardMenus(entry);
+    openStashCardMenuEntry = entry;
+    // Arm the Back guard on reveal: Back closes the menu (focus returns to
+    // its trigger like Escape) instead of replaying the suite route
+    // underneath it. Every ordinary close path unregisters via
+    // closeStashCardMenuEntry above.
+    registerHistoryDismiss(STASH_CARD_MENU_HISTORY_KEY, () => {
+        closeStashCardMenuEntry(entry, { restoreFocus: true });
+    });
+}
+
 // Close any open per-card Stash action menu when the user clicks elsewhere.
 if (typeof document !== 'undefined') {
     document.addEventListener('click', () => {
@@ -398,6 +458,14 @@ if (typeof document !== 'undefined') {
         document.querySelectorAll('.plexistash-card-more[aria-expanded="true"]').forEach((button) => {
             button.setAttribute('aria-expanded', 'false');
         });
+        // The loops above hide every card menu directly, bypassing the
+        // per-card funnel, so drop the Back guard here too -- unless a
+        // menuitem pick is still running and holding it (its finally
+        // releases it when the action settles).
+        if (openStashCardMenuEntry && !openStashCardMenuEntry.picking) {
+            openStashCardMenuEntry = null;
+            unregisterHistoryDismiss(STASH_CARD_MENU_HISTORY_KEY);
+        }
     });
 }
 
@@ -519,6 +587,10 @@ export function createStashCardMenu(item, appId) {
     menu.setAttribute('role', 'menu');
     menu.hidden = true;
 
+    // This card's identity for the shared Back-guard funnel above. `picking`
+    // marks a menuitem action in flight holding the guard.
+    const entry = { menu, trigger, picking: false };
+
     const add = (label, iconName, handler, danger = false) => {
         const button = document.createElement('button');
         button.type = 'button';
@@ -527,9 +599,25 @@ export function createStashCardMenu(item, appId) {
         button.append(createIcon(iconName), document.createTextNode(label));
         button.addEventListener('click', async (event) => {
             event.stopPropagation();
-            menu.hidden = true;
-            trigger.setAttribute('aria-expanded', 'false');
-            await handler();
+            // Hide first, but hold the Back guard while the action runs,
+            // then release it in a finally: a navigation the action pushes
+            // above the marker is left alone by the guard instead of being
+            // popped over (the app-picker / export-dropdown pattern), a
+            // throwing action cannot strand the guard, and a menu (this one
+            // or another card's) reopened by the action keeps its guard.
+            // entry.picking also stops the keyboard helper's
+            // post-activation close from releasing the guard before this
+            // finally runs.
+            entry.picking = true;
+            closeStashCardMenuEntry(entry, { releaseGuard: false });
+            try {
+                await handler();
+            } finally {
+                entry.picking = false;
+                if (openStashCardMenuEntry === entry && entry.menu.hidden) {
+                    closeStashCardMenuEntry(entry);
+                }
+            }
         });
         menu.appendChild(button);
     };
@@ -565,19 +653,29 @@ export function createStashCardMenu(item, appId) {
     trigger.addEventListener('click', (event) => {
         event.stopPropagation();
         const willOpen = menu.hidden;
-        document.querySelectorAll('.plexistash-card-menu').forEach((other) => { other.hidden = true; });
-        // Hiding a sibling menu must also retract its trigger's announced
-        // state. This click path stops propagation, so the document-level
-        // outside-click reset below never runs for it.
-        document.querySelectorAll('.plexistash-card-more[aria-expanded="true"]').forEach((button) => {
-            button.setAttribute('aria-expanded', 'false');
-        });
-        menu.hidden = !willOpen;
-        trigger.setAttribute('aria-expanded', String(willOpen));
+        if (willOpen) {
+            // Arming hides every sibling menu and retracts its trigger's
+            // announced state (this click path stops propagation, so the
+            // document-level outside-click reset never runs for it) and
+            // registers this card under the shared Back-guard key.
+            menu.hidden = false;
+            trigger.setAttribute('aria-expanded', 'true');
+            armStashCardMenuEntry(entry);
+        } else {
+            closeStashCardMenuEntry(entry);
+        }
     });
     // Arrows / Home / End / type-ahead operate the menu and Escape returns
-    // focus to the trigger. The click path above stays intact for pointer use.
-    makeMenuKeyboardOperable({ menu, trigger });
+    // focus to the trigger. The click path above stays intact for pointer
+    // use. The keyboard open/close paths bypass the trigger click toggle,
+    // so they arm/release the same shared Back guard through onOpen/onClose
+    // (onClose is suppressed while a menuitem pick holds the guard).
+    makeMenuKeyboardOperable({
+        menu,
+        trigger,
+        onOpen: () => armStashCardMenuEntry(entry),
+        onClose: () => closeStashCardMenuEntry(entry),
+    });
     wrap.addEventListener('click', (event) => event.stopPropagation());
     wrap.append(trigger, menu);
     return wrap;
