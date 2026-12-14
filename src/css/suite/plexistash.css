@@ -1940,6 +1940,23 @@
     margin-bottom: 14px;
 }
 
+/* Share-panel add-people search row (workspace.js renderShareBody()):
+   the user-search input, permission select and Grant-access .btn are
+   appended into the .plexistash-share-searchrow div in one append()
+   call with no whitespace text nodes between them, and that div had
+   no CSS rule anywhere, so the three controls rendered flush
+   edge-to-edge -- the panel body's flex-column gap only separates
+   the share sections from each other, not the controls inside this
+   row, and neither .form-input nor .btn carries a margin. Lay the
+   row out as a wrapping flex row like the sibling add/link rows
+   (.plexistash-grant-add / .plexistash-share-link in this sheet). */
+.plexistash-share-searchrow {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm);
+}
+
 .plexistash-share-setting {
     display: inline-flex;
     align-items: center;
