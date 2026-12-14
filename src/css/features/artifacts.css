@@ -1291,6 +1291,64 @@
     background: var(--danger-hover);
 }
 
+/* PlexiBoard snapshot stage list (operation-panel.js
+   renderSnapshotProgress()): the stage markers carry .is-done /
+   .is-current (plus aria-current="step" on the current stage) but had
+   no CSS rule anywhere, so completed and current stages read exactly
+   like upcoming ones in every theme. Give the list the same pill-chip
+   treatment as the sibling wizard/timeline step indicators
+   (plexisum.css / settings.css) using theme tokens only. */
+.plexiboard-snapshot-stages {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-xs);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.plexiboard-snapshot-stage {
+    padding: 2px 8px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+}
+
+.plexiboard-snapshot-stage.is-current {
+    border-color: var(--accent);
+    color: var(--accent-ink);
+    font-weight: 600;
+}
+
+.plexiboard-snapshot-stage.is-done {
+    border-color: var(--success);
+    color: var(--success);
+}
+
+/* Windows High Contrast / `forced-colors: active`: the stage chips
+   mark the current stage only with an accent border/ink plus a 600
+   weight bump, and completed stages only with a success border/ink.
+   forced-colors collapses every author border and ink colour to
+   CanvasText, so a completed stage becomes indistinguishable from an
+   upcoming one and the current stage reads apart from its siblings
+   only by weight. Redraw the current stage with the Highlight /
+   HighlightText pair plus the real 1px CanvasText edge every chip
+   already carries (the chart-wizard step-chip treatment in
+   plexisum.css), and give completed stages the Highlight ink the
+   sibling suite status pills use for their good/done tone. */
+@media (forced-colors: active) {
+    .plexiboard-snapshot-stage.is-current {
+        background: Highlight;
+        color: HighlightText;
+        border: 1px solid CanvasText;
+    }
+
+    .plexiboard-snapshot-stage.is-done {
+        color: Highlight;
+    }
+}
+
 /* ==================== PlexiBoard read-only ==================== */
 .plexiboard-readonly-banner {
     display: flex;
