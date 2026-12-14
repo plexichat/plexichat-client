@@ -343,6 +343,12 @@ async function loadServerBots(serverId) {
         && accountId === String(globalThis.AppState?.currentUser?.id ?? '');
 
     showElementLoading(list, 'Loading bots...');
+    // The requests list is a second reused panel of the same tab, but it is
+    // only repainted after its own follow-up fetch resolves. Clear it into
+    // its loading state up front (like the approved-bots list) so reopening
+    // the settings -- possibly for another server -- cannot resurface the
+    // previous server's pending requests while the new load is in flight.
+    if (requestsList) showElementLoading(requestsList, 'Loading bot requests...');
 
     const result = await PlexiAPI.getApprovedBots(serverId);
     if (!isCurrent()) return;
@@ -357,6 +363,13 @@ async function loadServerBots(serverId) {
         if (!isCurrent()) return;
         if (requestsResult && !requestsResult.error) {
             renderBotRequestsList(serverId, Array.isArray(requestsResult) ? requestsResult : []);
+        } else {
+            // A failed requests fetch must not leave the previous server's
+            // request rows on screen (their Approve/Deny actions still carry
+            // that server's id): replace them with the load error, mirroring
+            // the approved-bots list above.
+            window.BoundedList?.dispose(requestsList);
+            requestsList.innerHTML = '<div class="error" role="alert" aria-live="assertive">Failed to load bot requests</div>';
         }
     }
 
