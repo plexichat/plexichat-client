@@ -16,7 +16,7 @@ import {
 } from './server-join-ui.js';
 
 import { describeInviteError, setLastJoinError } from '../invite-error.js';
-import { normalizeInviteCode } from '../join-button-feedback.js';
+import { claimInviteRedeem, normalizeInviteCode, releaseInviteRedeem } from '../join-button-feedback.js';
 import { markInviteConfirmationLive } from './invite-sent-live.js';
 import { applyInviteTabSemantics } from './invite-tab-semantics.js';
 
@@ -427,30 +427,31 @@ async function sendInviteToFriend(userId, username, serverId) {
     }
 }
 
-// Module-scoped per-code in-flight set: joinServer redeems an invite and
-// is reached from the join modal form, the in-message Join buttons
-// (runJoinRequest disables only its own button), both QR scanners and
-// the deep-link handleInviteCode path, so a button-local guard misses
-// cross-entry duplicates -- Enter implicit submission can re-fire the
-// modal submit while the first redeem is in flight, and a QR scan can
-// race an embed click for the same code. A second redeem of the same
-// normalized code spent another attempt against the invite's uses /
-// guess budget and double-toasted / double-selected the server. Keyed
-// by the normalized code (bare and /invite/ link forms share one
-// entry); a different code may still redeem concurrently, mirroring
-// friendInviteSendsInFlight above. The duplicate resolves null
-// promptly (callers treat falsy as not-joined) while the first caller
-// owns the toast/selection; a transport rejection still propagates so
-// runJoinRequest and the QR scanners keep their network-error path.
-const joinServerInFlight = new Set();
-
+// Shared per-code in-flight redeem claim (join-button-feedback.js):
+// joinServer redeems an invite and is reached from the join modal
+// form, the in-message Join buttons (runJoinRequest disables only
+// its own button), both QR scanners and the deep-link
+// handleInviteCode path, so a button-local guard misses cross-entry
+// duplicates -- Enter implicit submission can re-fire the modal
+// submit while the first redeem is in flight, a QR scan can race an
+// embed click for the same code, and a redeem through the sibling
+// twin in server-actions.js may already hold the same code. A second
+// redeem of the same normalized code spent another attempt against
+// the invite's uses / guess budget and double-toasted /
+// double-selected the server. Keyed by the normalized code (bare
+// and /invite/ link forms share one entry); a different code may
+// still redeem concurrently, mirroring friendInviteSendsInFlight
+// above. The duplicate resolves null promptly (callers treat falsy
+// as not-joined) while the first caller owns the toast/selection; a
+// transport rejection still propagates so runJoinRequest and the QR
+// scanners keep their network-error path, and the claim releases in
+// `finally` so a later retry may redeem again.
 async function joinServer(inviteCode) {
     // normalizeInviteCode, not a bare prefix strip: a punctuated or
     // query-carrying form pasted into the join field must redeem the
     // bare code, exactly as the dead-invite registry keys it.
     const code = normalizeInviteCode(inviteCode);
-    if (joinServerInFlight.has(code)) return null;
-    joinServerInFlight.add(code);
+    if (!claimInviteRedeem(code)) return null;
     try {
         const result = await PlexiAPI.joinServer(code);
         if (result.error) {
@@ -465,7 +466,7 @@ async function joinServer(inviteCode) {
         if (result.server_id) window.selectServer(result.server_id);
         return result;
     } finally {
-        joinServerInFlight.delete(code);
+        releaseInviteRedeem(code);
     }
 }
 

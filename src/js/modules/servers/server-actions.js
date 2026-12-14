@@ -5,7 +5,7 @@
  */
 
 import { describeInviteError, isDefinitiveInviteRefusal, setLastJoinError, takeJoinError } from './invite-error.js';
-import { claimInviteHandling, deadInviteParkingMessage, getSharedInviteProbe, isDeadInviteParked, normalizeInviteCode, parkDeadInvite, releaseInviteHandling } from './join-button-feedback.js';
+import { claimInviteHandling, claimInviteRedeem, deadInviteParkingMessage, getSharedInviteProbe, isDeadInviteParked, normalizeInviteCode, parkDeadInvite, releaseInviteHandling, releaseInviteRedeem } from './join-button-feedback.js';
 
 /** Server template definitions */
 const SERVER_TEMPLATES = {
@@ -165,25 +165,24 @@ async function updateServer(serverId, data) {
     return result;
 }
 
-// Module-scoped per-code in-flight set, mirroring the guarded twin in
-// parts/server-membership.js: this redemption path is re-exported via
-// the modules/servers/__init__.js barrel and installs itself as
-// window.joinServer, and its callers (join modal, in-message buttons,
-// both QR scanners, deep-link handleInviteCode) guard only locally, so
-// a cross-entry duplicate (Enter re-submit, QR scan racing an embed
-// click) must not spend a second redeem attempt on the same normalized
-// code. The duplicate resolves null promptly while the first caller
-// owns the toast/selection; a transport rejection still propagates and
-// the entry is released in `finally` so a later retry may redeem again.
-const joinServerInFlight = new Set();
-
+// Shared per-code in-flight redeem claim (join-button-feedback.js),
+// mirroring the guarded twin in parts/server-membership.js: this
+// redemption path is re-exported via the modules/servers/__init__.js
+// barrel and installs itself as window.joinServer, and its callers
+// (join modal, in-message buttons, both QR scanners, deep-link
+// handleInviteCode) guard only locally, so a cross-entry or
+// cross-twin duplicate (Enter re-submit, QR scan racing an embed
+// click, a sibling-twin redeem already in flight) must not spend a
+// second redeem attempt on the same normalized code. The duplicate
+// resolves null promptly while the first caller owns the
+// toast/selection; a transport rejection still propagates and the
+// claim is released in `finally` so a later retry may redeem again.
 async function joinServer(inviteCode) {
     // normalizeInviteCode, not a bare prefix strip: a punctuated or
     // query-carrying form pasted into the join field must redeem the
     // bare code, exactly as the dead-invite registry keys it.
     const code = normalizeInviteCode(inviteCode);
-    if (joinServerInFlight.has(code)) return null;
-    joinServerInFlight.add(code);
+    if (!claimInviteRedeem(code)) return null;
     try {
         const result = await PlexiAPI.joinServer(code);
         if (result.error) {
@@ -198,7 +197,7 @@ async function joinServer(inviteCode) {
         if (result.server_id) window.selectServer(result.server_id);
         return result;
     } finally {
-        joinServerInFlight.delete(code);
+        releaseInviteRedeem(code);
     }
 }
 

@@ -211,6 +211,43 @@ export function resetInviteHandling() {
   inviteHandlingInFlight.clear();
 }
 
+// In-flight invite redeems shared by the two joinServer twins
+// (server-actions.js and parts/server-membership.js). Each twin kept a
+// private per-code set, so a concurrent redeem of one normalized code
+// through one twin and a duplicate through the sibling (a QR scan or
+// deep-link confirm reaching one barrel's joinServer while an embed
+// click or join-modal submit holds the other's) spent two redeem
+// attempts on the same invite. The claim is keyed by the normalized
+// code like the probe, the handling claim and the dead-invite
+// registry, and is held only for the redeem itself: only the first
+// caller across both twins redeems, a different code still proceeds
+// concurrently, and the claim releases on settle so a later retry --
+// including after a transport rejection, which still propagates to
+// the caller -- may redeem again.
+const inviteRedeemInFlight = new Set();
+
+/**
+ * Claim redeeming one normalized invite code, if nobody holds it.
+ * @param {unknown} code - bare code or /invite/ link form
+ * @returns {boolean} true when the caller now owns the redeem
+ */
+export function claimInviteRedeem(code) {
+  const key = inviteHandlingKey(code);
+  if (inviteRedeemInFlight.has(key)) return false;
+  inviteRedeemInFlight.add(key);
+  return true;
+}
+
+/** Release a redeem claim taken with {@link claimInviteRedeem}. */
+export function releaseInviteRedeem(code) {
+  inviteRedeemInFlight.delete(inviteHandlingKey(code));
+}
+
+/** Drop every in-flight invite redeem (tests); claims release on settle. */
+export function resetInviteRedeem() {
+  inviteRedeemInFlight.clear();
+}
+
 /**
  * Park a freshly bound join button whose invite this session already
  * refused, so a re-rendered embed never resurrects an enabled button for
