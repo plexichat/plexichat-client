@@ -327,6 +327,24 @@ body.mobile-layout .mobile-nav-item.active {
     box-shadow: inset 0 -2px 0 currentcolor;
 }
 
+/* Windows High Contrast / `forced-colors: active`: the current mobile
+   bottom-nav item (`.mobile-nav-item.active`, toggled by setActiveNav() in
+   mobile.js) is marked only with an author accent wash and ink plus the
+   inset box-shadow bar above. The base sets `border: none` and every item
+   keeps its fixed icon + label, so forced-colors collapses the wash to
+   Canvas, the ink to CanvasText and strips the shadow - the very shape cue
+   the rule above relies on - leaving no marker at all. Redraw with
+   Highlight / HighlightText plus an inset 2px outline; an outline adds no
+   box, so nav geometry and the normal theme are unchanged. */
+@media (forced-colors: active) {
+    body.mobile-layout .mobile-nav-item.active {
+        background: Highlight;
+        color: HighlightText;
+        outline: 2px solid HighlightText;
+        outline-offset: -2px;
+    }
+}
+
 body.mobile-layout .mobile-nav-icon {
     font-size: var(--text-lg);
     line-height: 1;
