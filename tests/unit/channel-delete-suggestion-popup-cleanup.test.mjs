@@ -134,3 +134,54 @@ test('the personal-notes fallback dismisses both popups on its direct channel as
   assert.equal(slash.index > mention.index, true,
     'the slash dismissal sits beside the mention dismissal, mirroring selectChannel');
 });
+
+// The user-initiated deleteChannel path reassigns AppState.currentChannel
+// = null and repaints Welcome itself, bypassing selectChannel just like
+// handleChannelDelete does, but it dismissed none of the body-level
+// popups or thread panels: an open emoji/sticker picker, context menu or
+// thread drawer bound to the deleted channel floated over Welcome until
+// (unless) the gateway echo arrived. deleteChannel is module-private, so
+// assert the seam statically: every dismissal is isolated in its own
+// try/catch (a throwing hide must not abort the repaint), sits after the
+// currentChannel=null assignment, and precedes the Welcome repaint.
+test('deleteChannel dismisses all popups and thread panels before the Welcome repaint', () => {
+  const channelsSrc = fs.readFileSync(
+    new URL('../../src/js/channels.js', import.meta.url), 'utf8',
+  );
+  const start = channelsSrc.indexOf('function deleteChannel(');
+  assert.notEqual(start, -1, 'deleteChannel exists');
+  const brace = channelsSrc.indexOf('{', start);
+  let depth = 0;
+  let end = -1;
+  for (let i = brace; i < channelsSrc.length; i++) {
+    if (channelsSrc[i] === '{') depth++;
+    else if (channelsSrc[i] === '}') {
+      depth--;
+      if (depth === 0) { end = i + 1; break; }
+    }
+  }
+  assert.notEqual(end, -1, 'deleteChannel body is terminated');
+  const body = channelsSrc.slice(brace, end);
+
+  const nullAt = body.indexOf('AppState.currentChannel = null;');
+  assert.notEqual(nullAt, -1, 'deleting the open channel nulls currentChannel');
+  const welcomeAt = body.indexOf("document.getElementById('welcome-screen')?.classList.remove('hidden')");
+  assert.notEqual(welcomeAt, -1, 'Welcome repaint present');
+  assert.equal(welcomeAt > nullAt, true, 'repaint follows the assignment');
+
+  for (const name of ['MentionAutocomplete', 'SlashCommands', 'EmojiPicker', 'StickerPicker', 'ContextMenu']) {
+    const isolated = new RegExp(`try \\{ window\\.${name}\\?\\.hide\\(\\); \\} catch`);
+    const match = isolated.exec(body);
+    assert.notEqual(match, null, `${name} hide is isolated in its own try/catch`);
+    assert.equal(match.index > nullAt, true, `${name} dismissal follows the assignment`);
+    assert.equal(match.index < welcomeAt, true, `${name} dismissal precedes the Welcome repaint`);
+  }
+  const thread = /try \{ window\.closeThreadPanels\?\.\(\); \} catch/.exec(body);
+  assert.notEqual(thread, null, 'thread panels close is isolated in its own try/catch');
+  assert.equal(thread.index > nullAt, true, 'thread close follows the assignment');
+  assert.equal(thread.index < welcomeAt, true, 'thread close precedes the Welcome repaint');
+
+  // No bare hide may remain in the function: exactly the five isolated ones.
+  assert.equal((body.match(/\.hide\(\)/g) || []).length, 5,
+    'every hide() in deleteChannel is one of the five isolated dismissals');
+});
