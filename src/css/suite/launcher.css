@@ -1694,6 +1694,19 @@ mark.plexisuite-search-match {
 
 .plexisuite-dialog-actions {
     display: flex;
+
+    /* Wrap instead of overflowing the dialog at narrow widths: this row
+       holds full-size nowrap `.btn` labels, and the upload prompt
+       (askUploadToStash in launcher/local-files.js) pairs "Open locally"
+       with "Upload to PlexiStash" -- a ~289px floor in Liberation Sans
+       (~313px in DejaVu Sans, the widest common system-ui face) against
+       a ~222px content box at a 320px viewport (320px minus the
+       overlay's --space-lg padding and the dialog's own padding and
+       border). Without wrapping the pair forced horizontal overflow
+       inside the dialog instead of stacking. Wrapping is a no-op
+       whenever the pair fits, which is every wider layout, and the
+       sibling Cancel/Create pair in creators.js fits either way. */
+    flex-wrap: wrap;
     justify-content: flex-end;
     gap: var(--space-sm);
     margin-top: var(--space-md);
