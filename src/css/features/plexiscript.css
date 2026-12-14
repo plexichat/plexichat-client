@@ -989,6 +989,11 @@
   white-space: nowrap;
 }
 
+/* The label rests on the per-collaborator fill editor.js sets inline
+   from its fixed palette. Its ink fallback must match
+   --color-primary-contrast's luminance (#000), not white: white sat
+   below WCAG AA on every palette fill if the token was absent, while
+   black clears AA on all of them. */
 .plexiscript-remote-cursor-name {
   position: absolute;
   top: -1.1em;
@@ -997,7 +1002,7 @@
   border-radius: 3px;
   font-size: var(--text-2xs);
   line-height: 1.4;
-  color: var(--color-primary-contrast, #fff);
+  color: var(--color-primary-contrast, #000);
   pointer-events: none;
   white-space: nowrap;
   min-width: 0;
