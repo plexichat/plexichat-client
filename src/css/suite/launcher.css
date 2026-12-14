@@ -799,6 +799,28 @@
     box-shadow: inset 0 -2px 0 currentcolor;
 }
 
+/* Keyboard focus for the view-mode buttons packed 2px apart in
+   .plexisuite-view-toggle. They had no :focus-visible rule, so their
+   ring came from the global outward outline (2px at a 2px offset,
+   reaching 4px out). One button is always the active mode and carries
+   an opaque --accent fill, so when List is active (DOM-order second)
+   its fill begins 2px right of the focused Grid button, inside the
+   outline band (2-4px out), and paints over that button's right arm.
+   Draw the same 2px --ring marker as an inset shadow inside the
+   button instead (the cell-picker / emoji-tab treatment for the same
+   packed geometry): layout-neutral, and the global forced-colors
+   outline (!important) still wins once shadows are stripped. The
+   active button's bottom-bar shadow above is preserved by the
+   .is-active:focus-visible rule below, mirroring .emoji-tab.active. */
+.plexisuite-view-toggle-btn:focus-visible {
+    outline: none;
+    box-shadow: inset 0 0 0 2px var(--ring, var(--accent));
+}
+
+.plexisuite-view-toggle-btn.is-active:focus-visible {
+    box-shadow: inset 0 -2px 0 currentcolor, inset 0 0 0 2px var(--ring, var(--accent));
+}
+
 .plexisuite-card-thumb {
     position: relative;
     width: 100%;
