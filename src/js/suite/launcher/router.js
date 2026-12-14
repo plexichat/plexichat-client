@@ -12,6 +12,8 @@ import { createIcon } from './ui.js';
 import { setStatus } from './ui.js';
 import { setContainerLoading } from './ui.js';
 import { cancelSearchDebounce } from './ui.js';
+import { captureGridCardFocus } from './ui.js';
+import { restoreGridCardFocus } from './ui.js';
 import { getSearchController } from './search-controller.js';
 import { elements } from './ui.js';
 import { filterArtifactDomainItems } from './filters.js';
@@ -336,6 +338,15 @@ export async function handleSearch(event) {
     const result = outcome.result;
     if (requestSeq !== state.searchRequestSeq || state.activeAppId !== null) return;
 
+    // The loading wipe and landing rebuild below replace every card node,
+    // so a card the user Tabbed onto during the debounce/flight window
+    // would be detached and focus dumped on <body>. Capture its item id
+    // and park focus on the search field that owns the grid; the success
+    // branch restores it, no-match/error stay parked. Focus outside the
+    // grid is never captured or stolen.
+    const focusBeforeLanding = captureGridCardFocus(recentGrid);
+    if (focusBeforeLanding) elements().search?.focus?.();
+
     recentTitle.textContent = 'Search results';
     setStatus(recentStatus, 'Searching PlexiSuite...');
     setContainerLoading(recentGrid, true, 'Searching PlexiSuite...');
@@ -349,6 +360,11 @@ export async function handleSearch(event) {
         }
         const items = Array.isArray(result?.items) ? result.items : [];
         renderRecent(items);
+        // Only while focus is still parked on the field: focus the user
+        // moved elsewhere during the flight is theirs.
+        if (focusBeforeLanding && document.activeElement === elements().search) {
+            restoreGridCardFocus(recentGrid, focusBeforeLanding);
+        }
         setStatus(recentStatus, `${items.length} result${items.length === 1 ? '' : 's'}`);
     } catch (error) {
         if (requestSeq !== state.searchRequestSeq || state.activeAppId !== null) return;

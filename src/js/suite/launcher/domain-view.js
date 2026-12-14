@@ -13,6 +13,8 @@ import { normalizeApps } from './ui.js';
 import { setStatus } from './ui.js';
 import { warmSumUniverChunk } from './ui.js';
 import { setContainerLoading } from './ui.js';
+import { captureGridCardFocus } from './ui.js';
+import { restoreGridCardFocus } from './ui.js';
 import { elements } from './ui.js';
 import { filterArtifactDomainItems } from './filters.js';
 import { filterDomainItems } from './filters.js';
@@ -124,6 +126,15 @@ export async function loadDomainHome(appId, selectedId = null, routeGeneration =
     // large vaults/workspaces are not silently capped at the first page.
     const offset = append ? (Array.isArray(state[bucket].items) ? state[bucket].items.length : 0) : 0;
     const serverQuery = query || undefined;
+    // A debounced search landing wipes and rebuilds every card, detaching
+    // one the user Tabbed onto during the debounce/flight window and
+    // dumping focus on <body>. Capture its item id (search landings only;
+    // route/sort/filter loads keep their existing focus behavior) and
+    // park focus on the search field that owns the grid; the success
+    // branch restores it, error stays parked. Focus outside the grid is
+    // never captured or stolen.
+    const focusBeforeLanding = query !== null ? captureGridCardFocus(recentGrid) : null;
+    if (focusBeforeLanding) elements().search?.focus?.();
     setContainerLoading(recentGrid, true, `Loading ${appId === 'plexistash' ? 'Stash' : 'Sum'}...`);
     try {
         if (appId === 'plexistash') {
@@ -169,6 +180,11 @@ export async function loadDomainHome(appId, selectedId = null, routeGeneration =
             : (elements().search?.value.trim().toLowerCase() || '');
         const filteredItems = filterDomainItems(appId, items, activeQuery);
         renderDomainItems(appId, filteredItems, state[bucket].hasMore);
+        // Only while focus is still parked on the field: focus the user
+        // moved elsewhere during the flight is theirs.
+        if (focusBeforeLanding && document.activeElement === elements().search) {
+            restoreGridCardFocus(recentGrid, focusBeforeLanding);
+        }
         // Workbook templates ride along with the Sum home (the README home
         // contract lists them); they are server-flagged workbooks the user can
         // instantiate copies from.
