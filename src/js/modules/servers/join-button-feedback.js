@@ -245,6 +245,19 @@ export function releaseInviteRedeem(code) {
   inviteRedeemInFlight.delete(inviteHandlingKey(code));
 }
 
+/**
+ * True while either joinServer twin is redeeming this normalized code.
+ * The deep-link handlings consult it after their probe, before asking
+ * the user to confirm: a direct redeem (embed button, QR scan, join
+ * modal) does not take the handling claim, so without the peek the
+ * handling confirmed a join that was already underway.
+ * @param {unknown} code - bare code or /invite/ link form
+ * @returns {boolean} true when a redeem of this code is in flight
+ */
+export function isInviteRedeemInFlight(code) {
+  return inviteRedeemInFlight.has(inviteHandlingKey(code));
+}
+
 /** Drop every in-flight invite redeem (tests); claims release on settle. */
 export function resetInviteRedeem() {
   inviteRedeemInFlight.clear();

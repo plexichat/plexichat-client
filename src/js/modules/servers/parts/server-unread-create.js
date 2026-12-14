@@ -40,7 +40,7 @@ import {
 } from './server-membership.js';
 
 import { describeInviteError, isDefinitiveInviteRefusal, takeJoinError } from '../invite-error.js';
-import { claimInviteHandling, deadInviteParkingMessage, getSharedInviteProbe, isDeadInviteParked, normalizeInviteCode, parkDeadInvite, releaseInviteHandling } from '../join-button-feedback.js';
+import { claimInviteHandling, deadInviteParkingMessage, getSharedInviteProbe, isDeadInviteParked, isInviteRedeemInFlight, normalizeInviteCode, parkDeadInvite, releaseInviteHandling } from '../join-button-feedback.js';
 
 async function refreshUnreadCounts() {
     const result = await PlexiAPI.getAllUnreadCounts();
@@ -406,6 +406,23 @@ async function handleInviteCode(code) {
             if (invite.server_id) window.selectServer(invite.server_id);
             return;
         }
+        // Another surface may have settled this invite while the probe
+        // above was in flight: a definitive refusal parks it dead (the
+        // entry check already passed), and a direct redeem (embed
+        // button, QR scan, join modal) does not take the handling
+        // claim, so without re-checking here this handling would
+        // confirm a join already underway -- or re-spend a redeem on
+        // a dead code. The parked / in-flight caller owns the reason,
+        // toast and selection; a different code is unaffected, and
+        // once the redeem settles a fresh handling may confirm again.
+        if (isDeadInviteParked(inviteCode)) {
+            window.showToast(
+                deadInviteParkingMessage(inviteCode) || 'This invite is unavailable. Ask the server owner for a new link.',
+                'error',
+            );
+            return;
+        }
+        if (isInviteRedeemInFlight(inviteCode)) return;
         const confirmJoin = confirm('Join "' + (invite.server_name || 'this server') + '"?');
         if (confirmJoin) {
             const result = await window.joinServer(inviteCode);
