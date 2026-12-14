@@ -628,6 +628,33 @@
     font-weight: 600;
 }
 
+/* Windows High Contrast / `forced-colors: active`: the pressed Stash
+   view/collection item (`.plexistash-view-item.is-active`, scopes in
+   stash-home.js and, with `.plexistash-collection` also present,
+   collections) is marked only with an author `--surface-selected` fill,
+   `--accent-ink` ink and a heavier weight. The base sets `border: 0`, so
+   forced-colors collapses the fill to Canvas and the ink to CanvasText,
+   leaving weight as the only cue - the collapse the sibling
+   `.plexistash-tab.is-active` and Grid/List view-toggle redraws in this
+   file removed. Redraw with Highlight / HighlightText and an inset 2px
+   outline (the full-width nav-row edge, e.g.
+   `.friend-item.self-item.active`); an outline adds no box, so the
+   sidebar row geometry is unchanged. The count badge keeps its
+   HighlightText ink on the Highlight fill. Normal theme untouched. */
+@media (forced-colors: active) {
+    .plexistash-view-item.is-active,
+    .plexistash-collection.is-active {
+        background: Highlight;
+        color: HighlightText;
+        outline: 2px solid HighlightText;
+        outline-offset: -2px;
+    }
+
+    .plexistash-view-item.is-active .plexistash-view-count {
+        color: HighlightText;
+    }
+}
+
 .plexistash-view-count {
     margin-left: auto;
     color: var(--text-muted);
