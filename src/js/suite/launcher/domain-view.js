@@ -135,6 +135,25 @@ export async function loadDomainHome(appId, selectedId = null, routeGeneration =
     // never captured or stolen.
     const focusBeforeLanding = query !== null ? captureGridCardFocus(recentGrid) : null;
     if (focusBeforeLanding) elements().search?.focus?.();
+    // The Stash owner filter is itself a debounced search input (200 ms in
+    // filter-bar.js), but it lives INSIDE the grid the landing wipes: the
+    // loading spinner detaches the very field being typed in and dumps
+    // focus on <body>, so the next keystrokes go nowhere. Capture that
+    // field before the wipe (self-identifying: only an owner-filter
+    // keystroke burst can hold focus there) and restore it on the fresh
+    // filter bar below; there is no surviving field to park on during the
+    // flight, so the stranded-on-<body> check at landing is the guard.
+    const activeBeforeLanding = (typeof document !== 'undefined') ? document.activeElement : null;
+    const ownerInputBeforeLanding = appId === 'plexistash' && !focusBeforeLanding
+        && !!activeBeforeLanding && activeBeforeLanding !== document.body
+        && typeof recentGrid?.contains === 'function' && recentGrid.contains(activeBeforeLanding)
+        && activeBeforeLanding.getAttribute?.('aria-label') === 'Filter by owner'
+        && !!activeBeforeLanding.closest?.('.plexisuite-filter-bar');
+    const parkStrandedOwnerFocus = () => {
+        if (ownerInputBeforeLanding && document.activeElement === document.body) {
+            elements().search?.focus?.();
+        }
+    };
     setContainerLoading(recentGrid, true, `Loading ${appId === 'plexistash' ? 'Stash' : 'Sum'}...`);
     try {
         if (appId === 'plexistash') {
@@ -162,6 +181,9 @@ export async function loadDomainHome(appId, selectedId = null, routeGeneration =
             renderError(recentGrid, result.error.message || `Could not load ${appId}`, () => {
                 void loadDomainHome(appId, selectedId, state.routeGeneration, query);
             });
+            // No fresh owner field exists on an error landing: park the
+            // stranded focus on the launcher search field, never <body>.
+            parkStrandedOwnerFocus();
             setStatus(recentStatus, 'Unavailable', 'alert');
             return;
         }
@@ -184,6 +206,27 @@ export async function loadDomainHome(appId, selectedId = null, routeGeneration =
         // moved elsewhere during the flight is theirs.
         if (focusBeforeLanding && document.activeElement === elements().search) {
             restoreGridCardFocus(recentGrid, focusBeforeLanding);
+        }
+        // Owner-filter landing: only while focus is still stranded on
+        // <body> (the wipe detached the field). Focus the user moved to a
+        // live control during the flight is theirs and is never stolen.
+        // The caret returns to the end of the restored field so continued
+        // typing appends to the filter text the landing kept.
+        if (ownerInputBeforeLanding && document.activeElement === document.body) {
+            const freshOwner = recentGrid.querySelector(
+                '.plexisuite-filter-bar input[aria-label="Filter by owner"]',
+            );
+            if (freshOwner && typeof freshOwner.focus === 'function') {
+                freshOwner.focus();
+                try {
+                    const caret = String(freshOwner.value || '').length;
+                    freshOwner.setSelectionRange?.(caret, caret);
+                } catch {
+                    // A field that rejects selection ranges keeps plain focus.
+                }
+            } else {
+                parkStrandedOwnerFocus();
+            }
         }
         // Workbook templates ride along with the Sum home (the README home
         // contract lists them); they are server-flagged workbooks the user can
@@ -216,6 +259,7 @@ export async function loadDomainHome(appId, selectedId = null, routeGeneration =
         renderError(recentGrid, `Could not load ${appId}: ${error.message || 'request failed'}`, () => {
             void loadDomainHome(appId, selectedId, state.routeGeneration, query);
         });
+        parkStrandedOwnerFocus();
         setStatus(recentStatus, 'Unavailable', 'alert');
     } finally {
         if (isCurrentRoute()) {
