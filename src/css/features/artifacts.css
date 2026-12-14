@@ -1282,8 +1282,13 @@
     background: #29d99b;
 }
 
+/* The pale-pink literal (#ff9b9b) against the --bg-tertiary progress
+   track measured ~1.64:1 in the light theme, below the 3:1 non-text
+   minimum, so the offline fill nearly vanished. Route it through
+   --danger-hover, the stronger danger tone every theme declares; it
+   clears AA against the track in every theme, as on .capability-error. */
 .plexiboard-sync-status[data-connection="offline"] .plexiboard-sync-fill {
-    background: #ff9b9b;
+    background: var(--danger-hover);
 }
 
 /* ==================== PlexiBoard read-only ==================== */
