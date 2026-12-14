@@ -403,11 +403,22 @@
 }
 
 /* ==================== IntelliSense popup ==================== */
+/* Placed by runpanel.js showCompletions() at the editor's top-left
+   (left = editor rect.left, top = rect.top + 20) with no clamp or flip,
+   unlike the intellisense-ux overlays. The bare 220px min-width therefore
+   ran past the right edge on viewports narrower than 220px, and the bare
+   260px max-height ran past the bottom fold on short viewports, leaving
+   the clipped rows unreachable. Cap the floor with min(), add a
+   viewport max-width, and cap the height to the smaller of the old
+   260px ceiling and the viewport minus both 8px gutters (vh fallback
+   first, then dvh; the components/context-menu.css treatment). */
 .plexiscript-completions {
   position: fixed;
   z-index: 100000;
-  min-width: 220px;
-  max-height: 260px;
+  min-width: min(220px, calc(100vw - 16px));
+  max-width: calc(100vw - 16px);
+  max-height: min(260px, calc(100vh - 16px));
+  max-height: min(260px, calc(100dvh - 16px));
   overflow-y: auto;
   background: var(--bg-secondary);
   border: 1px solid var(--bg-tertiary);
