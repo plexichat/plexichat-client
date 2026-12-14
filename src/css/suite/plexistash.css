@@ -99,6 +99,24 @@
 
 .plexistash-dialog-actions {
     display: flex;
+
+    /* Wrap instead of overflowing the dialog at narrow widths: this row
+       holds nowrap btn-sm labels, and the delete dialog (dialogs.js)
+       pairs Cancel with its dynamic confirm label -- "Move to trash"
+       for one item, but "Move N items to trash" when count > 1, each
+       with a leading icon. That plural pair floors at ~250px in
+       Liberation Sans (~270px in DejaVu Sans, the widest common
+       system-ui face; measured with font advances at the 12px btn-sm
+       size, plus 24px horizontal padding, the secondary button's 2px
+       borders, the icon and flex gaps) against a ~238px dialog content
+       box at a 320px viewport (320px minus the overlay's --space-md
+       padding and the dialog's own --space-lg padding and border), so
+       the row forced horizontal overflow inside the dialog instead of
+       stacking. Wrapping is a no-op whenever the pair fits: the
+       single-item delete pair (~208-221px) and the restore dialog's
+       Cancel/Restore version pair in versions.js (~179-192px) fit
+       unwrapped at every wider layout. */
+    flex-wrap: wrap;
     justify-content: flex-end;
     gap: var(--space-sm);
     margin-top: var(--space-lg);
