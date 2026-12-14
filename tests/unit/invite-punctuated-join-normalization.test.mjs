@@ -60,6 +60,9 @@ test('normalizeInviteCode strips interleaved punctuation/slash and markdown wrap
         ['https://plexichat.app/invite/deadCode1>', 'deadCode1'],
         ['https://plexichat.app/invite/deadCode1~', 'deadCode1'],
         ['https://plexichat.app/invite/deadCode1?ref=x.', 'deadCode1'],
+        ['_deadCode1_', 'deadCode1'],
+        ['__deadCode1__', 'deadCode1'],
+        ['https://plexichat.app/invite/_deadCode1_', 'deadCode1'],
         ['(deadCode1)', 'deadCode1'],
         ['`deadCode1`', 'deadCode1'],
         ['"deadCode1."', 'deadCode1'],
@@ -80,6 +83,8 @@ test('interleaved and wrapped forms share the bare code dead-invite park', () =>
             'https://plexichat.app/invite/deadCode1`',
             '(deadCode1)',
             '`deadCode1`',
+            '_deadCode1_',
+            '__deadCode1__',
         ]) {
             assert.equal(isDeadInviteParked(form), true, `parked form ${JSON.stringify(form)}`);
         }

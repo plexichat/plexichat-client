@@ -49,13 +49,15 @@ export function normalizeInviteCode(value) {
   // dead-invite registry is bypassed by punctuation alone. The trailing
   // class is one combined pass (slash included) so interleaved forms
   // like "CODE1./" or "CODE1)/" cannot leave punctuation behind after a
-  // slash-only second pass; backtick/star/tilde/angle wrappers from
-  // markdown emphasis, code spans and <autolinks> ride along too.
-  // Leading wrappers ("(CODE1", "`CODE1", '"CODE1"') strip the same way.
+  // slash-only second pass; backtick/star/tilde/underscore/angle wrappers
+  // from markdown emphasis, code spans and <autolinks> ride along too.
+  // Leading wrappers ("(CODE1", "`CODE1", '"CODE1"', "_CODE1_") strip the
+  // same way; the leading class must mirror the trailing one, or an
+  // underscore-wrapped form keys to a different park/code than the bare one.
   return String(value ?? '')
     .replace(/.*\/invite\//, '')
     .trim()
-    .replace(/^[([{<'"`*~>]+/, '')
+    .replace(/^[([{<'"`*~>_]+/, '')
     .split(/[?#]/)[0]
     .replace(/[/.,!?;:'")\]}>*`~_]+$/, '');
 }
