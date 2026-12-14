@@ -47,7 +47,15 @@ export function applyRailCollapse(frame, collapsed, toggle = null) {
     if (toggle?.setAttribute) {
         toggle.setAttribute('aria-expanded', state ? 'false' : 'true');
         toggle.setAttribute('aria-label', state ? 'Show app rail' : 'Hide app rail');
-        toggle.setAttribute('aria-controls', frame.querySelector?.('.suite-rail')?.id || 'suite-rail-nav');
+        // Collapsing hides the whole rail (brand, nav and footer), so the
+        // disclosure must name the rail itself, not only the inner nav
+        // (#suite-rail-nav). Shipped markup now carries id="suite-rail";
+        // assign the same stable id when a frame's rail has none.
+        const rail = frame.querySelector?.('.suite-rail');
+        if (rail && !rail.id) {
+            try { rail.id = 'suite-rail'; } catch { /* read-only stub */ }
+        }
+        toggle.setAttribute('aria-controls', rail?.id || 'suite-rail');
     }
     return state;
 }
