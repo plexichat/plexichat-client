@@ -1251,6 +1251,46 @@
     cursor: not-allowed;
 }
 
+/* Operation-history step markers (operation-panel.js
+   renderHistoryPanel()): each row is a jump button and the row at the
+   history cursor carries .is-current (its button takes
+   aria-current="step"); rows past the cursor carry .is-undone. Neither
+   state had a CSS rule anywhere, so the current step read exactly like
+   every other entry and an undone step like an applied one. Mark the
+   current step with the sibling chip treatment (accent border/ink plus
+   a 600 weight bump) and undone steps with the muted ink. */
+.plexiboard-history-entry.is-current .plexiboard-history-jump {
+    border-color: var(--accent);
+    color: var(--accent-ink);
+    font-weight: 600;
+}
+
+.plexiboard-history-entry.is-undone .plexiboard-history-jump {
+    color: var(--text-muted);
+}
+
+/* Windows High Contrast / `forced-colors: active`: the current history
+   step would be marked only with an accent border/ink plus a weight
+   bump, and undone steps only with muted ink. forced-colors collapses
+   every author border and ink colour to CanvasText, so the current step
+   reads apart from its siblings only by weight and an undone step
+   becomes indistinguishable from an applied one. Redraw the current
+   step with the Highlight / HighlightText pair plus a real 1px
+   CanvasText edge (the snapshot stage-chip treatment below), and give
+   undone steps the GrayText ink the sibling suite status pills use for
+   their muted tone. Normal theming is untouched. */
+@media (forced-colors: active) {
+    .plexiboard-history-entry.is-current .plexiboard-history-jump {
+        background: Highlight;
+        color: HighlightText;
+        border: 1px solid CanvasText;
+    }
+
+    .plexiboard-history-entry.is-undone .plexiboard-history-jump {
+        color: GrayText;
+    }
+}
+
 .plexiboard-sync-status {
     display: flex;
     flex-direction: column;
