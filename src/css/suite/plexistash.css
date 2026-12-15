@@ -646,6 +646,33 @@
     font-weight: 600;
 }
 
+/* Keyboard focus for the Stash view/collection items packed 2px apart
+   in .plexistash-views / .plexistash-collections (real <button>s built
+   per scope and per collection in stash-home.js renderStashDashboard,
+   each carrying .plexistash-view-item - collections also
+   .plexistash-collection - with aria-pressed toggles). They had no
+   :focus-visible rule, so their ring came from the global outward
+   outline (2px at a 2px offset, reaching 4px out). One item per group
+   is always the active scope/collection carrying the
+   --surface-selected fill, so when the active item is DOM-later (e.g.
+   a selected collection below the focused one) it begins 2px below -
+   inside the focused button's outline band (2-4px out) - and paints
+   over its bottom arm; in the row-wrap layout further down it does
+   the same to the right arm. This is the sidebar sibling of the
+   .plexistash-view-toggle fix in this file: draw the same 2px --ring
+   marker as an inset shadow inside the button instead (the
+   cell-picker / emoji-tab treatment for the same packed geometry):
+   layout-neutral (the resting and active button carry no box-shadow
+   for the ring to clobber), and the global forced-colors outline
+   (!important) still wins once shadows are stripped. Scoped to
+   .plexistash-view-item so the workspace collection <select>, which
+   also carries .plexistash-collection, keeps its form-input ring. */
+.plexistash-view-item:focus-visible {
+    outline: none;
+    box-shadow: inset 0 0 0 2px var(--ring, var(--accent));
+}
+
+
 /* Windows High Contrast / `forced-colors: active`: the pressed Stash
    view/collection item (`.plexistash-view-item.is-active`, scopes in
    stash-home.js and, with `.plexistash-collection` also present,
