@@ -349,6 +349,16 @@ async function loadServerBots(serverId) {
     // the settings -- possibly for another server -- cannot resurface the
     // previous server's pending requests while the new load is in flight.
     if (requestsList) showElementLoading(requestsList, 'Loading bot requests...');
+    // The app select is rebuilt from the directory result at the end of
+    // this load, but that is three fetches away: drop it to its
+    // placeholder up front too, like the two lists, so the previous
+    // visit's options cannot be submitted while the load is in flight
+    // -- or at all when an earlier fetch rejects (transport failures
+    // throw instead of resolving to {error}) and the directory rebuild
+    // below is never reached.
+    if (appSelect) {
+        appSelect.innerHTML = '<option value="">Select an application...</option>';
+    }
 
     const result = await PlexiAPI.getApprovedBots(serverId);
     if (!isCurrent()) return;
