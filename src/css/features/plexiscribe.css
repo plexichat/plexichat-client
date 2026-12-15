@@ -1358,6 +1358,22 @@
   margin: 8px 0;
 }
 
+/* Date & time popover actions (toolbar/popovers.js openDateTimePopover()):
+   the four format .ribbon-btn buttons were appended directly into
+   .plexiscribe-headerfooter-popover one after another with no
+   whitespace text nodes between them, and that container had no CSS
+   rule anywhere, so the inline-flex buttons rendered flush-touching
+   -- unlike the sibling .find-replace-actions row in this sheet,
+   which is a wrapping flex row with an 8px gap. Lay the buttons out
+   the same way in their own wrapper row; the header/footer dialog
+   that shares the popover container is unaffected (its buttons
+   already sit in the .plexiscribe-mailmerge-actions flex row). */
+.plexiscribe-datetime-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .plexiscribe-mailmerge-result {
   max-height: 200px;
   overflow-y: auto;
