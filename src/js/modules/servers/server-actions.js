@@ -4,7 +4,7 @@
  * Extracted from servers.js
  */
 
-import { describeInviteError, isDefinitiveInviteRefusal, setLastJoinError, takeJoinError } from './invite-error.js';
+import { describeInviteError, discardLastJoinError, isDefinitiveInviteRefusal, setLastJoinError } from './invite-error.js';
 import { claimInviteHandling, claimInviteRedeem, deadInviteParkingMessage, getSharedInviteProbe, isDeadInviteParked, isInviteRedeemInFlight, normalizeInviteCode, parkDeadInvite, recordInviteRedeemError, releaseInviteHandling, releaseInviteRedeem, takeInviteRedeemError } from './join-button-feedback.js';
 
 /** Server template definitions */
@@ -293,7 +293,12 @@ async function handleInviteCode(code) {
         if (confirmJoin) {
             const result = await window.joinServer(inviteCode);
             if (!result) {
-                const refusal = takeInviteRedeemError(inviteCode) ?? takeJoinError();
+                // Only this code's per-code record may park it: a null
+                // redeem with no record (duplicate claim held by a
+                // direct surface) has no refusal of its own, and the
+                // global may hold a different code's refusal.
+                const refusal = takeInviteRedeemError(inviteCode);
+                if (refusal) discardLastJoinError(refusal);
                 if (isDefinitiveInviteRefusal(refusal)) {
                     parkDeadInvite(inviteCode, describeInviteError(refusal));
                 }
