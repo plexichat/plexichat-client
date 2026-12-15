@@ -1147,7 +1147,7 @@
 }
 
 .plexiboard-connection[data-connection="reconnecting"] {
-    color: #ffd166;
+    color: var(--warning);
 }
 
 .plexiboard-connection[data-connection="offline"] {
