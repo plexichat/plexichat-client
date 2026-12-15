@@ -113,6 +113,24 @@ export function createTemplatesUi(ctx) {
   function currentUserId(...a) { return ctx.currentUserId(...a); }
   function persistSnapshot(...a) { return ctx.persistSnapshot(...a); }
 
+  // The Templates button is a disclosure for the picker menu: it must
+  // announce the popup and name the whole menu while it exists. The menu
+  // node is removed (not hidden) on close, so closeTemplates retracts
+  // aria-expanded and drops aria-controls rather than leaving a stale
+  // reference to a missing id (the artifacts create-menu pattern). Either
+  // trigger variant (modal / standalone) is resolved dynamically here.
+  function syncTemplatesTrigger(open) {
+    var trigger = $(MODAL_ID + "-templates-btn") || $(MODAL_ID + "-templates-btn-std");
+    if (!trigger || typeof trigger.setAttribute !== "function") return;
+    trigger.setAttribute("aria-haspopup", "menu");
+    trigger.setAttribute("aria-expanded", open ? "true" : "false");
+    if (open) {
+      trigger.setAttribute("aria-controls", MODAL_ID + "-templates");
+    } else if (typeof trigger.removeAttribute === "function") {
+      trigger.removeAttribute("aria-controls");
+    }
+  }
+
   // ---- Template library --------------------------------------------------
 
   let templateSeq = 0;
@@ -288,6 +306,7 @@ export function createTemplatesUi(ctx) {
       templateButtons.push(btn);
     });
     document.body.appendChild(panel);
+    syncTemplatesTrigger(true);
     panel.addEventListener("keydown", onTemplatesKeydown);
     var anchor = $(MODAL_ID + "-templates-btn") || $(MODAL_ID + "-templates-btn-std");
     if (anchor) {
@@ -347,6 +366,7 @@ export function createTemplatesUi(ctx) {
       panel.remove();
     }
     document.removeEventListener("click", onTemplatesOutsideClick, true);
+    syncTemplatesTrigger(false);
     // Removing a focused menuitem drops focus to <body>; hand it back to the
     // trigger so keyboard users keep their place on Escape and activation.
     if (restoreFocus || focusInside) {
