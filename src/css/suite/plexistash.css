@@ -2128,7 +2128,12 @@
     padding: 32px 48px;
     border: 2px dashed var(--accent-color, #4f8cff);
     border-radius: 16px;
-    color: var(--text-primary, #fff);
+    /* The overlay is always dark (fixed rgb(8, 9, 14, 0.82) in every theme),
+       so the label ink must be light in every theme too. The old
+       var(--text-primary, #fff) resolved to oklch(15%) near-black in the
+       light theme (~1.0:1-1.6:1 on the overlay); the #fff fallback itself
+       was fine (~12.3:1 even composited over a white page). */
+    color: #fff;
     text-align: center;
 }
 
@@ -2144,7 +2149,10 @@
 .plexistash-dropzone .plexistash-dropzone-hint {
     display: block;
     margin-top: 6px;
-    color: var(--text-muted);
+    /* Muted ink for the same always-dark overlay: --text-muted is
+       oklch(45%) in the light theme (~1.6:1 here). oklch(78%) clears AA
+       even over a white page composited under the overlay (~6.1:1). */
+    color: oklch(78% 0 0deg);
     font-size: var(--text-sm);
     font-weight: normal;
 }
