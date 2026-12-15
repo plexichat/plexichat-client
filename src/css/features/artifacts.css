@@ -1364,7 +1364,7 @@
 /* Windows High Contrast / `forced-colors: active`: the author accent
    fill and the tertiary track both collapse to Canvas, so the fill
    would vanish against the track. Redraw the fill with Highlight (the
-   system-colour fill the snapshot stage chips above use for their
+   system-colour fill the snapshot stage chips below use for their
    current stage). Normal theming is untouched. */
 @media (forced-colors: active) {
     .plexiboard-snapshot-fill {
