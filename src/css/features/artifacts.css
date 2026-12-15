@@ -1406,7 +1406,7 @@
     border: 1px solid rgb(255 184 0 / 0.3);
     border-radius: var(--radius-md);
     background: rgb(255 184 0 / 0.1);
-    color: #ffd166;
+    color: var(--warning);
 }
 
 .plexiboard-readonly-icon {
