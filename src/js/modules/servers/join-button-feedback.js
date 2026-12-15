@@ -59,13 +59,17 @@ export function normalizeInviteCode(value) {
   // none of those characters can occur in a token_urlsafe code, so
   // stripping an edge run of them never eats a genuine code (an
   // internal '-'/'_' is untouched, and a leading '-' stays, since
-  // urlsafe codes may legitimately start with one).
+  // urlsafe codes may legitimately start with one). Typographic
+  // quotes and zero-width characters ride the same run: a code copied
+  // out of a word processor or web page arrives as \u201cCODE1\u201d or
+  // wrapped in \u200b, and neither the \s run nor the ASCII quote
+  // chars caught those, so they keyed to a quoted nonexistent code.
   return String(value ?? '')
     .replace(/.*\/invite\//, '')
     .trim()
     .split(/[?#]/)[0]
-    .replace(/^[\s/.,!?;:'")\]}>*`~_<([{]+/, '')
-    .replace(/[\s/.,!?;:'")\]}>*`~_<([{]+$/, '');
+    .replace(/^[\s/.,!?;:'")\]}>*`~_<([{\u2018\u2019\u201c\u201d\u00ab\u00bb\u200b-\u200d\u2060]+/, '')
+    .replace(/[\s/.,!?;:'")\]}>*`~_<([{\u2018\u2019\u201c\u201d\u00ab\u00bb\u200b-\u200d\u2060]+$/, '');
 }
 
 /**

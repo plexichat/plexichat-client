@@ -300,10 +300,13 @@ const MessageParser = {
                 // punctuation. The leading pass mirrors the trailing one
                 // (".CODE1.", "_CODE1_"), or the embed's invite_code stays
                 // punctuated even though the probe normalizes it away.
+                // Typographic quotes / zero-width wrappers copied with
+                // the link (\u201c.../invite/CODE1\u201d) ride the same
+                // class, for the same reason.
                 // Mirrors normalizeInviteCode in join-button-feedback.js.
                 const inviteCode = url.split('/invite/').pop().split(/[?#]/)[0]
-                    .replace(/^[\s/.,!?;:'")\]}>*`~_<([{]+/, '')
-                    .replace(/[\s/.,!?;:'")\]}>*`~_<([{]+$/, '');
+                    .replace(/^[\s/.,!?;:'")\]}>*`~_<([{\u2018\u2019\u201c\u201d\u00ab\u00bb\u200b-\u200d\u2060]+/, '')
+                    .replace(/[\s/.,!?;:'")\]}>*`~_<([{\u2018\u2019\u201c\u201d\u00ab\u00bb\u200b-\u200d\u2060]+$/, '');
                 if (inviteCode && inviteCode.length >= 4) {
                     const placeholderId = `invite-embed-${Math.random().toString(36).substr(2, 9)}`;
                     setTimeout(() => this.autoRenderInviteEmbed(placeholderId, inviteCode), 0);
