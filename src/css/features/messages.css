@@ -2064,7 +2064,7 @@ body.compact-mode .message-avatar {
 .slash-command-menu {
   /* The menu opens upward from the composer (`bottom: 100%` in
      listeners-composer.js, which also injects a copy of this rule as a
-     <style> in <head> - keep the two in sync). The bare 240px ceiling
+     \3c style> in <head> - keep the two in sync). The bare 240px ceiling
      alone exceeded the 224px a 240px-tall viewport offers between the
      8px gutters, pushing the top rows above the fold on short
      viewports with no flip to recover them. Cap the preferred 240px

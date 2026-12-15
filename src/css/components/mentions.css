@@ -9,6 +9,7 @@
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-elevated);
+
     /* mentions.js bottom-anchors this fixed dropdown above the composer
        (bottom = innerHeight - inputRect.top + 8) and right-clamps it, but
        never flips or clamps the height, so the bare 300px ceiling alone

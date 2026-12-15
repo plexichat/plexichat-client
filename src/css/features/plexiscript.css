@@ -403,6 +403,7 @@
 }
 
 /* ==================== IntelliSense popup ==================== */
+
 /* Placed by runpanel.js showCompletions() at the editor's top-left
    (left = editor rect.left, top = rect.top + 20) with no clamp or flip,
    unlike the intellisense-ux overlays. The bare 220px min-width therefore
