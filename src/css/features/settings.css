@@ -845,6 +845,24 @@ body.settings-page.mobile-layout #applications-list .application-actions {
     background: var(--accent);
 }
 
+/* Windows High Contrast / `forced-colors: active`: the active pill in the
+   mobile layout-mode preview mock (settings.html renders four empty
+   `.preview-mobile-nav-item` pills, the first `.active`) is marked only by
+   its author `--accent` background, while the idle pills carry a translucent
+   white background and no pill declares a border, outline, icon or label.
+   forced-colors collapses both backgrounds to Canvas, so the pill that
+   illustrates the current destination in the real mobile nav loses the one
+   property that marked it - the same collapse the real
+   `body.mobile-layout .mobile-nav-item.active` redraw in responsive.css and
+   the Stash view/collection item redraws removed. Redraw the active pill
+   with a Highlight fill; a background adds no box, so the preview geometry
+   and the normal theme are unchanged. */
+@media (forced-colors: active) {
+    .mobile-preview .preview-mobile-nav-item.active {
+        background: Highlight;
+    }
+}
+
 .layout-mode-name {
     font-weight: 600;
     font-size: var(--text-sm);
