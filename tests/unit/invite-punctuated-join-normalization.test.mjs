@@ -12,6 +12,14 @@
 // existed. All twins now route through normalizeInviteCode, whose single
 // combined trailing pass (and leading-wrapper strip) keys every surface
 // to the bare code. Scalar/stub assertions only -- no DOM deep-diff.
+//
+// Recheck after the underscore fix: the leading class still omitted the
+// trailing class's sentence punctuation and slash, the trailing class
+// omitted the leading openers, and neither run included whitespace -- so
+// ".CODE1.", "/CODE1/", "CODE1<", "(.CODE1.)" and '" CODE1 "' keyed to a
+// punctuated nonexistent code and bypassed the bare code's dead-invite
+// park. Both edges now strip one shared class (whitespace included);
+// internal '-'/'_' of a token_urlsafe code are untouched.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Window } from 'happy-dom';
@@ -66,6 +74,19 @@ test('normalizeInviteCode strips interleaved punctuation/slash and markdown wrap
         ['(deadCode1)', 'deadCode1'],
         ['`deadCode1`', 'deadCode1'],
         ['"deadCode1."', 'deadCode1'],
+        ['.deadCode1.', 'deadCode1'],
+        ['/deadCode1/', 'deadCode1'],
+        [',deadCode1,', 'deadCode1'],
+        [':deadCode1;', 'deadCode1'],
+        ['(.deadCode1.)', 'deadCode1'],
+        ['._deadCode1_.', 'deadCode1'],
+        ['https://plexichat.app/invite/.deadCode1.', 'deadCode1'],
+        ['<deadCode1<', 'deadCode1'],
+        ['deadCode1<', 'deadCode1'],
+        ['" _deadCode1_ "', 'deadCode1'],
+        ['( deadCode1 )', 'deadCode1'],
+        ['dead-Code_1x', 'dead-Code_1x'],
+        ['-deadCode1', '-deadCode1'],
         ['deadCode1', 'deadCode1'],
     ];
     for (const [input, expected] of cases) {
@@ -85,6 +106,12 @@ test('interleaved and wrapped forms share the bare code dead-invite park', () =>
             '`deadCode1`',
             '_deadCode1_',
             '__deadCode1__',
+            '.deadCode1.',
+            '/deadCode1/',
+            '(.deadCode1.)',
+            'https://plexichat.app/invite/.deadCode1.',
+            'deadCode1<',
+            '" _deadCode1_ "',
         ]) {
             assert.equal(isDeadInviteParked(form), true, `parked form ${JSON.stringify(form)}`);
         }
@@ -112,6 +139,8 @@ test('a bare invite link with interleaved trailing punctuation still previews', 
             'join https://plexichat.app/invite/CODE1234** today',
             'join https://plexichat.app/invite/CODE1234` today',
             '(https://plexichat.app/invite/CODE1234/)',
+            'join https://plexichat.app/invite/.CODE1234. today',
+            'join https://plexichat.app/invite/_CODE1234_ today',
         ]) {
             probes.length = 0;
             const host = win.document.createElement('div');
@@ -121,6 +150,8 @@ test('a bare invite link with interleaved trailing punctuation still previews', 
             assert.deepEqual(probes, ['CODE1234'], `probe uses the clean code for ${JSON.stringify(content)}`);
             assert.equal(host.innerHTML.includes('>Join Server<'), true,
                 `preview renders Join Server for ${JSON.stringify(content)}`);
+            assert.equal(host.innerHTML.includes('data-invite-code="CODE1234"'), true,
+                `embed carries the bare code for ${JSON.stringify(content)}`);
         }
     } finally {
         resetDeadInviteParking();

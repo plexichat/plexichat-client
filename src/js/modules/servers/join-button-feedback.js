@@ -46,20 +46,26 @@ export function normalizeInviteCode(value) {
   // Also drop a query/fragment and trailing punctuation/slash: a code
   // pasted or linkified out of a sentence (".../invite/CODE1.") or with a
   // trailing slash must key to the same park as the bare code, or the
-  // dead-invite registry is bypassed by punctuation alone. The trailing
-  // class is one combined pass (slash included) so interleaved forms
-  // like "CODE1./" or "CODE1)/" cannot leave punctuation behind after a
+  // dead-invite registry is bypassed by punctuation alone. Each edge is
+  // one combined pass (slash included) so interleaved forms like
+  // "CODE1./" or "CODE1)/" cannot leave punctuation behind after a
   // slash-only second pass; backtick/star/tilde/underscore/angle wrappers
   // from markdown emphasis, code spans and <autolinks> ride along too.
-  // Leading wrappers ("(CODE1", "`CODE1", '"CODE1"', "_CODE1_") strip the
-  // same way; the leading class must mirror the trailing one, or an
-  // underscore-wrapped form keys to a different park/code than the bare one.
+  // Both edges share one class -- sentence punctuation and slash
+  // included -- with whitespace in the run, so a leading ".CODE1."
+  // (copying "join:.CODE1, today"), a trailing "CODE1<", or a
+  // space-inside-wrapper form ('" CODE1 "', "( CODE1 )") keys to the
+  // bare code instead of stranding punctuation/space ahead of the code:
+  // none of those characters can occur in a token_urlsafe code, so
+  // stripping an edge run of them never eats a genuine code (an
+  // internal '-'/'_' is untouched, and a leading '-' stays, since
+  // urlsafe codes may legitimately start with one).
   return String(value ?? '')
     .replace(/.*\/invite\//, '')
     .trim()
-    .replace(/^[([{<'"`*~>_]+/, '')
     .split(/[?#]/)[0]
-    .replace(/[/.,!?;:'")\]}>*`~_]+$/, '');
+    .replace(/^[\s/.,!?;:'")\]}>*`~_<([{]+/, '')
+    .replace(/[\s/.,!?;:'")\]}>*`~_<([{]+$/, '');
 }
 
 /**
