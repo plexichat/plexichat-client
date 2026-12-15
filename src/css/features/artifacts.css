@@ -1339,6 +1339,39 @@
     background: var(--danger-hover);
 }
 
+/* PlexiBoard snapshot progress bar (operation-panel.js
+   renderSnapshotProgress()): the role="progressbar" track
+   (.plexiboard-snapshot-bar) and its inline width-% fill
+   (.plexiboard-snapshot-fill) had no CSS rule anywhere, so the empty
+   fill had no height or background and the track no height or surface
+   -- the bar rendered zero-height and invisible in every theme despite
+   the ARIA value and percent label. Give the bar the same track/fill
+   treatment as the sibling sync indicator above
+   (.plexiboard-sync-progress / .plexiboard-sync-fill). */
+.plexiboard-snapshot-bar {
+    height: 4px;
+    background: var(--bg-tertiary);
+    border-radius: 999px;
+    overflow: hidden;
+}
+
+.plexiboard-snapshot-fill {
+    height: 100%;
+    background: var(--accent);
+    transition: width var(--transition);
+}
+
+/* Windows High Contrast / `forced-colors: active`: the author accent
+   fill and the tertiary track both collapse to Canvas, so the fill
+   would vanish against the track. Redraw the fill with Highlight (the
+   system-colour fill the snapshot stage chips above use for their
+   current stage). Normal theming is untouched. */
+@media (forced-colors: active) {
+    .plexiboard-snapshot-fill {
+        background: Highlight;
+    }
+}
+
 /* PlexiBoard snapshot stage list (operation-panel.js
    renderSnapshotProgress()): the stage markers carry .is-done /
    .is-current (plus aria-current="step" on the current stage) but had
