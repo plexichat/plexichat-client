@@ -40,7 +40,7 @@ import {
 } from './server-membership.js';
 
 import { describeInviteError, isDefinitiveInviteRefusal, takeJoinError } from '../invite-error.js';
-import { claimInviteHandling, deadInviteParkingMessage, getSharedInviteProbe, isDeadInviteParked, isInviteRedeemInFlight, normalizeInviteCode, parkDeadInvite, releaseInviteHandling } from '../join-button-feedback.js';
+import { claimInviteHandling, deadInviteParkingMessage, getSharedInviteProbe, isDeadInviteParked, isInviteRedeemInFlight, normalizeInviteCode, parkDeadInvite, releaseInviteHandling, takeInviteRedeemError } from '../join-button-feedback.js';
 
 async function refreshUnreadCounts() {
     const result = await PlexiAPI.getAllUnreadCounts();
@@ -427,7 +427,7 @@ async function handleInviteCode(code) {
         if (confirmJoin) {
             const result = await window.joinServer(inviteCode);
             if (!result) {
-                const refusal = takeJoinError();
+                const refusal = takeInviteRedeemError(inviteCode) ?? takeJoinError();
                 if (isDefinitiveInviteRefusal(refusal)) {
                     parkDeadInvite(inviteCode, describeInviteError(refusal));
                 }

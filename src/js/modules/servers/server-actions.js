@@ -5,7 +5,7 @@
  */
 
 import { describeInviteError, isDefinitiveInviteRefusal, setLastJoinError, takeJoinError } from './invite-error.js';
-import { claimInviteHandling, claimInviteRedeem, deadInviteParkingMessage, getSharedInviteProbe, isDeadInviteParked, isInviteRedeemInFlight, normalizeInviteCode, parkDeadInvite, releaseInviteHandling, releaseInviteRedeem } from './join-button-feedback.js';
+import { claimInviteHandling, claimInviteRedeem, deadInviteParkingMessage, getSharedInviteProbe, isDeadInviteParked, isInviteRedeemInFlight, normalizeInviteCode, parkDeadInvite, recordInviteRedeemError, releaseInviteHandling, releaseInviteRedeem, takeInviteRedeemError } from './join-button-feedback.js';
 
 /** Server template definitions */
 const SERVER_TEMPLATES = {
@@ -207,11 +207,13 @@ async function joinServer(inviteCode) {
         const result = await PlexiAPI.joinServer(code);
         if (result.error) {
             setLastJoinError(result.error);
+            recordInviteRedeemError(code, result.error);
             window.showToast('Failed to join server: ' + describeInviteError(result.error), 'error');
             return null;
         }
 
         setLastJoinError(null);
+        recordInviteRedeemError(code, null);
         window.showToast('Joined server!', 'success');
         await window.loadServers();
         if (result.server_id) window.selectServer(result.server_id);
@@ -291,7 +293,7 @@ async function handleInviteCode(code) {
         if (confirmJoin) {
             const result = await window.joinServer(inviteCode);
             if (!result) {
-                const refusal = takeJoinError();
+                const refusal = takeInviteRedeemError(inviteCode) ?? takeJoinError();
                 if (isDefinitiveInviteRefusal(refusal)) {
                     parkDeadInvite(inviteCode, describeInviteError(refusal));
                 }

@@ -16,7 +16,7 @@ import {
 } from './server-join-ui.js';
 
 import { describeInviteError, setLastJoinError } from '../invite-error.js';
-import { claimInviteRedeem, normalizeInviteCode, releaseInviteRedeem } from '../join-button-feedback.js';
+import { claimInviteRedeem, normalizeInviteCode, recordInviteRedeemError, releaseInviteRedeem } from '../join-button-feedback.js';
 import { markInviteConfirmationLive } from './invite-sent-live.js';
 import { applyInviteTabSemantics } from './invite-tab-semantics.js';
 
@@ -476,11 +476,13 @@ async function joinServer(inviteCode) {
         const result = await PlexiAPI.joinServer(code);
         if (result.error) {
             setLastJoinError(result.error);
+            recordInviteRedeemError(code, result.error);
             window.showToast('Failed to join server: ' + describeInviteError(result.error), 'error');
             return null;
         }
 
         setLastJoinError(null);
+        recordInviteRedeemError(code, null);
         window.showToast('Joined server!', 'success');
         await window.loadServers();
         if (result.server_id) window.selectServer(result.server_id);

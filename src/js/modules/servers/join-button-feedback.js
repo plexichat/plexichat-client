@@ -264,9 +264,46 @@ export function isInviteRedeemInFlight(code) {
   return inviteRedeemInFlight.has(inviteHandlingKey(code));
 }
 
+// The last redeem refusal per normalized code, recorded by both
+// joinServer twins alongside the one-shot global join error. The
+// deep-link handles park a definitively refused code after their
+// redeem settles, and different codes may redeem concurrently: the
+// sibling redeem settles (clearing or overwriting the global) before
+// the refused code's handle resumes, so taking the global lost the
+// park -- or parked the code with the sibling's reason. The per-code
+// record is immune to that interleaving; a success clears its code.
+const inviteRedeemErrors = new Map();
+
+/**
+ * Record (or, with a null error, clear) one code's redeem refusal.
+ * @param {unknown} code - bare code or /invite/ link form
+ * @param {unknown} error - the refusal object, or null on success
+ */
+export function recordInviteRedeemError(code, error) {
+  const key = inviteHandlingKey(code);
+  if (error) {
+    inviteRedeemErrors.set(key, error);
+  } else {
+    inviteRedeemErrors.delete(key);
+  }
+}
+
+/**
+ * Take (and clear) one code's recorded redeem refusal, or null.
+ * @param {unknown} code - bare code or /invite/ link form
+ * @returns {unknown} the recorded refusal for this code
+ */
+export function takeInviteRedeemError(code) {
+  const key = inviteHandlingKey(code);
+  const error = inviteRedeemErrors.get(key) ?? null;
+  inviteRedeemErrors.delete(key);
+  return error;
+}
+
 /** Drop every in-flight invite redeem (tests); claims release on settle. */
 export function resetInviteRedeem() {
   inviteRedeemInFlight.clear();
+  inviteRedeemErrors.clear();
 }
 
 /**
