@@ -57,6 +57,17 @@ async function deleteServer(serverId) {
     window.showToast('Server deleted', 'success');
     AppState.currentServer = null;
     AppState.currentChannel = null;
+    // Pre-nulling currentServer defeats _selectServer's server-switch
+    // dismissal (previous and next both read null), and the Home landing
+    // may never call selectChannel, so dismiss the body-level popups and
+    // thread panels here, each isolated so a throwing hide cannot abort
+    // the navigation. Mirrors handleChannelDelete / deleteChannel.
+    try { window.MentionAutocomplete?.hide(); } catch { /* mention popup unavailable */ }
+    try { window.SlashCommands?.hide(); } catch { /* slash popup unavailable */ }
+    try { window.EmojiPicker?.hide(); } catch { /* emoji picker unavailable */ }
+    try { window.StickerPicker?.hide(); } catch { /* sticker picker unavailable */ }
+    try { window.ContextMenu?.hide(); } catch { /* context menu unavailable */ }
+    try { window.closeThreadPanels?.(); } catch { /* thread panels unavailable */ }
     await window.loadServers();
     window.selectServer('home');
     return result;
@@ -74,6 +85,15 @@ async function leaveServer(serverId) {
     window.showToast('Left server', 'success');
     AppState.currentServer = null;
     AppState.currentChannel = null;
+    // Same pre-null defeat as deleteServer above: _selectServer reads
+    // previous == next == null and skips its popup dismissal, so dismiss
+    // the body-level popups and thread panels here, each isolated.
+    try { window.MentionAutocomplete?.hide(); } catch { /* mention popup unavailable */ }
+    try { window.SlashCommands?.hide(); } catch { /* slash popup unavailable */ }
+    try { window.EmojiPicker?.hide(); } catch { /* emoji picker unavailable */ }
+    try { window.StickerPicker?.hide(); } catch { /* sticker picker unavailable */ }
+    try { window.ContextMenu?.hide(); } catch { /* context menu unavailable */ }
+    try { window.closeThreadPanels?.(); } catch { /* thread panels unavailable */ }
     await window.loadServers();
     window.selectServer('home');
 }

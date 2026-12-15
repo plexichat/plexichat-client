@@ -427,6 +427,18 @@ function handleServerDelete(data) {
     if (AppState.currentServer && String(AppState.currentServer.id) === serverId) {
         AppState.currentServer = null;
         AppState.currentChannel = null;
+        // Pre-nulling currentServer defeats _selectServer's server-switch
+        // dismissal (previous and next both read null), and the Home
+        // landing may never call selectChannel, so dismiss the body-level
+        // popups and thread panels bound to the deleted server's channel
+        // here, each isolated so a throwing hide cannot abort the
+        // navigation. Mirrors handleChannelDelete / deleteChannel.
+        try { window.MentionAutocomplete?.hide(); } catch { /* mention popup unavailable */ }
+        try { window.SlashCommands?.hide(); } catch { /* slash popup unavailable */ }
+        try { window.EmojiPicker?.hide(); } catch { /* emoji picker unavailable */ }
+        try { window.StickerPicker?.hide(); } catch { /* sticker picker unavailable */ }
+        try { window.ContextMenu?.hide(); } catch { /* context menu unavailable */ }
+        try { window.closeThreadPanels?.(); } catch { /* thread panels unavailable */ }
         window.selectServer('home');
     }
 }
