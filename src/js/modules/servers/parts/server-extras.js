@@ -379,12 +379,15 @@ async function loadServerBots(serverId) {
         const botList = dirResult && !dirResult.error
             ? (dirResult.bot_list || dirResult.bots || [])
             : [];
-        if (botList.length > 0) {
-            appSelect.innerHTML = '<option value="">Select an application...</option>' +
-                botList.map(function(bot) {
-                    return '<option value="' + escapeAttribute(String(bot.id)) + '">' + escapeHtml(bot.name || 'Unknown') + '</option>';
-                }).join('');
-        }
+        // Rebuild unconditionally (placeholder included), like the two lists
+        // above: on a failed or empty directory load the previous visit's
+        // options -- including its selection -- must not survive the reopen
+        // of this reused panel, or a bot request could be submitted for an
+        // application the directory no longer lists.
+        appSelect.innerHTML = '<option value="">Select an application...</option>' +
+            botList.map(function(bot) {
+                return '<option value="' + escapeAttribute(String(bot.id)) + '">' + escapeHtml(bot.name || 'Unknown') + '</option>';
+            }).join('');
     }
 }
 
