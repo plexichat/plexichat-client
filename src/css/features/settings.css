@@ -699,6 +699,28 @@ body.settings-page.mobile-layout #applications-list .application-actions {
     opacity: 0.7;
 }
 
+/* Windows High Contrast / `forced-colors: active`: the active channel bar
+   in the Horizontal Bar layout-mode preview mock (settings.html renders
+   three empty `.preview-channel` bars in the next-preview mock, the second
+   `.active`) is marked only by its author `--accent` background at 0.7
+   opacity against the idle bars' muted background at 0.3, with no border,
+   outline, icon or label on any bar. forced-colors collapses both
+   backgrounds to Canvas (and the sidebar behind them likewise), so the bar
+   illustrating the current channel becomes indistinguishable from its idle
+   siblings - the same collapse the `.preview-mobile-nav-item.active`
+   redraw below and the real `body.mobile-layout .mobile-nav-item.active`
+   redraw in responsive.css removed. Redraw the active bar with a Highlight
+   fill at full opacity; neither property adds a box, so preview geometry
+   and the normal theme are unchanged. The positional
+   `.preview-topbar-item:first-child` / `.preview-server-icon` emphasis in
+   this mock carries no active state, so it is out of scope here. */
+@media (forced-colors: active) {
+    .layout-mode-preview .preview-channel.active {
+        background: Highlight;
+        opacity: 1;
+    }
+}
+
 .layout-mode-preview .preview-main {
     flex: 1;
     background: var(--bg-tertiary);
