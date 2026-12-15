@@ -9,7 +9,16 @@
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-elevated);
-    max-height: 300px;
+    /* mentions.js bottom-anchors this fixed dropdown above the composer
+       (bottom = innerHeight - inputRect.top + 8) and right-clamps it, but
+       never flips or clamps the height, so the bare 300px ceiling alone
+       exceeded the 224px a 240px-tall viewport offers between the 8px
+       gutters and pushed the top suggestion rows above the fold on short
+       viewports. Cap the preferred 300px to the viewport minus both
+       gutters (vh fallback, then dvh; the context-menu.css treatment),
+       keeping overflow-y: auto so every row stays reachable. */
+    max-height: min(300px, calc(100vh - 16px));
+    max-height: min(300px, calc(100dvh - 16px));
 
     /* mentions.js right-clamps this fixed dropdown with an 8px right
        gutter but has no matching left floor, so a full-width composer
