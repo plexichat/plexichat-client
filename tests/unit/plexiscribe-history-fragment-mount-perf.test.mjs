@@ -93,17 +93,26 @@ test('history rows mount via one fragment with zero live appends per keystroke',
   assert.equal(list.querySelectorAll('.plexiscribe-history-row').length, 20);
 
   const counts = countMounts(list);
-  typeFilter(panel, 'u'); // matches every version; full re-render
+  typeFilter(panel, 'u'); // matches every version: the already-mounted
+  // visible set is unchanged, so it is not remounted (see the
+  // same-visible-remount perf test); rows stay mounted with no appends.
 
   assert.equal(counts.liveAppends, 0, 'no per-row appends to the live list');
-  assert.equal(counts.mounts, 1, 'all rows replace the old rows in one replaceChildren mount');
+  assert.equal(counts.mounts, 0, 'an unchanged visible set is not remounted');
 
   const rows = [...list.querySelectorAll('.plexiscribe-history-row')];
   assert.equal(rows.length, 20);
-  // Newest version first, unchanged by the fragment mount.
+  // Newest version first, unchanged by the skipped remount.
   assert.match(rows[0].querySelector('.plexiscribe-history-actor').textContent, /by user u19/);
   assert.match(rows[19].querySelector('.plexiscribe-history-actor').textContent, /by user u0/);
   assert.match(rows[0].querySelector('.plexiscribe-history-label').textContent, /Edits/);
+
+  // A keystroke that changes the visible set still mounts all of its
+  // rows in exactly one fragment replaceChildren, with no live appends.
+  typeFilter(panel, 'u1'); // subset: u19..u10 and u1
+  assert.equal(counts.liveAppends, 0, 'no per-row appends to the live list');
+  assert.equal(counts.mounts, 1, 'all rows replace the old rows in one replaceChildren mount');
+  assert.equal(list.querySelectorAll('.plexiscribe-history-row').length, 11);
 });
 
 test('empty filter result also mounts through the fragment path', () => {

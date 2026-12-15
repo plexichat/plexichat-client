@@ -122,7 +122,9 @@ test('filter keystrokes mount once via replaceChildren and format zero timestamp
   }
 
   assert.equal(formatCalls - before, 0, 'keystrokes reuse the preformatted timestamps');
-  assert.equal(counts.mounts, 3, 'one replaceChildren mount per keystroke render');
+  // 'u' keeps the initial all-rows visible set (no remount); 'u1' and
+  // clearing it each change the visible set and mount exactly once.
+  assert.equal(counts.mounts, 2, 'one replaceChildren mount per visible-set-changing keystroke');
   assert.equal(counts.liveAppends, 0, 'no live appends to the list');
   assert.equal(list.querySelectorAll('.plexiscribe-history-row').length, 20);
   assert.match(
