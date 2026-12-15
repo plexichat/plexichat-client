@@ -753,7 +753,7 @@
 }
 
 .plexistash-storage-fill.is-high {
-    background: var(--destructive, #ef4444);
+    background: var(--danger-hover);
 }
 
 .plexistash-storage-source,
