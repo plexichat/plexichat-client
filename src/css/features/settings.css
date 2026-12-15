@@ -950,9 +950,14 @@ body.settings-page.mobile-layout #applications-list .application-actions {
 .data-export-status.generating { background: var(--accent-soft, rgb(0, 123, 255, 0.18)); color: var(--accent-ink); }
 .data-export-status.ready { background: var(--success-soft, rgb(40, 167, 69, 0.18)); color: var(--success); }
 .data-export-status.downloaded { background: var(--success-soft, rgb(40, 167, 69, 0.12)); color: var(--success); }
-.data-export-status.failed { background: var(--error-soft, rgb(220, 53, 69, 0.18)); color: var(--error); }
+/* failed/denied washes: --error-soft is declared in no theme, so the
+   hardcoded rgb(220, 53, 69) fallback always applied, untracked by theme;
+   --error ink on that wash fell to ~4.38:1 (sunset, --bg-elevated) < AA.
+   Tint the wash from --danger-hover and ink with it instead (the token
+   the storage/sync danger fills use); clears AA in every theme. */
+.data-export-status.failed { background: color-mix(in srgb, var(--danger-hover) 18%, transparent); color: var(--danger-hover); }
 .data-export-status.cancelled { background: var(--text-muted-soft, rgb(108, 117, 125, 0.18)); color: var(--text-muted); }
-.data-export-status.denied { background: var(--error-soft, rgb(220, 53, 69, 0.12)); color: var(--error); }
+.data-export-status.denied { background: color-mix(in srgb, var(--danger-hover) 12%, transparent); color: var(--danger-hover); }
 .data-export-status.expired { background: var(--text-muted-soft, rgb(108, 117, 125, 0.12)); color: var(--text-muted); }
 
 .data-export-item-actions {
