@@ -368,9 +368,79 @@ var ArtifactsPane = (function () {
     return groups;
   }
 
-  function renderList() {
+  // ---- List-landing focus retention ---------------------------------------
+  // renderList rebuilds every card node, and loadArtifacts wipes the list
+  // with its loading text before re-rendering. Either landing detaches a
+  // card the user Tabbed onto during the debounce/flight window and dumps
+  // focus on <body>. Capture the card's artifact id before the rebuild,
+  // park focus on #artifacts-search (the field that owns the list) while
+  // the rows are gone, and restore it onto the fresh card for the same
+  // artifact at landing. Focus outside the list is never captured, and an
+  // async landing never steals focus the user moved to a live control
+  // during the flight: it only restores/parks while focus is still on
+  // <body> or still parked on the search field. Synchronous renderList
+  // landings (the 150 ms debounced search) run to completion, so the
+  // captured card is still the focused one when they land.
+  function captureListCardFocus(listEl) {
+    const active = document.activeElement;
+    if (!listEl || !active || active === document.body
+      || typeof listEl.contains !== "function" || !listEl.contains(active)) {
+      return null;
+    }
+    const card = typeof active.closest === "function"
+      ? active.closest("[data-artifact-id]")
+      : null;
+    if (!card || !listEl.contains(card)) return null;
+    const artifactId = String(card.dataset?.artifactId ?? "");
+    if (!artifactId) return null;
+    return { artifactId, wasCard: active === card };
+  }
+
+  function landListCardFocus(listEl, captured, { asyncLanding = false } = {}) {
+    if (!listEl || !captured) return;
+    const searchEl = $("artifacts-search");
+    if (asyncLanding && document.activeElement !== document.body
+      && document.activeElement !== searchEl) {
+      return;
+    }
+    let fresh;
+    try {
+      const escaped = window.CSS && typeof window.CSS.escape === "function"
+        ? window.CSS.escape(captured.artifactId)
+        : captured.artifactId;
+      fresh = listEl.querySelector(
+        `.artifact-card[data-artifact-id="${escaped}"]`,
+      );
+    } catch {
+      fresh = null;
+    }
+    const target = fresh
+      ? (captured.wasCard
+        ? fresh
+        : fresh.querySelector("button, input, select, textarea, [href], [tabindex]")
+          || fresh)
+      : null;
+    if (target && typeof target.focus === "function") {
+      target.focus();
+      return;
+    }
+    // No fresh card for the captured artifact (no-match / error landing):
+    // park on the search field that owns the list, never <body>.
+    if (searchEl && typeof searchEl.focus === "function") searchEl.focus();
+  }
+
+  // Called with no argument for synchronous landings (debounced search,
+  // type/sort/clear re-renders): the focused card is captured at entry.
+  // loadArtifacts passes the focus it captured before its loading wipe
+  // (null included), marking the landing async so it cannot steal focus
+  // moved during the flight.
+  function renderList(capturedFocus) {
     const listEl = $("artifacts-list");
     if (!listEl) return;
+    const asyncLanding = capturedFocus !== undefined;
+    const focusBeforeLanding = asyncLanding
+      ? capturedFocus
+      : captureListCardFocus(listEl);
     const filtered = uiState.artifacts.filter(passesFilters);
     const sorted = sortArtifacts(filtered);
 
@@ -381,6 +451,7 @@ var ArtifactsPane = (function () {
           ? "No artifacts match your filters."
           : "No artifacts in this conversation yet."
       }</div>`;
+      landListCardFocus(listEl, focusBeforeLanding, { asyncLanding });
       return;
     }
 
@@ -400,6 +471,7 @@ var ArtifactsPane = (function () {
     });
     listEl.innerHTML = "";
     listEl.appendChild(fragment);
+    landListCardFocus(listEl, focusBeforeLanding, { asyncLanding });
   }
 
   // ---- Data loading -------------------------------------------------------
@@ -439,6 +511,14 @@ var ArtifactsPane = (function () {
     if (uiState.loading) return;
     uiState.loading = true;
     const listEl = $("artifacts-list");
+    // Capture before the loading wipe detaches the focused card, and park
+    // on the search field while the rows are gone. Success landings
+    // restore through renderList(captured); error landings stay parked.
+    const focusBeforeLanding = captureListCardFocus(listEl);
+    if (focusBeforeLanding) {
+      const searchEl = $("artifacts-search");
+      if (searchEl && typeof searchEl.focus === "function") searchEl.focus();
+    }
     if (listEl) listEl.innerHTML = '<div class="artifacts-empty">Loading artifacts…</div>';
     const scope = getScope();
     const sort = SORT_OPTIONS.find((s) => s.value === uiState.sort) || SORT_OPTIONS[0];
@@ -455,6 +535,7 @@ var ArtifactsPane = (function () {
           listEl.innerHTML = `<div class="artifacts-empty artifacts-load-error">Failed to load: ${escapeHtmlText(result.error.message || "error")}</div>`;
         }
         uiState.loading = false;
+        landListCardFocus(listEl, focusBeforeLanding, { asyncLanding: true });
         return;
       }
       const items = (result && result.items) || [];
@@ -462,11 +543,12 @@ var ArtifactsPane = (function () {
         Object.assign({}, a, { author_username: a.author_username || (a.author && a.author.username) }),
       );
       uiState.loaded = true;
-      renderList();
+      renderList(focusBeforeLanding);
     } catch {
       if (listEl) {
         listEl.innerHTML = '<div class="artifacts-empty artifacts-load-error">Failed to load artifacts.</div>';
       }
+      landListCardFocus(listEl, focusBeforeLanding, { asyncLanding: true });
     } finally {
       uiState.loading = false;
     }
