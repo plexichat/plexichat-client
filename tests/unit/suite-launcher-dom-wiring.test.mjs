@@ -49,7 +49,7 @@ test('createStashCardMenu is made keyboard operable', () => {
         'makeMenuKeyboardOperable must be imported from ./keyboard-menu.js',
     );
     assert.equal(
-        (homeView.match(/^\s*makeMenuKeyboardOperable\(\{\s*menu,\s*trigger\s*\}\);/gm) || []).length,
+        (homeView.match(/^\s*makeMenuKeyboardOperable\(\{\s*menu,\s*trigger,/gm) || []).length,
         1,
         'makeMenuKeyboardOperable must be wired to the menu and its trigger',
     );
@@ -57,8 +57,12 @@ test('createStashCardMenu is made keyboard operable', () => {
         homeView.indexOf('export function createStashCardMenu'),
         homeView.indexOf('export function ', homeView.indexOf('export function createStashCardMenu') + 1),
     );
-    assert.match(menuFn, /makeMenuKeyboardOperable\(\{\s*menu,\s*trigger\s*\}\)/,
+    assert.match(menuFn, /makeMenuKeyboardOperable\(\{\s*menu,\s*trigger,/,
         'the keyboard wiring must live inside createStashCardMenu');
+    assert.match(menuFn, /onOpen:\s*\(\)\s*=>\s*armStashCardMenuEntry\(entry\)/,
+        'the keyboard open path arms the shared Back guard for this card menu');
+    assert.match(menuFn, /onClose:\s*\(\)\s*=>\s*closeStashCardMenuEntry\(entry\)/,
+        'the keyboard close path releases the shared Back guard through the funnel');
 });
 
 test('launcher.css styles the open-tab affordance', () => {

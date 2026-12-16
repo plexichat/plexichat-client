@@ -16,7 +16,7 @@ import {
 } from './server-join-ui.js';
 
 import { describeInviteError, setLastJoinError } from '../invite-error.js';
-import { normalizeInviteCode } from '../join-button-feedback.js';
+import { claimInviteRedeem, normalizeInviteCode, recordInviteRedeemError, releaseInviteRedeem } from '../join-button-feedback.js';
 import { markInviteConfirmationLive } from './invite-sent-live.js';
 import { applyInviteTabSemantics } from './invite-tab-semantics.js';
 
@@ -57,6 +57,17 @@ async function deleteServer(serverId) {
     window.showToast('Server deleted', 'success');
     AppState.currentServer = null;
     AppState.currentChannel = null;
+    // Pre-nulling currentServer defeats _selectServer's server-switch
+    // dismissal (previous and next both read null), and the Home landing
+    // may never call selectChannel, so dismiss the body-level popups and
+    // thread panels here, each isolated so a throwing hide cannot abort
+    // the navigation. Mirrors handleChannelDelete / deleteChannel.
+    try { window.MentionAutocomplete?.hide(); } catch { /* mention popup unavailable */ }
+    try { window.SlashCommands?.hide(); } catch { /* slash popup unavailable */ }
+    try { window.EmojiPicker?.hide(); } catch { /* emoji picker unavailable */ }
+    try { window.StickerPicker?.hide(); } catch { /* sticker picker unavailable */ }
+    try { window.ContextMenu?.hide(); } catch { /* context menu unavailable */ }
+    try { window.closeThreadPanels?.(); } catch { /* thread panels unavailable */ }
     await window.loadServers();
     window.selectServer('home');
     return result;
@@ -74,6 +85,15 @@ async function leaveServer(serverId) {
     window.showToast('Left server', 'success');
     AppState.currentServer = null;
     AppState.currentChannel = null;
+    // Same pre-null defeat as deleteServer above: _selectServer reads
+    // previous == next == null and skips its popup dismissal, so dismiss
+    // the body-level popups and thread panels here, each isolated.
+    try { window.MentionAutocomplete?.hide(); } catch { /* mention popup unavailable */ }
+    try { window.SlashCommands?.hide(); } catch { /* slash popup unavailable */ }
+    try { window.EmojiPicker?.hide(); } catch { /* emoji picker unavailable */ }
+    try { window.StickerPicker?.hide(); } catch { /* sticker picker unavailable */ }
+    try { window.ContextMenu?.hide(); } catch { /* context menu unavailable */ }
+    try { window.closeThreadPanels?.(); } catch { /* thread panels unavailable */ }
     await window.loadServers();
     window.selectServer('home');
 }
@@ -427,45 +447,48 @@ async function sendInviteToFriend(userId, username, serverId) {
     }
 }
 
-// Module-scoped per-code in-flight set: joinServer redeems an invite and
-// is reached from the join modal form, the in-message Join buttons
-// (runJoinRequest disables only its own button), both QR scanners and
-// the deep-link handleInviteCode path, so a button-local guard misses
-// cross-entry duplicates -- Enter implicit submission can re-fire the
-// modal submit while the first redeem is in flight, and a QR scan can
-// race an embed click for the same code. A second redeem of the same
-// normalized code spent another attempt against the invite's uses /
-// guess budget and double-toasted / double-selected the server. Keyed
-// by the normalized code (bare and /invite/ link forms share one
-// entry); a different code may still redeem concurrently, mirroring
-// friendInviteSendsInFlight above. The duplicate resolves null
-// promptly (callers treat falsy as not-joined) while the first caller
-// owns the toast/selection; a transport rejection still propagates so
-// runJoinRequest and the QR scanners keep their network-error path.
-const joinServerInFlight = new Set();
-
+// Shared per-code in-flight redeem claim (join-button-feedback.js):
+// joinServer redeems an invite and is reached from the join modal
+// form, the in-message Join buttons (runJoinRequest disables only
+// its own button), both QR scanners and the deep-link
+// handleInviteCode path, so a button-local guard misses cross-entry
+// duplicates -- Enter implicit submission can re-fire the modal
+// submit while the first redeem is in flight, a QR scan can race an
+// embed click for the same code, and a redeem through the sibling
+// twin in server-actions.js may already hold the same code. A second
+// redeem of the same normalized code spent another attempt against
+// the invite's uses / guess budget and double-toasted /
+// double-selected the server. Keyed by the normalized code (bare
+// and /invite/ link forms share one entry); a different code may
+// still redeem concurrently, mirroring friendInviteSendsInFlight
+// above. The duplicate resolves null promptly (callers treat falsy
+// as not-joined) while the first caller owns the toast/selection; a
+// transport rejection still propagates so runJoinRequest and the QR
+// scanners keep their network-error path, and the claim releases in
+// `finally` so a later retry may redeem again.
 async function joinServer(inviteCode) {
     // normalizeInviteCode, not a bare prefix strip: a punctuated or
     // query-carrying form pasted into the join field must redeem the
     // bare code, exactly as the dead-invite registry keys it.
     const code = normalizeInviteCode(inviteCode);
-    if (joinServerInFlight.has(code)) return null;
-    joinServerInFlight.add(code);
+    if (!claimInviteRedeem(code)) return null;
     try {
         const result = await PlexiAPI.joinServer(code);
         if (result.error) {
             setLastJoinError(result.error);
+            recordInviteRedeemError(code, result.error);
             window.showToast('Failed to join server: ' + describeInviteError(result.error), 'error');
             return null;
         }
 
         setLastJoinError(null);
+        recordInviteRedeemError(code, null);
         window.showToast('Joined server!', 'success');
         await window.loadServers();
         if (result.server_id) window.selectServer(result.server_id);
         return result;
     } finally {
-        joinServerInFlight.delete(code);
+        releaseInviteRedeem(code);
     }
 }
 

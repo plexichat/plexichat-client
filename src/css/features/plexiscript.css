@@ -331,7 +331,15 @@
   row-gap: var(--space-xs);
   padding: 4px 12px;
   border-top: 1px solid var(--bg-tertiary);
-  background: #0f172a;
+
+  /* Themed surface, not a pinned dark fill: the bar's inks are theme
+     tokens (--text-muted base, --warning breakpoint chip below), and a
+     fixed #0f172a fill left the light theme's deepened tokens at
+     ~1.8-2.4:1 on the bar -- the warning chip and status text read as
+     blank. --bg-secondary is the surface the sibling PlexiScribe
+     status bar uses, and every ink on it clears AA in every theme
+     (see plexiscript-statusbar-warning-ink-css.test.mjs). */
+  background: var(--bg-secondary);
   flex-shrink: 0;
   font-size: var(--text-2xs);
   color: var(--text-muted);
@@ -403,11 +411,23 @@
 }
 
 /* ==================== IntelliSense popup ==================== */
+
+/* Placed by runpanel.js showCompletions() at the editor's top-left
+   (left = editor rect.left, top = rect.top + 20) with no clamp or flip,
+   unlike the intellisense-ux overlays. The bare 220px min-width therefore
+   ran past the right edge on viewports narrower than 220px, and the bare
+   260px max-height ran past the bottom fold on short viewports, leaving
+   the clipped rows unreachable. Cap the floor with min(), add a
+   viewport max-width, and cap the height to the smaller of the old
+   260px ceiling and the viewport minus both 8px gutters (vh fallback
+   first, then dvh; the components/context-menu.css treatment). */
 .plexiscript-completions {
   position: fixed;
   z-index: 100000;
-  min-width: 220px;
-  max-height: 260px;
+  min-width: min(220px, calc(100vw - 16px));
+  max-width: calc(100vw - 16px);
+  max-height: min(260px, calc(100vh - 16px));
+  max-height: min(260px, calc(100dvh - 16px));
   overflow-y: auto;
   background: var(--bg-secondary);
   border: 1px solid var(--bg-tertiary);
@@ -970,7 +990,10 @@
   padding: 1px 8px;
   border-radius: 999px;
   background: rgb(99 102 241 / 0.15);
-  color: #a5b4fc;
+
+  /* --accent-ink, not the bare #a5b4fc: that pale literal sat at
+     ~1.7:1 on this wash over the light theme's --bg-secondary. */
+  color: var(--accent-ink);
   font-size: var(--text-2xs);
   white-space: nowrap;
 }
@@ -979,6 +1002,10 @@
   padding: 1px 8px;
   border-radius: 999px;
   background: rgb(41 217 155 / 0.15);
+
+  /* Explicit --text-secondary: inheriting the bar's --text-muted fell
+     to ~4.2:1 on this wash over --bg-secondary in abyss/midnight. */
+  color: var(--text-secondary);
 }
 
 /* Remote collaborator caret rendered as a CodeMirror widget decoration. */
@@ -989,6 +1016,11 @@
   white-space: nowrap;
 }
 
+/* The label rests on the per-collaborator fill editor.js sets inline
+   from its fixed palette. Its ink fallback must match
+   --color-primary-contrast's luminance (#000), not white: white sat
+   below WCAG AA on every palette fill if the token was absent, while
+   black clears AA on all of them. */
 .plexiscript-remote-cursor-name {
   position: absolute;
   top: -1.1em;
@@ -997,7 +1029,7 @@
   border-radius: 3px;
   font-size: var(--text-2xs);
   line-height: 1.4;
-  color: var(--color-primary-contrast, #fff);
+  color: var(--color-primary-contrast, #000);
   pointer-events: none;
   white-space: nowrap;
   min-width: 0;

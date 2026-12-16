@@ -709,6 +709,10 @@ export function openDateTimePopover(anchor) {
         now.toLocaleTimeString(),
         now.toLocaleString(),
     ];
+    var actions = document.createElement("div");
+    actions.className = "plexiscribe-datetime-actions";
+    container.appendChild(actions);
+
     formats.forEach(function (value) {
         var btn = document.createElement("button");
         btn.type = "button";
@@ -718,7 +722,7 @@ export function openDateTimePopover(anchor) {
             replaceSelectionText(value);
             closePopover();
         });
-        container.appendChild(btn);
+        actions.appendChild(btn);
     });
 
     showPopover(anchor, container);

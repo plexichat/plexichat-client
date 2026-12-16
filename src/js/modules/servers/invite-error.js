@@ -40,6 +40,18 @@ export function takeJoinError() {
 }
 
 /**
+ * Clear the global join error only when it is still this exact object.
+ * A consumer that already took its own code's per-code refusal uses
+ * this to drop the matching global copy without stealing a different
+ * code's refusal recorded in between.
+ */
+export function discardLastJoinError(error) {
+    if (error && lastJoinError === error) {
+        lastJoinError = null;
+    }
+}
+
+/**
  * Classify an invite API error into one of five user-facing reasons.
  * Prefers an explicit machine-readable `code` / `reason` from the server and
  * falls back to the human message for older servers that only send text.

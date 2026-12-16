@@ -2062,7 +2062,18 @@ body.compact-mode .message-avatar {
    and no hover/selection cue. Style the classes that are actually emitted,
    using only design tokens so every theme gets a distinct floating surface. */
 .slash-command-menu {
-  max-height: 240px;
+  /* The menu opens upward from the composer (`bottom: 100%` in
+     listeners-composer.js, which also injects a copy of this rule as a
+     \3c style> in <head> - keep the two in sync). The bare 240px ceiling
+     alone exceeded the 224px a 240px-tall viewport offers between the
+     8px gutters, pushing the top rows above the fold on short
+     viewports with no flip to recover them. Cap the preferred 240px
+     to the viewport minus both gutters (vh fallback, then dvh; the
+     context-menu.css treatment), keeping overflow-y: auto so every
+     row stays reachable (WCAG 1.4.10 reflow). Tall geometry is
+     unchanged. */
+  max-height: min(240px, calc(100vh - 16px));
+  max-height: min(240px, calc(100dvh - 16px));
   overflow-y: auto;
   background: var(--bg-elevated);
   border: 1px solid var(--border);

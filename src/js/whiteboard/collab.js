@@ -150,18 +150,20 @@ export function createCollab(ctx) {
     // to a full PNG data URL and uploading it is expensive, so idle boards
     // must not re-upload an identical snapshot every interval.
     if (!state.dirty) return;
-    const boardData = serializeBoard(state.artifact);
-    if (!boardData) return;
-    const payload = Object.assign(
-      {},
-      (state.artifact && state.artifact.payload) || {},
-      { board: boardData },
-    );
-    // The PlexiAPI capability check itself can throw (a throwing
-    // window/updateArtifact accessor); treat that like the transport
-    // failure below — toast, stay dirty, and never reject into the
-    // void-called snapshot flush.
+    // Serializing and copying the prior payload can throw (a board
+    // encode failure, a hostile payload getter during the copy), and
+    // the PlexiAPI capability check itself can throw (a throwing
+    // window/updateArtifact accessor); treat all of those like the
+    // transport failure below — toast, stay dirty, and never reject
+    // into the void-called snapshot flush.
     try {
+      const boardData = serializeBoard(state.artifact);
+      if (!boardData) return;
+      const payload = Object.assign(
+        {},
+        (state.artifact && state.artifact.payload) || {},
+        { board: boardData },
+      );
       if (typeof window.PlexiAPI !== "undefined" &&
           typeof window.PlexiAPI.updateArtifact === "function") {
         let res;

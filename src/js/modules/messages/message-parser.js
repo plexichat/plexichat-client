@@ -293,13 +293,20 @@ const MessageParser = {
                 // (the QR scanners capture exactly that charset), so strip
                 // the trailing punctuation/slash/closers or the probe looks
                 // up a code that never existed and the preview stays blank.
-                // One combined pass keeps the slash in the same class, so
-                // interleaved "CODE1./" cannot strand the period, and
-                // backtick/star/tilde/angle wrappers (code spans, emphasis,
-                // <autolinks>) strip with the sentence punctuation. Mirrors
-                // normalizeInviteCode in join-button-feedback.js.
+                // One combined pass per edge keeps the slash in the same
+                // class, so interleaved "CODE1./" cannot strand the period,
+                // and backtick/star/tilde/underscore/angle wrappers (code
+                // spans, emphasis, <autolinks>) strip with the sentence
+                // punctuation. The leading pass mirrors the trailing one
+                // (".CODE1.", "_CODE1_"), or the embed's invite_code stays
+                // punctuated even though the probe normalizes it away.
+                // Typographic quotes / zero-width wrappers copied with
+                // the link (\u201c.../invite/CODE1\u201d) ride the same
+                // class, for the same reason.
+                // Mirrors normalizeInviteCode in join-button-feedback.js.
                 const inviteCode = url.split('/invite/').pop().split(/[?#]/)[0]
-                    .replace(/[/.,!?;:'")\]}>*`~_]+$/, '');
+                    .replace(/^[\s/.,!?;:'")\]}>*`~_<([{\u2018\u2019\u201c\u201d\u00ab\u00bb\u200b-\u200d\u2060]+/, '')
+                    .replace(/[\s/.,!?;:'")\]}>*`~_<([{\u2018\u2019\u201c\u201d\u00ab\u00bb\u200b-\u200d\u2060]+$/, '');
                 if (inviteCode && inviteCode.length >= 4) {
                     const placeholderId = `invite-embed-${Math.random().toString(36).substr(2, 9)}`;
                     setTimeout(() => this.autoRenderInviteEmbed(placeholderId, inviteCode), 0);

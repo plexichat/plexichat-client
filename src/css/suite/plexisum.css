@@ -1034,6 +1034,25 @@
     color: var(--text-primary);
 }
 
+/* Keyboard focus for the cell-picker cells packed 2px apart in
+   .plexisum-cellpicker-grid. Their :focus-visible styling above only
+   recolours the border/ink, so the visible ring came from the global
+   outward outline (2px at a 2px offset, reaching 4px out). The cells
+   are opaque (a --bg-secondary fill with a 1px border in every state),
+   so the neighbour beginning 2px out sits inside that outline band
+   (2-4px out) and paints over the focused cell's right and bottom
+   arms. Draw the same 2px --ring marker as an inset shadow inside the
+   cell instead (the column-header / composer-tools treatment for the
+   same packed geometry): layout-neutral, and the global forced-colors
+   outline (!important) still wins once shadows are stripped. No cell
+   state carries a box-shadow (hover/focus is border/ink, .is-selected
+   is fill/border/ink), so the inset ring clobbers nothing; the grouped
+   hover/focus border/ink rule above is untouched. */
+.plexisum-cellpicker-cell:focus-visible {
+    outline: none;
+    box-shadow: inset 0 0 0 2px var(--ring, var(--accent));
+}
+
 /* The selected cell is a button label on the --accent fill, so its ink
    fallback must match --text-on-accent's luminance (#000 via
    --color-primary-contrast), not white: white sat at 1.72:1-2.34:1 on

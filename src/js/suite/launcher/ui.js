@@ -50,6 +50,70 @@ export function setContainerLoading(container, loading, message) {
     }
 }
 
+/**
+ * Capture keyboard focus held by a grid card before a search landing
+ * rebuilds the grid. The landing wipes the container (loading spinner,
+ * then fresh cards), which detaches a card the user Tabbed or arrowed
+ * onto during the debounce/flight window and dumps focus on <body>.
+ * Callers park focus on the search field that owns the grid while the
+ * rows are gone, then restore it with restoreGridCardFocus once fresh
+ * cards land. Focus outside the grid (or on a non-card control inside
+ * it) is never captured, so it is never stolen or moved.
+ *
+ * @param {HTMLElement} container the results grid
+ * @returns {{itemId: string, wasCard: boolean}|null}
+ */
+export function captureGridCardFocus(container) {
+    const active = (typeof document !== 'undefined') ? document.activeElement : null;
+    if (!container || !active || active === document.body
+        || typeof container.contains !== 'function' || !container.contains(active)) {
+        return null;
+    }
+    const card = (typeof active.closest === 'function')
+        ? active.closest('[data-item-id]')
+        : null;
+    if (!card || !container.contains(card)) return null;
+    return {
+        itemId: String(card.dataset?.itemId ?? ''),
+        wasCard: active === card,
+    };
+}
+
+/**
+ * Restore focus captured by captureGridCardFocus onto the fresh card for
+ * the same item. A role=option card also retakes the roving tab stop
+ * (siblings -1), mirroring the file-manager keyboard contract; plain
+ * button cards keep their native tab order. Returns false (focus stays
+ * parked on the search field) when the item is gone from the new rows.
+ *
+ * @param {HTMLElement} container the results grid
+ * @param {{itemId: string, wasCard: boolean}|null} captured
+ * @returns {boolean} whether focus was restored
+ */
+export function restoreGridCardFocus(container, captured) {
+    if (!container || !captured || !captured.itemId) return false;
+    const cards = Array.from(container.querySelectorAll?.('[data-item-id]') || []);
+    const card = cards.find((node) => String(node.dataset?.itemId ?? '') === captured.itemId);
+    if (!card) return false;
+    let target = card;
+    if (!captured.wasCard) {
+        target = card.querySelector('.plexistash-file-main, .plexisuite-card-main')
+            || card.querySelector('button, input, [tabindex]')
+            || card;
+    }
+    if (card.getAttribute?.('role') === 'option') {
+        cards.filter((node) => node.getAttribute?.('role') === 'option')
+            .forEach((node) => { node.tabIndex = node === card ? 0 : -1; });
+    } else if (target === card && card.tagName !== 'BUTTON') {
+        // A non-button card (e.g. an article) only takes programmatic
+        // focus; -1 keeps it out of the tab order.
+        card.tabIndex = -1;
+    }
+    if (typeof target.focus !== 'function') return false;
+    target.focus();
+    return true;
+}
+
 let sumUniverWarm = false;
 
 // Warm the lazy Univer renderer chunk so the first PlexiSum workbook open

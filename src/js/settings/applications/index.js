@@ -155,9 +155,25 @@ function bindTokenPanelCleanup() {
  * @export
  * @name loadApplications
  */
+/**
+ * Monotonic claim counter for the shared applications-settings list.
+ * Module-scoped so it survives reopening the settings section and same-tab
+ * account switches: only the newest load for the still-current account may
+ * paint (or clear the busy flag), so a slow response from a superseded load
+ * or the previous account cannot overwrite the reopened list.
+ */
+let applicationsLoadGeneration = 0;
+
 export async function loadApplications() {
     const list = document.getElementById('applications-list');
     if (!list) return;
+
+    const accountId = String(globalThis.AppState?.currentUser?.id ?? globalThis.AppState?.currentUser?.user_id ?? '');
+    const generation = (applicationsLoadGeneration += 1);
+    const isCurrent = () =>
+        generation === applicationsLoadGeneration
+        && accountId === String(globalThis.AppState?.currentUser?.id ?? globalThis.AppState?.currentUser?.user_id ?? '');
+
     // The list is replaced wholesale once the fetch settles. Mark it busy
     // while the request is in flight so assistive tech does not read the
     // loading placeholder (or stale rows) as settled content.
@@ -166,6 +182,7 @@ export async function loadApplications() {
 
     try {
         const result = await PlexiAPI.getMyApplications();
+        if (!isCurrent()) return;
         if (result && !result.error) {
             list.setAttribute('aria-busy', 'false');
             const apps = Array.isArray(result) ? result : [];
@@ -229,6 +246,7 @@ export async function loadApplications() {
             list.innerHTML = '<div class="error" role="alert" aria-live="assertive">Failed to load applications</div>';
         }
     } catch (err) {
+        if (!isCurrent()) return;
         list.setAttribute('aria-busy', 'false');
         list.innerHTML = '<div class="error" role="alert" aria-live="assertive">Failed to load applications: ' + settingsEscapeHtml(err.message || 'Unknown error') + '</div>';
     }

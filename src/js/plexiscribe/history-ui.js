@@ -131,6 +131,16 @@ export function createHistoryUi(ctx) {
     // fixed generated label/actor/timestamp, as before), so moving them
     // between the fragment and the preview pane cannot go stale.
     const previewSections = new WeakMap();
+    // Track the version whose retained sections are currently mounted in
+    // the preview pane. Re-clicking that version's Preview button (the
+    // A -> A reopen, as opposed to A -> B -> A) still built a mount
+    // fragment and remounted the identical sections with replaceChildren
+    // -- 1 fragment + 1 mount moving the same nodes to the same place,
+    // and a needless re-announcement from the aria-live preview region
+    // (measured: 1 fragment + 1 mount per consecutive repeat click).
+    // Showing a different version clears the easy path by replacing the
+    // tracked version, so switching previews still mounts exactly once.
+    let shownPreviewVersion = null;
     // Row elements have the same panel lifetime: renderList() runs on every
     // filter keystroke, and a row's elements, listeners, and label field are
     // pure functions of its (fixed) version, summary, and formatted
@@ -155,6 +165,17 @@ export function createHistoryUi(ctx) {
     // remounts (with zero builds) when the filter stops matching again.
     const emptyNodes = new Map();
     let shownEmptyMessage = null;
+    // Track the visible-row signature currently mounted in the list.
+    // Successive filter keystrokes often narrow the needle without
+    // changing the visible set (e -> ed -> edi -> edit against summaries
+    // that all contain "edit", or a repeat/trailing-space/case-only
+    // keystroke): measured 1 fragment + 1 list mount + one move per
+    // visible row per such keystroke, remounting identical retained
+    // rows into the same place. Mirror the empty-state and preview
+    // retention: when the visible indices are unchanged, neither
+    // rebuild nor remount. Showing the empty state clears the
+    // signature, so returning rows mounts exactly once (zero builds).
+    let shownVisibleSignature = null;
     // Null-prototype label map: version keys are attacker-influenced strings,
     // so inherited Object.prototype keys must never be readable as labels.
     const labels = state.historyLabels || (state.historyLabels = Object.create(null));
@@ -223,6 +244,12 @@ export function createHistoryUi(ctx) {
       // with no rebuilding; the caller always passes this panel's fixed
       // summary/timestamp for the version, so the first build captures the
       // same values every later open would have rebuilt.
+      if (shownPreviewVersion === version &&
+          !preview.classList.contains('hidden')) {
+        // This version's retained sections are already mounted and
+        // visible: neither rebuild nor remount them for this click.
+        return;
+      }
       const fragment = document.createDocumentFragment();
       let sections = previewSections.get(version);
       if (!sections) {
@@ -269,6 +296,7 @@ export function createHistoryUi(ctx) {
       for (const section of sections) fragment.appendChild(section);
       preview.replaceChildren(fragment);
       preview.classList.remove('hidden');
+      shownPreviewVersion = version;
     }
 
     function renderList(query) {
@@ -300,6 +328,7 @@ export function createHistoryUi(ctx) {
       // mutations per keystroke for rows that were built detached anyway.
       // replaceChildren() swaps the old rows for the new fragment in one.
       if (!visible.length) {
+        shownVisibleSignature = null;
         // An identical empty state is already mounted: neither rebuild nor
         // remount its retained paragraph for this keystroke.
         if (shownEmptyMessage !== emptyMessage) {
@@ -320,6 +349,16 @@ export function createHistoryUi(ctx) {
         return;
       }
       shownEmptyMessage = null;
+      let visibleSignature = '';
+      for (const entry of visible) {
+        visibleSignature += (visibleSignature ? ',' : '') + entry.index;
+      }
+      if (visibleSignature === shownVisibleSignature) {
+        // The identical visible rows are already mounted (retained label
+        // edits included, in place): neither rebuild nor remount them.
+        return;
+      }
+      shownVisibleSignature = visibleSignature;
       const fragment = document.createDocumentFragment();
       visible.forEach(({ version, summary, formattedTime, index }) => {
         const cachedRow = rowCache.get(index);

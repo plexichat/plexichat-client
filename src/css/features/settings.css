@@ -699,6 +699,29 @@ body.settings-page.mobile-layout #applications-list .application-actions {
     opacity: 0.7;
 }
 
+/* Windows High Contrast / `forced-colors: active`: the active channel bar
+   in the Horizontal Bar layout-mode preview mock (settings.html renders
+   three empty `.preview-channel` bars in the next-preview mock, the second
+   `.active`) is marked only by its author `--accent` background at 0.7
+   opacity against the idle bars' muted background at 0.3, with no border,
+   outline, icon or label on any bar. forced-colors collapses both
+   backgrounds to Canvas (and the sidebar behind them likewise), so the bar
+   illustrating the current channel becomes indistinguishable from its idle
+   siblings - the same collapse the `.preview-mobile-nav-item.active`
+   redraw below and the real `body.mobile-layout .mobile-nav-item.active`
+   redraw in responsive.css removed. Redraw the active bar with a Highlight
+   fill at full opacity; neither property adds a box, so preview geometry
+   and the normal theme are unchanged. The positional
+   `.preview-topbar-item:first-child` emphasis in this mock is redrawn
+   below on the same terms; the `.preview-server-icon` sidebar is hidden
+   in the only rendered mock, so it is out of scope here. */
+@media (forced-colors: active) {
+    .layout-mode-preview .preview-channel.active {
+        background: Highlight;
+        opacity: 1;
+    }
+}
+
 .layout-mode-preview .preview-main {
     flex: 1;
     background: var(--bg-tertiary);
@@ -784,6 +807,30 @@ body.settings-page.mobile-layout #applications-list .application-actions {
     opacity: 0.7;
 }
 
+/* Windows High Contrast / `forced-colors: active`: the first topbar item
+   in the Horizontal Bar (next-preview) mock (settings.html renders three
+   empty `.preview-topbar-item` dots for the servers in the horizontal
+   bar, the first emphasized) is marked only by its author `--accent`
+   background at 0.7 opacity against the idle items' muted background at
+   0.5, with no border, outline, icon or label on any item.
+   forced-colors collapses both backgrounds to Canvas (and the topbar
+   behind them likewise), so the dot illustrating the current server
+   becomes indistinguishable from its idle siblings - the same collapse
+   the `.preview-channel.active` redraw above and the
+   `.preview-mobile-nav-item.active` redraw below removed. Redraw the
+   emphasized item with a Highlight fill at full opacity; neither
+   property adds a box, so preview geometry and the normal theme are
+   unchanged. The `.preview-server-icon` emphasis is not redrawn: the
+   next-preview mock hides the server sidebar (`display: none` above)
+   and no classic-preview markup is rendered, so those icons are never
+   displayed. */
+@media (forced-colors: active) {
+    .layout-mode-preview.next-preview .preview-topbar-item:first-child {
+        background: Highlight;
+        opacity: 1;
+    }
+}
+
 .layout-mode-preview.mobile-preview {
     padding: 6px;
     background: linear-gradient(180deg, var(--bg-secondary), var(--bg-primary));
@@ -843,6 +890,24 @@ body.settings-page.mobile-layout #applications-list .application-actions {
 
 .mobile-preview .preview-mobile-nav-item.active {
     background: var(--accent);
+}
+
+/* Windows High Contrast / `forced-colors: active`: the active pill in the
+   mobile layout-mode preview mock (settings.html renders four empty
+   `.preview-mobile-nav-item` pills, the first `.active`) is marked only by
+   its author `--accent` background, while the idle pills carry a translucent
+   white background and no pill declares a border, outline, icon or label.
+   forced-colors collapses both backgrounds to Canvas, so the pill that
+   illustrates the current destination in the real mobile nav loses the one
+   property that marked it - the same collapse the real
+   `body.mobile-layout .mobile-nav-item.active` redraw in responsive.css and
+   the Stash view/collection item redraws removed. Redraw the active pill
+   with a Highlight fill; a background adds no box, so the preview geometry
+   and the normal theme are unchanged. */
+@media (forced-colors: active) {
+    .mobile-preview .preview-mobile-nav-item.active {
+        background: Highlight;
+    }
 }
 
 .layout-mode-name {
@@ -932,9 +997,15 @@ body.settings-page.mobile-layout #applications-list .application-actions {
 .data-export-status.generating { background: var(--accent-soft, rgb(0, 123, 255, 0.18)); color: var(--accent-ink); }
 .data-export-status.ready { background: var(--success-soft, rgb(40, 167, 69, 0.18)); color: var(--success); }
 .data-export-status.downloaded { background: var(--success-soft, rgb(40, 167, 69, 0.12)); color: var(--success); }
-.data-export-status.failed { background: var(--error-soft, rgb(220, 53, 69, 0.18)); color: var(--error); }
+
+/* failed/denied washes: --error-soft is declared in no theme, so the
+   hardcoded rgb(220, 53, 69) fallback always applied, untracked by theme;
+   --error ink on that wash fell to ~4.38:1 (sunset, --bg-elevated) < AA.
+   Tint the wash from --danger-hover and ink with it instead (the token
+   the storage/sync danger fills use); clears AA in every theme. */
+.data-export-status.failed { background: color-mix(in srgb, var(--danger-hover) 18%, transparent); color: var(--danger-hover); }
 .data-export-status.cancelled { background: var(--text-muted-soft, rgb(108, 117, 125, 0.18)); color: var(--text-muted); }
-.data-export-status.denied { background: var(--error-soft, rgb(220, 53, 69, 0.12)); color: var(--error); }
+.data-export-status.denied { background: color-mix(in srgb, var(--danger-hover) 12%, transparent); color: var(--danger-hover); }
 .data-export-status.expired { background: var(--text-muted-soft, rgb(108, 117, 125, 0.12)); color: var(--text-muted); }
 
 .data-export-item-actions {

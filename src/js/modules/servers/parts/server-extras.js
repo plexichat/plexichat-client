@@ -343,6 +343,22 @@ async function loadServerBots(serverId) {
         && accountId === String(globalThis.AppState?.currentUser?.id ?? '');
 
     showElementLoading(list, 'Loading bots...');
+    // The requests list is a second reused panel of the same tab, but it is
+    // only repainted after its own follow-up fetch resolves. Clear it into
+    // its loading state up front (like the approved-bots list) so reopening
+    // the settings -- possibly for another server -- cannot resurface the
+    // previous server's pending requests while the new load is in flight.
+    if (requestsList) showElementLoading(requestsList, 'Loading bot requests...');
+    // The app select is rebuilt from the directory result at the end of
+    // this load, but that is three fetches away: drop it to its
+    // placeholder up front too, like the two lists, so the previous
+    // visit's options cannot be submitted while the load is in flight
+    // -- or at all when an earlier fetch rejects (transport failures
+    // throw instead of resolving to {error}) and the directory rebuild
+    // below is never reached.
+    if (appSelect) {
+        appSelect.innerHTML = '<option value="">Select an application...</option>';
+    }
 
     const result = await PlexiAPI.getApprovedBots(serverId);
     if (!isCurrent()) return;
@@ -357,6 +373,13 @@ async function loadServerBots(serverId) {
         if (!isCurrent()) return;
         if (requestsResult && !requestsResult.error) {
             renderBotRequestsList(serverId, Array.isArray(requestsResult) ? requestsResult : []);
+        } else {
+            // A failed requests fetch must not leave the previous server's
+            // request rows on screen (their Approve/Deny actions still carry
+            // that server's id): replace them with the load error, mirroring
+            // the approved-bots list above.
+            window.BoundedList?.dispose(requestsList);
+            requestsList.innerHTML = '<div class="error" role="alert" aria-live="assertive">Failed to load bot requests</div>';
         }
     }
 
@@ -366,12 +389,15 @@ async function loadServerBots(serverId) {
         const botList = dirResult && !dirResult.error
             ? (dirResult.bot_list || dirResult.bots || [])
             : [];
-        if (botList.length > 0) {
-            appSelect.innerHTML = '<option value="">Select an application...</option>' +
-                botList.map(function(bot) {
-                    return '<option value="' + escapeAttribute(String(bot.id)) + '">' + escapeHtml(bot.name || 'Unknown') + '</option>';
-                }).join('');
-        }
+        // Rebuild unconditionally (placeholder included), like the two lists
+        // above: on a failed or empty directory load the previous visit's
+        // options -- including its selection -- must not survive the reopen
+        // of this reused panel, or a bot request could be submitted for an
+        // application the directory no longer lists.
+        appSelect.innerHTML = '<option value="">Select an application...</option>' +
+            botList.map(function(bot) {
+                return '<option value="' + escapeAttribute(String(bot.id)) + '">' + escapeHtml(bot.name || 'Unknown') + '</option>';
+            }).join('');
     }
 }
 

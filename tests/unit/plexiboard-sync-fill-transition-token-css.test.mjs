@@ -64,8 +64,8 @@ test('computed timing and fill geometry are preserved', () => {
     assert.match(fill, /background:\s*#b78bff\s*;/, 'default fill colour unchanged');
     assert.match(css, /\.plexiboard-sync-status\[data-connection="live"\]\s+\.plexiboard-sync-fill\s*\{[^}]*background:\s*#29d99b\s*;/,
         'live status colour unchanged');
-    assert.match(css, /\.plexiboard-sync-status\[data-connection="offline"\]\s+\.plexiboard-sync-fill\s*\{[^}]*background:\s*#ff9b9b\s*;/,
-        'offline status colour unchanged');
+    assert.match(css, /\.plexiboard-sync-status\[data-connection="offline"\]\s+\.plexiboard-sync-fill\s*\{[^}]*background:\s*var\(--danger-hover\)\s*;/,
+        'offline status colour is the --danger-hover token (see plexiboard-sync-offline-danger-fill-css)');
 });
 
 test('the global reduced-motion guard is intact', () => {

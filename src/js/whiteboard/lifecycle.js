@@ -85,7 +85,7 @@ export function createLifecycle(ctx) {
           '<button id="' + MODAL_ID + '-print" class="whiteboard-tool-btn" title="Print" aria-label="Print"><i class="ph ph-printer"></i></button>' +
           '<input type="file" id="' + MODAL_ID + '-import-file" accept=".plexiboard" style="display:none">' +
           '<button id="' + MODAL_ID + '-import" class="whiteboard-tool-btn" title="Import .plexiboard" aria-label="Import .plexiboard"><i class="ph ph-folder-open"></i></button>' +
-          '<button id="' + MODAL_ID + '-templates-btn" class="whiteboard-tool-btn" title="Templates" aria-label="Templates"><i class="ph ph-shapes"></i></button>' +
+          '<button id="' + MODAL_ID + '-templates-btn" class="whiteboard-tool-btn" title="Templates" aria-label="Templates" aria-haspopup="menu" aria-expanded="false"><i class="ph ph-shapes"></i></button>' +
           '<button id="' + MODAL_ID + '-zoom-out" class="whiteboard-tool-btn" title="Zoom out" aria-label="Zoom out"><i class="ph ph-minus"></i></button>' +
           '<span class="whiteboard-zoom-level" id="' + MODAL_ID + '-zoom-level">100%</span>' +
           '<button id="' + MODAL_ID + '-zoom-in" class="whiteboard-tool-btn" title="Zoom in" aria-label="Zoom in"><i class="ph ph-plus"></i></button>' +
@@ -159,7 +159,7 @@ export function createLifecycle(ctx) {
             '<button id="' + MODAL_ID + '-print" class="whiteboard-tool-btn" title="Print" aria-label="Print"><i class="ph ph-printer"></i></button>' +
             '<input type="file" id="' + MODAL_ID + '-import-file" accept=".plexiboard" style="display:none">' +
             '<button id="' + MODAL_ID + '-import" class="whiteboard-tool-btn" title="Import .plexiboard" aria-label="Import .plexiboard"><i class="ph ph-folder-open"></i></button>' +
-            '<button id="' + MODAL_ID + '-templates-btn" class="whiteboard-tool-btn" title="Templates" aria-label="Templates"><i class="ph ph-shapes"></i></button>' +
+            '<button id="' + MODAL_ID + '-templates-btn" class="whiteboard-tool-btn" title="Templates" aria-label="Templates" aria-haspopup="menu" aria-expanded="false"><i class="ph ph-shapes"></i></button>' +
             '<button id="' + MODAL_ID + '-zoom-out" class="whiteboard-tool-btn" title="Zoom out" aria-label="Zoom out"><i class="ph ph-minus"></i></button>' +
             '<span class="whiteboard-zoom-level" id="' + MODAL_ID + '-zoom-level">100%</span>' +
             '<button id="' + MODAL_ID + '-zoom-in" class="whiteboard-tool-btn" title="Zoom in" aria-label="Zoom in"><i class="ph ph-plus"></i></button>' +

@@ -86,13 +86,17 @@ test('filter keystrokes create zero row elements and reuse the retained rows', (
     return origReplace(...args);
   };
 
-  for (const [needle, expectedRows] of [['u', 20], ['u1', 11], ['', 20]]) {
+  // 'u' matches every version, so it keeps the initially mounted
+  // visible set and does not remount it; the other two change the set
+  // and mount exactly once each.
+  for (const [needle, expectedRows, expectedMounts] of [['u', 20, 0], ['u1', 11, 1], ['', 20, 1]]) {
     createElementCalls = 0;
     mounts = 0;
     typeFilter(panel, needle);
     assert.equal(createElementCalls, 0,
       `keystroke '${needle}' builds no row elements (was ~7 per row)`);
-    assert.equal(mounts, 1, 'rows still mount in one replaceChildren per render');
+    assert.equal(mounts, expectedMounts,
+      `keystroke '${needle}' mounts ${expectedMounts}x via replaceChildren`);
     assert.equal(rowsOf(panel).length, expectedRows);
   }
   assert.equal(rowsOf(panel)[0], firstRow,

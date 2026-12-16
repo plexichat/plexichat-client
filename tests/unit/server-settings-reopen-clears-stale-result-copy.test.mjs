@@ -11,6 +11,15 @@
  * and reopening it -- possibly for another server -- resurfaced the stale
  * outcome text in the Bots tab even though its field flag was cleared.
  *
+ * The last remaining status copy of the reused modal was the sibling
+ * capacity counters of the emoji/sticker pickers: #emoji-limit-hint and
+ * #sticker-limit-hint are role=status nodes written only on a successful
+ * tab load (setLimitHint in the emoji/sticker loaders), neither loader
+ * touches them on its error path, and the per-open reset -- which already
+ * cleared their upload errors -- never reset them. Reopening (possibly
+ * for another server) resurfaced the previous server's "N / 50 slots
+ * used" text and aria-label until, or unless, the new load succeeded.
+ *
  * Scalar source assertions only -- no happy-dom DOM deep-diff. These
  * assertions fail against the unfixed source.
  */
@@ -45,6 +54,24 @@ test('reopening server settings clears stale bot-request and webhook-create resu
     assert.ok(
       reopen.includes(`document.getElementById('${resultId}').textContent = '';`),
       `reopening must clear the stale outcome copy of #${resultId}`,
+    );
+  }
+});
+
+test('reopening server settings resets stale emoji and sticker limit hints', () => {
+  const reopen = reopenBlock();
+  assert.ok(
+    resetSrc.includes("import { setLimitHint } from './limit-hint-aria.js';"),
+    'the per-open reset must route the limit hints through the shared helper',
+  );
+  for (const hintId of ['emoji-limit-hint', 'sticker-limit-hint']) {
+    assert.ok(
+      reopen.includes(`setLimitHint(document.getElementById('${hintId}'), 0);`),
+      `reopening must reset the stale capacity copy of #${hintId} to the initial 0 / 50`,
+    );
+    assert.ok(
+      !reopen.includes(`document.getElementById('${hintId}').textContent`),
+      `#${hintId} must not be rewritten directly, or its aria-label would diverge from the painted text`,
     );
   }
 });

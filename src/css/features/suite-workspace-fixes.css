@@ -257,6 +257,21 @@
 .piw-footer,
 .psr-footer {
     display: flex;
+
+    /* Wrap instead of overflowing the dialog at narrow widths: this row
+       holds nowrap `.btn-sm` labels, and the import pair (Cancel +
+       "Import with this mapping" in workspace/io.js) floors at ~275px
+       in DejaVu Sans Bold advances at the 12px btn-sm size (fontconfig
+       selects Bold for the 500-weight `.btn` stack; ~250px in Regular,
+       ~225-240px in Liberation Sans; plus 48px horizontal padding, the
+       secondary button's 2px borders and the 8px gap) against the
+       ~261px content box of `.piw-dialog` at a 320px viewport (94vw
+       minus 1.25rem padding). Without wrapping the pair forced
+       horizontal overflow inside the dialog instead of stacking.
+       Wrapping is a no-op whenever the pair fits, including the PSR
+       pair (Cancel + "Apply resolution", ~214px Bold) that shares
+       this rule. */
+    flex-wrap: wrap;
     justify-content: flex-end;
     gap: 0.5rem;
     padding-top: 0.75rem;
@@ -1026,7 +1041,27 @@
     top: 100%;
     right: 0;
     z-index: var(--z-dropdown);
-    min-width: max-content;
+
+    /* Right-anchored at `right: 0` under the trigger. The bare
+       `min-width: max-content` floor defeated any width cap (min-width
+       wins over max-width when the two conflict), so a wider/long-localized
+       label could push the left edge off a narrow viewport, and there was
+       no max-height or scrollport for the six format rows (Native plus
+       the five EXPORT_FORMAT_SUFFIXES entries in artifact-workspace.js;
+       they floor at 236px: six 32px rows at the 12px --text-xs size on
+       the inherited 1.5 line box plus 6px row padding and 1px borders,
+       five 6px gaps, 6px menu padding and 1px borders) on a short
+       viewport. Size to max-content as the preferred width instead, cap
+       the used width and height to the viewport minus both 8px gutters
+       (vh fallback first, then dvh) and scroll vertically - the
+       components/context-menu.css treatment the other suite menus follow
+       (WCAG 1.4.10 reflow). The nowrap items keep their single-word
+       labels intact at every width where the cap does not bind. */
+    width: max-content;
+    max-width: calc(100vw - 16px);
+    max-height: calc(100vh - 16px);
+    max-height: calc(100dvh - 16px);
+    overflow-y: auto;
     margin-top: var(--space-2xs);
     padding: var(--space-2xs);
     border: 1px solid var(--border);

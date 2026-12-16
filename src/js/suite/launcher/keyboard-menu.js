@@ -65,6 +65,7 @@ export function makeMenuKeyboardOperable({
     menu,
     trigger,
     itemSelector = '[role="menuitem"], .plexistash-card-menu-item',
+    onOpen,
     onClose,
 } = {}) {
     if (!menu || !trigger) return () => {};
@@ -98,6 +99,11 @@ export function makeMenuKeyboardOperable({
         captureOpener();
         menu.hidden = false;
         trigger.setAttribute?.('aria-expanded', 'true');
+        // Let the owner arm its own dismissal guard (e.g. the history Back
+        // guard) on this keyboard reveal; the pointer path toggles `hidden`
+        // in the caller and arms there instead. onClose already mirrors this
+        // for Escape/Tab/activation closes driven by this helper.
+        onOpen?.();
         setActive(0);
     };
     const close = () => {

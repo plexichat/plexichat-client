@@ -276,7 +276,19 @@
     border-radius: var(--radius);
     margin-top: 4px;
     z-index: 5;
-    max-height: 160px;
+
+    /* Anchored below the search input (`top: 100%`) inside the
+       max-height: 90vh modal with no flip, so the bare 160px ceiling
+       alone ran past the fold on viewports shorter than 176px (the
+       160px it offers between the 8px gutters) and the top suggestion
+       rows sat below the modal's clipped edge. Cap the preferred
+       160px to the viewport minus both gutters (vh fallback, then
+       dvh; the components/context-menu.css treatment, as for the
+       capped .mention-autocomplete and .slash-command-menu), keeping
+       overflow-y: auto so every row stays reachable. Tall geometry
+       is unchanged. */
+    max-height: min(160px, calc(100vh - 16px));
+    max-height: min(160px, calc(100dvh - 16px));
     overflow-y: auto;
     box-shadow: var(--shadow);
 }

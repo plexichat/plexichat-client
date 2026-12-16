@@ -4,8 +4,8 @@
  * Extracted from servers.js
  */
 
-import { describeInviteError, isDefinitiveInviteRefusal, setLastJoinError, takeJoinError } from './invite-error.js';
-import { claimInviteHandling, deadInviteParkingMessage, getSharedInviteProbe, isDeadInviteParked, normalizeInviteCode, parkDeadInvite, releaseInviteHandling } from './join-button-feedback.js';
+import { describeInviteError, discardLastJoinError, isDefinitiveInviteRefusal, setLastJoinError } from './invite-error.js';
+import { claimInviteHandling, claimInviteRedeem, deadInviteParkingMessage, getSharedInviteProbe, isDeadInviteParked, isInviteRedeemInFlight, normalizeInviteCode, parkDeadInvite, recordInviteRedeemError, releaseInviteHandling, releaseInviteRedeem, takeInviteRedeemError } from './join-button-feedback.js';
 
 /** Server template definitions */
 const SERVER_TEMPLATES = {
@@ -133,6 +133,17 @@ async function deleteServer(serverId) {
     window.showToast('Server deleted', 'success');
     AppState.currentServer = null;
     AppState.currentChannel = null;
+    // Pre-nulling currentServer defeats _selectServer's server-switch
+    // dismissal (previous and next both read null), and the Home landing
+    // may never call selectChannel, so dismiss the body-level popups and
+    // thread panels here, each isolated so a throwing hide cannot abort
+    // the navigation. Mirrors handleChannelDelete / deleteChannel.
+    try { window.MentionAutocomplete?.hide(); } catch { /* mention popup unavailable */ }
+    try { window.SlashCommands?.hide(); } catch { /* slash popup unavailable */ }
+    try { window.EmojiPicker?.hide(); } catch { /* emoji picker unavailable */ }
+    try { window.StickerPicker?.hide(); } catch { /* sticker picker unavailable */ }
+    try { window.ContextMenu?.hide(); } catch { /* context menu unavailable */ }
+    try { window.closeThreadPanels?.(); } catch { /* thread panels unavailable */ }
     await window.loadServers();
     window.selectServer('home');
 }
@@ -149,6 +160,15 @@ async function leaveServer(serverId) {
     window.showToast('Left server', 'success');
     AppState.currentServer = null;
     AppState.currentChannel = null;
+    // Same pre-null defeat as deleteServer above: _selectServer reads
+    // previous == next == null and skips its popup dismissal, so dismiss
+    // the body-level popups and thread panels here, each isolated.
+    try { window.MentionAutocomplete?.hide(); } catch { /* mention popup unavailable */ }
+    try { window.SlashCommands?.hide(); } catch { /* slash popup unavailable */ }
+    try { window.EmojiPicker?.hide(); } catch { /* emoji picker unavailable */ }
+    try { window.StickerPicker?.hide(); } catch { /* sticker picker unavailable */ }
+    try { window.ContextMenu?.hide(); } catch { /* context menu unavailable */ }
+    try { window.closeThreadPanels?.(); } catch { /* thread panels unavailable */ }
     await window.loadServers();
     window.selectServer('home');
 }
@@ -165,40 +185,41 @@ async function updateServer(serverId, data) {
     return result;
 }
 
-// Module-scoped per-code in-flight set, mirroring the guarded twin in
-// parts/server-membership.js: this redemption path is re-exported via
-// the modules/servers/__init__.js barrel and installs itself as
-// window.joinServer, and its callers (join modal, in-message buttons,
-// both QR scanners, deep-link handleInviteCode) guard only locally, so
-// a cross-entry duplicate (Enter re-submit, QR scan racing an embed
-// click) must not spend a second redeem attempt on the same normalized
-// code. The duplicate resolves null promptly while the first caller
-// owns the toast/selection; a transport rejection still propagates and
-// the entry is released in `finally` so a later retry may redeem again.
-const joinServerInFlight = new Set();
-
+// Shared per-code in-flight redeem claim (join-button-feedback.js),
+// mirroring the guarded twin in parts/server-membership.js: this
+// redemption path is re-exported via the modules/servers/__init__.js
+// barrel and installs itself as window.joinServer, and its callers
+// (join modal, in-message buttons, both QR scanners, deep-link
+// handleInviteCode) guard only locally, so a cross-entry or
+// cross-twin duplicate (Enter re-submit, QR scan racing an embed
+// click, a sibling-twin redeem already in flight) must not spend a
+// second redeem attempt on the same normalized code. The duplicate
+// resolves null promptly while the first caller owns the
+// toast/selection; a transport rejection still propagates and the
+// claim is released in `finally` so a later retry may redeem again.
 async function joinServer(inviteCode) {
     // normalizeInviteCode, not a bare prefix strip: a punctuated or
     // query-carrying form pasted into the join field must redeem the
     // bare code, exactly as the dead-invite registry keys it.
     const code = normalizeInviteCode(inviteCode);
-    if (joinServerInFlight.has(code)) return null;
-    joinServerInFlight.add(code);
+    if (!claimInviteRedeem(code)) return null;
     try {
         const result = await PlexiAPI.joinServer(code);
         if (result.error) {
             setLastJoinError(result.error);
+            recordInviteRedeemError(code, result.error);
             window.showToast('Failed to join server: ' + describeInviteError(result.error), 'error');
             return null;
         }
 
         setLastJoinError(null);
+        recordInviteRedeemError(code, null);
         window.showToast('Joined server!', 'success');
         await window.loadServers();
         if (result.server_id) window.selectServer(result.server_id);
         return result;
     } finally {
-        joinServerInFlight.delete(code);
+        releaseInviteRedeem(code);
     }
 }
 
@@ -250,11 +271,45 @@ async function handleInviteCode(code) {
             return;
         }
 
+        // Another surface may have settled this invite while the probe
+        // above was in flight: a definitive refusal parks it dead (the
+        // entry check already passed), and a direct redeem (embed
+        // button, QR scan, join modal) does not take the handling
+        // claim, so without re-checking here this handling would
+        // confirm a join already underway -- or re-spend a redeem on
+        // a dead code. The parked / in-flight caller owns the reason,
+        // toast and selection; a different code is unaffected, and
+        // once the redeem settles a fresh handling may confirm again.
+        if (isDeadInviteParked(inviteCode)) {
+            window.showToast(
+                deadInviteParkingMessage(inviteCode) || 'This invite is unavailable. Ask the server owner for a new link.',
+                'error',
+            );
+            return;
+        }
+        if (isInviteRedeemInFlight(inviteCode)) return;
+
+        // A direct redeem that settled definitive while the probe was in
+        // flight released its claim and recorded this code's refusal, but
+        // the direct caller parks the code only after the twin returns:
+        // take our own code's record here so the settled refusal parks the
+        // code and stops before confirm spends a second redeem.
+        const settledRefusal = takeInviteRedeemError(inviteCode);
+        if (isDefinitiveInviteRefusal(settledRefusal)) {
+            parkDeadInvite(inviteCode, describeInviteError(settledRefusal));
+            return;
+        }
+
         const confirmJoin = confirm(`Join "${invite.server_name || 'this server'}"?`);
         if (confirmJoin) {
             const result = await window.joinServer(inviteCode);
             if (!result) {
-                const refusal = takeJoinError();
+                // Only this code's per-code record may park it: a null
+                // redeem with no record (duplicate claim held by a
+                // direct surface) has no refusal of its own, and the
+                // global may hold a different code's refusal.
+                const refusal = takeInviteRedeemError(inviteCode);
+                if (refusal) discardLastJoinError(refusal);
                 if (isDefinitiveInviteRefusal(refusal)) {
                     parkDeadInvite(inviteCode, describeInviteError(refusal));
                 }

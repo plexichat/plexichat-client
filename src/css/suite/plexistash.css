@@ -99,6 +99,24 @@
 
 .plexistash-dialog-actions {
     display: flex;
+
+    /* Wrap instead of overflowing the dialog at narrow widths: this row
+       holds nowrap btn-sm labels, and the delete dialog (dialogs.js)
+       pairs Cancel with its dynamic confirm label -- "Move to trash"
+       for one item, but "Move N items to trash" when count > 1, each
+       with a leading icon. That plural pair floors at ~250px in
+       Liberation Sans (~270px in DejaVu Sans, the widest common
+       system-ui face; measured with font advances at the 12px btn-sm
+       size, plus 24px horizontal padding, the secondary button's 2px
+       borders, the icon and flex gaps) against a ~238px dialog content
+       box at a 320px viewport (320px minus the overlay's --space-md
+       padding and the dialog's own --space-lg padding and border), so
+       the row forced horizontal overflow inside the dialog instead of
+       stacking. Wrapping is a no-op whenever the pair fits: the
+       single-item delete pair (~208-221px) and the restore dialog's
+       Cancel/Restore version pair in versions.js (~179-192px) fit
+       unwrapped at every wider layout. */
+    flex-wrap: wrap;
     justify-content: flex-end;
     gap: var(--space-sm);
     margin-top: var(--space-lg);
@@ -628,6 +646,60 @@
     font-weight: 600;
 }
 
+/* Keyboard focus for the Stash view/collection items packed 2px apart
+   in .plexistash-views / .plexistash-collections (real <button>s built
+   per scope and per collection in stash-home.js renderStashDashboard,
+   each carrying .plexistash-view-item - collections also
+   .plexistash-collection - with aria-pressed toggles). They had no
+   :focus-visible rule, so their ring came from the global outward
+   outline (2px at a 2px offset, reaching 4px out). One item per group
+   is always the active scope/collection carrying the
+   --surface-selected fill, so when the active item is DOM-later (e.g.
+   a selected collection below the focused one) it begins 2px below -
+   inside the focused button's outline band (2-4px out) - and paints
+   over its bottom arm; in the row-wrap layout further down it does
+   the same to the right arm. This is the sidebar sibling of the
+   .plexistash-view-toggle fix in this file: draw the same 2px --ring
+   marker as an inset shadow inside the button instead (the
+   cell-picker / emoji-tab treatment for the same packed geometry):
+   layout-neutral (the resting and active button carry no box-shadow
+   for the ring to clobber), and the global forced-colors outline
+   (!important) still wins once shadows are stripped. Scoped to
+   .plexistash-view-item so the workspace collection <select>, which
+   also carries .plexistash-collection, keeps its form-input ring. */
+.plexistash-view-item:focus-visible {
+    outline: none;
+    box-shadow: inset 0 0 0 2px var(--ring, var(--accent));
+}
+
+
+/* Windows High Contrast / `forced-colors: active`: the pressed Stash
+   view/collection item (`.plexistash-view-item.is-active`, scopes in
+   stash-home.js and, with `.plexistash-collection` also present,
+   collections) is marked only with an author `--surface-selected` fill,
+   `--accent-ink` ink and a heavier weight. The base sets `border: 0`, so
+   forced-colors collapses the fill to Canvas and the ink to CanvasText,
+   leaving weight as the only cue - the collapse the sibling
+   `.plexistash-tab.is-active` and Grid/List view-toggle redraws in this
+   file removed. Redraw with Highlight / HighlightText and an inset 2px
+   outline (the full-width nav-row edge, e.g.
+   `.friend-item.self-item.active`); an outline adds no box, so the
+   sidebar row geometry is unchanged. The count badge keeps its
+   HighlightText ink on the Highlight fill. Normal theme untouched. */
+@media (forced-colors: active) {
+    .plexistash-view-item.is-active,
+    .plexistash-collection.is-active {
+        background: Highlight;
+        color: HighlightText;
+        outline: 2px solid HighlightText;
+        outline-offset: -2px;
+    }
+
+    .plexistash-view-item.is-active .plexistash-view-count {
+        color: HighlightText;
+    }
+}
+
 .plexistash-view-count {
     margin-left: auto;
     color: var(--text-muted);
@@ -708,7 +780,7 @@
 }
 
 .plexistash-storage-fill.is-high {
-    background: var(--destructive, #ef4444);
+    background: var(--danger-hover);
 }
 
 .plexistash-storage-source,
@@ -874,6 +946,30 @@
        active mode was indistinguishable. Inset a short bottom edge as a
        shape cue; every original colour token is left untouched. */
     box-shadow: inset 0 -2px 0 currentcolor;
+}
+
+/* Keyboard focus for the view-mode buttons packed 1px apart in
+   .plexistash-view-toggle. They had no :focus-visible rule, so their
+   ring came from the global outward outline (2px at a 2px offset,
+   reaching 4px out). One button is always the active mode and carries
+   a --surface-selected fill, so when List is active (DOM-order second,
+   STASH_VIEW_MODES = ['grid', 'list'] in stash-home.js) its fill
+   begins 1px right of the focused Grid button, inside the outline
+   band (2-4px out), and paints over that button's right arm. This is
+   the PlexiStash sibling of the launcher .plexisuite-view-toggle fix:
+   draw the same 2px --ring marker as an inset shadow inside the
+   button instead (the cell-picker / emoji-tab treatment for the same
+   packed geometry): layout-neutral, and the global forced-colors
+   outline (!important) still wins once shadows are stripped. The
+   active button's bottom-bar shadow above is preserved by the
+   .is-active:focus-visible rule below, mirroring .emoji-tab.active. */
+.plexistash-view-toggle-btn:focus-visible {
+    outline: none;
+    box-shadow: inset 0 0 0 2px var(--ring, var(--accent));
+}
+
+.plexistash-view-toggle-btn.is-active:focus-visible {
+    box-shadow: inset 0 -2px 0 currentcolor, inset 0 0 0 2px var(--ring, var(--accent));
 }
 
 /* Windows High Contrast / `forced-colors: active`: the pressed view-mode
@@ -1940,6 +2036,23 @@
     margin-bottom: 14px;
 }
 
+/* Share-panel add-people search row (workspace.js renderShareBody()):
+   the user-search input, permission select and Grant-access .btn are
+   appended into the .plexistash-share-searchrow div in one append()
+   call with no whitespace text nodes between them, and that div had
+   no CSS rule anywhere, so the three controls rendered flush
+   edge-to-edge -- the panel body's flex-column gap only separates
+   the share sections from each other, not the controls inside this
+   row, and neither .form-input nor .btn carries a margin. Lay the
+   row out as a wrapping flex row like the sibling add/link rows
+   (.plexistash-grant-add / .plexistash-share-link in this sheet). */
+.plexistash-share-searchrow {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm);
+}
+
 .plexistash-share-setting {
     display: inline-flex;
     align-items: center;
@@ -2042,7 +2155,13 @@
     padding: 32px 48px;
     border: 2px dashed var(--accent-color, #4f8cff);
     border-radius: 16px;
-    color: var(--text-primary, #fff);
+
+    /* The overlay is always dark (fixed rgb(8, 9, 14, 0.82) in every theme),
+       so the label ink must be light in every theme too. The old
+       var(--text-primary, #fff) resolved to oklch(15%) near-black in the
+       light theme (~1.0:1-1.6:1 on the overlay); the #fff fallback itself
+       was fine (~12.3:1 even composited over a white page). */
+    color: #fff;
     text-align: center;
 }
 
@@ -2058,7 +2177,11 @@
 .plexistash-dropzone .plexistash-dropzone-hint {
     display: block;
     margin-top: 6px;
-    color: var(--text-muted);
+
+    /* Muted ink for the same always-dark overlay: --text-muted is
+       oklch(45%) in the light theme (~1.6:1 here). oklch(78%) clears AA
+       even over a white page composited under the overlay (~6.1:1). */
+    color: oklch(78% 0 0deg);
     font-size: var(--text-sm);
     font-weight: normal;
 }
@@ -2169,9 +2292,14 @@
     color: var(--accent-color, #4f8cff);
 }
 
+/* The hover label rests on the --accent-color fill, so its ink fallback
+   must match --text-on-accent's luminance (#000 via
+   --color-primary-contrast), not white: white sat at 3.22:1 on the
+   #4f8cff fallback fill and 1.72:1-2.34:1 on the themed accents if the
+   token was absent, below WCAG AA. */
 .plexistash-version-quick-restore:hover:not(:disabled) {
     background: var(--accent-color, #4f8cff);
-    color: var(--text-on-accent, #fff);
+    color: var(--text-on-accent, #000);
 }
 
 .plexistash-version-quick-restore[aria-busy='true'] {

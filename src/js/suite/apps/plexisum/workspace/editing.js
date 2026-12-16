@@ -11,6 +11,13 @@ import { extractRefs } from '../client-formulas.js';
 import { cellInReadOnlyRanges } from '../protection.js';
 import { setFormatPressed } from './format-aria.js';
 import { syncFormulaActiveDescendant } from './formula-activedescendant.js';
+import {
+    registerHistoryDismiss,
+    unregisterHistoryDismiss,
+} from '../../../../ui/history-dismiss.js';
+
+/** Shared history-dismiss registry key for the grid context menu. */
+const HISTORY_DISMISS_KEY = 'plexisum-context-menu';
 
 /**
  * Clamp a fixed-position context menu so its measured box stays inside the
@@ -57,7 +64,10 @@ export function installEditing(ctx) {
 }
 
 function openContextMenu(event, items) {
-    closeContextMenu();
+    // Reopening replaces the previous menu under the same singleton key, so
+    // hold the Back guard across the swap instead of popping/re-pushing its
+    // marker entry; registerHistoryDismiss below re-arms the same key.
+    closeContextMenu(true, { releaseGuard: false });
     // Remember what had focus before the menu took it. A role="menu" is not
     // in the tab order, so Escape is the documented way out; without handing
     // focus back, removing the focused menuitem drops it to <body>. Captured
@@ -81,8 +91,19 @@ function openContextMenu(event, items) {
             button.appendChild(hint);
         }
         button.addEventListener('click', () => {
-            closeContextMenu();
-            item.action();
+            // Hide first, but hold the Back guard while the action runs,
+            // then release it in a finally: a synchronous navigation in
+            // item.action() pushes its route entry above the marker, so
+            // the guard leaves the marker alone instead of popping back
+            // over it (the app-picker / export-dropdown pattern), and a
+            // throwing action cannot strand the guard. If the action
+            // reopened a menu, that menu owns the guard now.
+            closeContextMenu(true, { releaseGuard: false });
+            try {
+                item.action();
+            } finally {
+                if (!live.contextMenu) unregisterHistoryDismiss(HISTORY_DISMISS_KEY);
+            }
         });
         menu.appendChild(button);
         buttons.push(button);
@@ -131,9 +152,21 @@ function openContextMenu(event, items) {
     live.contextMenuDismiss = dismiss;
     setTimeout(() => document.addEventListener('mousedown', dismiss, true), 0);
     window.addEventListener('blur', dismiss);
+    // Arm the Back guard on reveal: Back closes the menu (focus returns to
+    // the invoker like Escape, via closeContextMenu(true)) instead of
+    // replaying the suite hash route underneath it. The closeContextMenu()
+    // funnel unregisters on every ordinary close path.
+    registerHistoryDismiss(HISTORY_DISMISS_KEY, () => closeContextMenu(true));
 }
 
-function closeContextMenu(restoreFocus = true) {
+function closeContextMenu(restoreFocus = true, { releaseGuard = true } = {}) {
+    // Every ordinary close path funnels through here (Escape, outside
+    // click/blur, menuitem activation, Back dismissal): drop the Back
+    // guard so its marker entry is popped without replaying navigation.
+    // On a Back dismissal the guard has already cleared the registry, so
+    // unregistering is a no-op there. Reopen and menuitem-pick paths pass
+    // releaseGuard:false and release after their work completes.
+    if (releaseGuard) unregisterHistoryDismiss(HISTORY_DISMISS_KEY);
     const menu = live.contextMenu || document.querySelector('.plexisum-context-menu');
     if (menu) menu.remove();
     const invoker = live.contextMenuInvoker;

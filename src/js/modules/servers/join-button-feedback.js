@@ -46,18 +46,30 @@ export function normalizeInviteCode(value) {
   // Also drop a query/fragment and trailing punctuation/slash: a code
   // pasted or linkified out of a sentence (".../invite/CODE1.") or with a
   // trailing slash must key to the same park as the bare code, or the
-  // dead-invite registry is bypassed by punctuation alone. The trailing
-  // class is one combined pass (slash included) so interleaved forms
-  // like "CODE1./" or "CODE1)/" cannot leave punctuation behind after a
-  // slash-only second pass; backtick/star/tilde/angle wrappers from
-  // markdown emphasis, code spans and <autolinks> ride along too.
-  // Leading wrappers ("(CODE1", "`CODE1", '"CODE1"') strip the same way.
+  // dead-invite registry is bypassed by punctuation alone. Each edge is
+  // one combined pass (slash included) so interleaved forms like
+  // "CODE1./" or "CODE1)/" cannot leave punctuation behind after a
+  // slash-only second pass; backtick/star/tilde/underscore/angle wrappers
+  // from markdown emphasis, code spans and <autolinks> ride along too.
+  // Both edges share one class -- sentence punctuation and slash
+  // included -- with whitespace in the run, so a leading ".CODE1."
+  // (copying "join:.CODE1, today"), a trailing "CODE1<", or a
+  // space-inside-wrapper form ('" CODE1 "', "( CODE1 )") keys to the
+  // bare code instead of stranding punctuation/space ahead of the code:
+  // none of those characters can occur in a token_urlsafe code, so
+  // stripping an edge run of them never eats a genuine code (an
+  // internal '-'/'_' is untouched, and a leading '-' stays, since
+  // urlsafe codes may legitimately start with one). Typographic
+  // quotes and zero-width characters ride the same run: a code copied
+  // out of a word processor or web page arrives as \u201cCODE1\u201d or
+  // wrapped in \u200b, and neither the \s run nor the ASCII quote
+  // chars caught those, so they keyed to a quoted nonexistent code.
   return String(value ?? '')
     .replace(/.*\/invite\//, '')
     .trim()
-    .replace(/^[([{<'"`*~>]+/, '')
     .split(/[?#]/)[0]
-    .replace(/[/.,!?;:'")\]}>*`~_]+$/, '');
+    .replace(/^[\s/.,!?;:'")\]}>*`~_<([{\u2018\u2019\u201c\u201d\u00ab\u00bb\u200b-\u200d\u2060]+/, '')
+    .replace(/[\s/.,!?;:'")\]}>*`~_<([{\u2018\u2019\u201c\u201d\u00ab\u00bb\u200b-\u200d\u2060]+$/, '');
 }
 
 /**
@@ -209,6 +221,93 @@ export function releaseInviteHandling(code) {
 /** Drop every in-flight invite handling (tests); claims release on settle. */
 export function resetInviteHandling() {
   inviteHandlingInFlight.clear();
+}
+
+// In-flight invite redeems shared by the two joinServer twins
+// (server-actions.js and parts/server-membership.js). Each twin kept a
+// private per-code set, so a concurrent redeem of one normalized code
+// through one twin and a duplicate through the sibling (a QR scan or
+// deep-link confirm reaching one barrel's joinServer while an embed
+// click or join-modal submit holds the other's) spent two redeem
+// attempts on the same invite. The claim is keyed by the normalized
+// code like the probe, the handling claim and the dead-invite
+// registry, and is held only for the redeem itself: only the first
+// caller across both twins redeems, a different code still proceeds
+// concurrently, and the claim releases on settle so a later retry --
+// including after a transport rejection, which still propagates to
+// the caller -- may redeem again.
+const inviteRedeemInFlight = new Set();
+
+/**
+ * Claim redeeming one normalized invite code, if nobody holds it.
+ * @param {unknown} code - bare code or /invite/ link form
+ * @returns {boolean} true when the caller now owns the redeem
+ */
+export function claimInviteRedeem(code) {
+  const key = inviteHandlingKey(code);
+  if (inviteRedeemInFlight.has(key)) return false;
+  inviteRedeemInFlight.add(key);
+  return true;
+}
+
+/** Release a redeem claim taken with {@link claimInviteRedeem}. */
+export function releaseInviteRedeem(code) {
+  inviteRedeemInFlight.delete(inviteHandlingKey(code));
+}
+
+/**
+ * True while either joinServer twin is redeeming this normalized code.
+ * The deep-link handlings consult it after their probe, before asking
+ * the user to confirm: a direct redeem (embed button, QR scan, join
+ * modal) does not take the handling claim, so without the peek the
+ * handling confirmed a join that was already underway.
+ * @param {unknown} code - bare code or /invite/ link form
+ * @returns {boolean} true when a redeem of this code is in flight
+ */
+export function isInviteRedeemInFlight(code) {
+  return inviteRedeemInFlight.has(inviteHandlingKey(code));
+}
+
+// The last redeem refusal per normalized code, recorded by both
+// joinServer twins alongside the one-shot global join error. The
+// deep-link handles park a definitively refused code after their
+// redeem settles, and different codes may redeem concurrently: the
+// sibling redeem settles (clearing or overwriting the global) before
+// the refused code's handle resumes, so taking the global lost the
+// park -- or parked the code with the sibling's reason. The per-code
+// record is immune to that interleaving; a success clears its code.
+const inviteRedeemErrors = new Map();
+
+/**
+ * Record (or, with a null error, clear) one code's redeem refusal.
+ * @param {unknown} code - bare code or /invite/ link form
+ * @param {unknown} error - the refusal object, or null on success
+ */
+export function recordInviteRedeemError(code, error) {
+  const key = inviteHandlingKey(code);
+  if (error) {
+    inviteRedeemErrors.set(key, error);
+  } else {
+    inviteRedeemErrors.delete(key);
+  }
+}
+
+/**
+ * Take (and clear) one code's recorded redeem refusal, or null.
+ * @param {unknown} code - bare code or /invite/ link form
+ * @returns {unknown} the recorded refusal for this code
+ */
+export function takeInviteRedeemError(code) {
+  const key = inviteHandlingKey(code);
+  const error = inviteRedeemErrors.get(key) ?? null;
+  inviteRedeemErrors.delete(key);
+  return error;
+}
+
+/** Drop every in-flight invite redeem (tests); claims release on settle. */
+export function resetInviteRedeem() {
+  inviteRedeemInFlight.clear();
+  inviteRedeemErrors.clear();
 }
 
 /**

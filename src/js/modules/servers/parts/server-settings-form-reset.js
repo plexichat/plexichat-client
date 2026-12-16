@@ -9,6 +9,7 @@
 
 import { clearFieldError } from '../../../app/form-field-errors.js';
 import { resetAutomodEditor } from './server-automod.js';
+import { setLimitHint } from './limit-hint-aria.js';
 
 export function resetServerSettingsFormState() {
     // The overview fields are only cleared on a fresh save too.
@@ -22,6 +23,16 @@ export function resetServerSettingsFormState() {
     // not resurface the stale message when the user returns to the tab.
     clearFieldError('emoji-upload-input', 'emoji-upload-error');
     clearFieldError('sticker-upload-input', 'sticker-upload-error');
+    // The sibling capacity counters of those pickers are role=status copy
+    // written only on a successful tab load (setLimitHint in the emoji /
+    // sticker loaders); neither loader touches them on its error path and
+    // nothing cleared them per-open, so reopening -- possibly for another
+    // server -- resurfaced the previous server's "N / 50 slots used" (text
+    // and aria-label alike) until, or unless, the new load succeeded.
+    // Reset both through the shared helper so the painted text and the
+    // accessible name return to the template's initial 0 / 50 together.
+    setLimitHint(document.getElementById('emoji-limit-hint'), 0);
+    setLimitHint(document.getElementById('sticker-limit-hint'), 0);
     // Same stale-flag leak for the remaining flagged sub-forms of the
     // reused modal: webhook create/test and the bot-request form only
     // cleared on a fresh submit, and their tab loaders rebuild the

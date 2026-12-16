@@ -802,13 +802,37 @@ async function loadServerBans(serverId) {
     });
 }
 
+/**
+ * Monotonic claim counter for the shared audit-log-settings list, like the
+ * sibling tab loaders above. Module-scoped so it survives reopening the
+ * settings modal and same-tab server / account switches: a slow response for
+ * a server the user already left must not paint that server's entries into
+ * the reused list.
+ */
+let auditLogSettingsLoadGeneration = 0;
+
 async function loadServerAuditLog(serverId) {
     const list = document.getElementById('audit-log-list');
     if (!list) return;
 
+    const accountId = String(globalThis.AppState?.currentUser?.id ?? '');
+    const contextServerId = String(serverId ?? '');
+    const generation = (auditLogSettingsLoadGeneration += 1);
+    // Require this to be the newest request and the still-active account
+    // before touching the DOM. A direct caller outside the settings view has
+    // no current-server context to compare against, so an unset current
+    // server does not fence the load (same allowance as the AutoMod loader).
+    const isCurrent = () => {
+        const currentServerId = String(globalThis.AppState?.currentServer?.id ?? '');
+        return generation === auditLogSettingsLoadGeneration
+            && accountId === String(globalThis.AppState?.currentUser?.id ?? '')
+            && (currentServerId === '' || contextServerId === currentServerId);
+    };
+
     showElementLoading(list, 'Loading audit log...');
 
     const result = await PlexiAPI.getAuditLog(serverId, 50);
+    if (!isCurrent()) return;
     if (result.error) {
         list.innerHTML = '<div class="error" role="alert" aria-live="assertive">Failed to load audit log</div>';
         return;

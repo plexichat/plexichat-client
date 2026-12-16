@@ -13,6 +13,22 @@
 
 .snippet-form-actions {
     display: flex;
+
+    /* Wrap instead of overflowing the dialog at narrow widths: this row
+       holds full-size nowrap `.btn` labels, and in the edit state
+       (startEdit in snippets.js unhides the cancel button and relabels
+       the save button "Update snippet") it pairs "Update snippet" with
+       "Cancel edit" -- a ~246px floor in Liberation Sans (~268px in
+       DejaVu Sans, the widest common system-ui face; measured with font
+       advances at the 14px `.btn` size, plus 36px horizontal padding,
+       the secondary button's 2px borders and the 8px row gap) against
+       a ~238px dialog content box at a 320px viewport (`.modal-content`
+       is 90% wide with --space-lg padding and a 1px border; `.modal-large`
+       only raises its max-width). Without wrapping the pair forced
+       horizontal overflow inside the dialog instead of stacking.
+       Wrapping is a no-op whenever the pair fits: the new-snippet state
+       shows "Save snippet" alone (~117-127px), which fits either way. */
+    flex-wrap: wrap;
     gap: 8px;
     margin-top: 12px;
 }

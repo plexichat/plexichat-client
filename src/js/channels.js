@@ -289,6 +289,19 @@ async function deleteChannel(channelId) {
     
     if (AppState.currentChannel?.id === channelId) {
         AppState.currentChannel = null;
+        // Deleting the open channel locally is a channel switch that
+        // bypasses selectChannel (and cannot rely on the gateway
+        // CHANNEL_DELETE echo reaching this client): dismiss the body-level
+        // popups and thread panels here too, or the emoji/sticker pickers,
+        // the context menu and the thread drawer float over Welcome still
+        // bound to the deleted channel. Each hide is isolated, mirroring
+        // handleChannelDelete, so a throwing popup cannot abort the repaint.
+        try { window.MentionAutocomplete?.hide(); } catch { /* mention popup unavailable */ }
+        try { window.SlashCommands?.hide(); } catch { /* slash popup unavailable */ }
+        try { window.EmojiPicker?.hide(); } catch { /* emoji picker unavailable */ }
+        try { window.StickerPicker?.hide(); } catch { /* sticker picker unavailable */ }
+        try { window.ContextMenu?.hide(); } catch { /* context menu unavailable */ }
+        try { window.closeThreadPanels?.(); } catch { /* thread panels unavailable */ }
         document.getElementById('welcome-screen')?.classList.remove('hidden');
         document.getElementById('messages-list')?.classList.add('hidden');
         document.getElementById('message-input-container')?.classList.add('hidden');
