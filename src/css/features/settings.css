@@ -712,8 +712,9 @@ body.settings-page.mobile-layout #applications-list .application-actions {
    redraw in responsive.css removed. Redraw the active bar with a Highlight
    fill at full opacity; neither property adds a box, so preview geometry
    and the normal theme are unchanged. The positional
-   `.preview-topbar-item:first-child` / `.preview-server-icon` emphasis in
-   this mock carries no active state, so it is out of scope here. */
+   `.preview-topbar-item:first-child` emphasis in this mock is redrawn
+   below on the same terms; the `.preview-server-icon` sidebar is hidden
+   in the only rendered mock, so it is out of scope here. */
 @media (forced-colors: active) {
     .layout-mode-preview .preview-channel.active {
         background: Highlight;
@@ -804,6 +805,30 @@ body.settings-page.mobile-layout #applications-list .application-actions {
 .layout-mode-preview.next-preview .preview-topbar-item:first-child {
     background: var(--accent);
     opacity: 0.7;
+}
+
+/* Windows High Contrast / `forced-colors: active`: the first topbar item
+   in the Horizontal Bar (next-preview) mock (settings.html renders three
+   empty `.preview-topbar-item` dots for the servers in the horizontal
+   bar, the first emphasized) is marked only by its author `--accent`
+   background at 0.7 opacity against the idle items' muted background at
+   0.5, with no border, outline, icon or label on any item.
+   forced-colors collapses both backgrounds to Canvas (and the topbar
+   behind them likewise), so the dot illustrating the current server
+   becomes indistinguishable from its idle siblings - the same collapse
+   the `.preview-channel.active` redraw above and the
+   `.preview-mobile-nav-item.active` redraw below removed. Redraw the
+   emphasized item with a Highlight fill at full opacity; neither
+   property adds a box, so preview geometry and the normal theme are
+   unchanged. The `.preview-server-icon` emphasis is not redrawn: the
+   next-preview mock hides the server sidebar (`display: none` above)
+   and no classic-preview markup is rendered, so those icons are never
+   displayed. */
+@media (forced-colors: active) {
+    .layout-mode-preview.next-preview .preview-topbar-item:first-child {
+        background: Highlight;
+        opacity: 1;
+    }
 }
 
 .layout-mode-preview.mobile-preview {
