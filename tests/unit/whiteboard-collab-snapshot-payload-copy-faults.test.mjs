@@ -26,6 +26,15 @@
 //   - state.artifact accessor flips across the three reads
 //     (serialize argument, copy source, success assignment), a null
 //     artifact, and falsy prior payloads falling back to `{}`.
+// Third-order pins appended below: artifact identity flips to a
+// different artifact at each copy-expression / assignment read (the
+// success path reads the artifact five times in all), serializeBoard
+// swapping the whole artifact or the artifactId mid-call, the
+// delegate getter flipping throw -> non-function -> working across
+// flushes and the delegate receiver, exotic boardData values stored
+// unread, and exotic prior payloads (working Symbol keys, a throwing
+// prior `board` key, falsy and Symbol/BigInt/function priors, frozen
+// and null-prototype priors, duplicate Proxy ownKeys).
 // Scalar assertions only.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -702,4 +711,466 @@ test('persistSnapshot serializes a null artifact and uploads only the board', as
   assert.equal(state.artifact, null, 'the artifact stayed null');
   assert.equal(state.dirty, false, 'success clears dirty');
   assert.equal(toasts.length, 0, 'success never announces');
+});
+
+// --- Third-order artifact identity flips -----------------------------------------
+// A successful flush reads state.artifact five times: the serialize
+// argument, the copy-expression condition and `.payload` access, and
+// the success-assignment guard and target.
+
+test('persistSnapshot copies from the artifact it flips to at the copy payload read', async () => {
+  const seen = [];
+  const { collab, state } = makeCollab((...args) => { seen.push(args); return BOARD; });
+  const first = { id: 7, payload: { from: 'first' } };
+  const second = { id: 7, payload: { from: 'second', extra: 2 } };
+  let artifactReads = 0;
+  Object.defineProperty(state, 'artifact', {
+    configurable: true,
+    get() {
+      artifactReads += 1;
+      // Read 1: serialize argument. Reads 2+: copy condition, payload
+      // access, and the assignment guard/target all see `second`.
+      return artifactReads >= 3 ? second : first;
+    },
+  });
+  const win = {};
+  const uploads = countingUploads(win);
+  const toasts = workingToast(win);
+  globalThis.window = win;
+  await assert.doesNotReject(() => collab.persistSnapshot());
+  assert.equal(artifactReads, 5, 'serialize, copy, and assignment reads all ran');
+  assert.equal(seen[0][0], first, 'serializeBoard received the first artifact');
+  assert.equal(uploads.uploads, 1, 'uploaded once');
+  assert.equal(uploads.bodies[0].payload.from, 'second', 'the copy source is the flipped-to artifact');
+  assert.equal(uploads.bodies[0].payload.extra, 2, 'the flipped-to payload key was copied');
+  assert.equal(first.payload.from, 'first', 'the first payload keeps its key');
+  assert.equal('board' in first.payload, false, 'the assignment skipped the first artifact');
+  assert.equal(second.payload, uploads.bodies[0].payload, 'the fresh copy was assigned to the second artifact');
+  assert.equal(state.dirty, false, 'success clears dirty');
+  assert.equal(toasts.length, 0, 'success never announces');
+});
+
+test('persistSnapshot reads the payload off the second copy-expression artifact, not the condition one', async () => {
+  const { collab, state } = makeCollab();
+  const first = { id: 7, payload: { from: 'first' } };
+  const second = { id: 7, payload: { from: 'second' } };
+  let artifactReads = 0;
+  Object.defineProperty(state, 'artifact', {
+    configurable: true,
+    get() {
+      artifactReads += 1;
+      // Read 2 (the copy condition) sees `second`; read 3 (the
+      // `.payload` access in the same expression) flips back.
+      return artifactReads === 2 ? second : first;
+    },
+  });
+  const win = {};
+  const uploads = countingUploads(win);
+  const toasts = workingToast(win);
+  globalThis.window = win;
+  await assert.doesNotReject(() => collab.persistSnapshot());
+  assert.equal(artifactReads, 5, 'serialize, copy, and assignment reads all ran');
+  assert.equal(uploads.uploads, 1, 'uploaded once');
+  assert.equal(uploads.bodies[0].payload.from, 'first', 'the payload came from the second copy-expression read');
+  assert.equal(second.payload.from, 'second', 'the condition-read artifact was never written');
+  assert.equal('board' in second.payload, false, 'no board leaked into the condition-read artifact');
+  assert.equal(first.payload, uploads.bodies[0].payload, 'the fresh copy was assigned to the first artifact');
+  assert.equal(state.dirty, false, 'success clears dirty');
+  assert.equal(toasts.length, 0, 'success never announces');
+});
+
+test('persistSnapshot assigns the uploaded payload to the artifact flipped in at the assignment target', async () => {
+  const { collab, state } = makeCollab();
+  const first = { id: 7, payload: { from: 'first' } };
+  const second = { id: 7, payload: { from: 'second' } };
+  let artifactReads = 0;
+  Object.defineProperty(state, 'artifact', {
+    configurable: true,
+    get() {
+      artifactReads += 1;
+      // Reads 1-4: serialize, both copy reads, assignment guard.
+      // Read 5: the assignment target.
+      return artifactReads >= 5 ? second : first;
+    },
+  });
+  const win = {};
+  const uploads = countingUploads(win);
+  const toasts = workingToast(win);
+  globalThis.window = win;
+  await assert.doesNotReject(() => collab.persistSnapshot());
+  assert.equal(artifactReads, 5, 'the assignment target is the fifth read');
+  assert.equal(uploads.uploads, 1, 'uploaded once');
+  assert.equal(uploads.bodies[0].payload.from, 'first', 'the copy still came from the first artifact');
+  assert.equal(first.payload.from, 'first', 'the first payload keeps its key');
+  assert.equal('board' in first.payload, false, 'the guard-read artifact was not the assignment target');
+  assert.equal(second.payload, uploads.bodies[0].payload, 'the fresh copy was assigned to the flipped-in artifact');
+  assert.equal(state.dirty, false, 'success clears dirty');
+  assert.equal(toasts.length, 0, 'success never announces');
+});
+
+test('persistSnapshot announces after uploading when the artifact flips null at the assignment target, then recovers', async () => {
+  const { collab, state } = makeCollab();
+  const artifact = { id: 7, payload: { from: 'only' } };
+  let artifactReads = 0;
+  let broken = true;
+  Object.defineProperty(state, 'artifact', {
+    configurable: true,
+    get() {
+      artifactReads += 1;
+      // Reads 1-4 pass the guard; read 5 (the assignment target)
+      // flips to null, so `null.payload = ...` throws after the upload.
+      if (broken && artifactReads >= 5) return null;
+      return artifact;
+    },
+  });
+  const win = {};
+  const uploads = countingUploads(win);
+  const toasts = workingToast(win);
+  globalThis.window = win;
+  await assert.doesNotReject(() => collab.persistSnapshot(),
+    'a null assignment target must not reject into the flush');
+  assert.equal(artifactReads, 5, 'the failing assignment read ran');
+  assert.equal(uploads.uploads, 1, 'the flush uploaded before the assignment threw');
+  assert.equal(artifact.payload.from, 'only', 'the prior payload is untouched');
+  assert.equal('board' in artifact.payload, false, 'no board was assigned');
+  assert.equal(state.dirty, true, 'the post-upload failure stays dirty');
+  assert.equal(toasts.length, 1, 'announced once');
+  assert.equal(toasts[0].message.startsWith('Whiteboard save failed: '), true,
+    'the announcement carries the failure prefix');
+  assert.equal(toasts[0].message.includes('null'), true,
+    'the announcement names the null assignment');
+  broken = false;
+  await assert.doesNotReject(() => collab.persistSnapshot());
+  assert.equal(uploads.uploads, 2, 'the retry uploaded again');
+  assert.equal(artifact.payload, uploads.bodies[1].payload, 'the retry assigned its fresh copy');
+  assert.equal(artifact.payload.board, BOARD, 'the retry payload carries the board');
+  assert.equal(state.dirty, false, 'the retry clears dirty');
+  assert.equal(toasts.length, 1, 'only the failed flush announced');
+});
+
+// --- Serialize-time whole-state swaps ----------------------------------------------
+
+test('persistSnapshot copies from and assigns to the artifact serializeBoard swapped in mid-call', async () => {
+  let liveState = null;
+  const seen = [];
+  const { collab, state } = makeCollab((...args) => {
+    seen.push(args);
+    liveState.artifact = replacement;
+    return BOARD;
+  });
+  liveState = state;
+  const original = { id: 7, payload: { from: 'original' } };
+  const replacement = { id: 7, payload: { from: 'replacement' } };
+  state.artifact = original;
+  const win = {};
+  const uploads = countingUploads(win);
+  const toasts = workingToast(win);
+  globalThis.window = win;
+  await assert.doesNotReject(() => collab.persistSnapshot());
+  assert.equal(seen[0][0], original, 'serializeBoard received the pre-swap artifact');
+  assert.equal(uploads.uploads, 1, 'uploaded once');
+  assert.equal(uploads.bodies[0].payload.from, 'replacement', 'the copy read the swapped-in artifact');
+  assert.equal('board' in original.payload, false, 'the original artifact was never assigned');
+  assert.equal(replacement.payload, uploads.bodies[0].payload, 'the fresh copy was assigned to the replacement');
+  assert.equal(state.dirty, false, 'success clears dirty');
+  assert.equal(toasts.length, 0, 'success never announces');
+});
+
+test('persistSnapshot uploads under the artifactId serializeBoard swapped in mid-call', async () => {
+  let liveState = null;
+  const { collab, state } = makeCollab(() => {
+    liveState.artifactId = 9;
+    return BOARD;
+  });
+  liveState = state;
+  const seenIds = [];
+  const win = {
+    PlexiAPI: {
+      updateArtifact: async (artifactId) => { seenIds.push(artifactId); return {}; },
+    },
+  };
+  const toasts = workingToast(win);
+  globalThis.window = win;
+  await assert.doesNotReject(() => collab.persistSnapshot());
+  assert.equal(seenIds.length, 1, 'uploaded once');
+  assert.equal(seenIds[0], 9, 'the artifactId is read at the upload call, after serialize');
+  assert.equal(state.artifact.payload.board, BOARD, 'the board was assigned');
+  assert.equal(state.dirty, false, 'success clears dirty');
+  assert.equal(toasts.length, 0, 'success never announces');
+});
+
+// --- Delegate getter flips across flushes -------------------------------------------
+
+test('persistSnapshot survives delegate getter flips throw -> non-function -> working across flushes', async () => {
+  const { collab, state, ctx } = makeCollab(() => BOARD);
+  const counter = countingPayload(state, { keep: 1 });
+  let mode = 'throw';
+  let delegateReads = 0;
+  Object.defineProperty(ctx, 'serializeBoard', {
+    configurable: true,
+    get() {
+      delegateReads += 1;
+      if (mode === 'throw') throw new Error('delegate first boom');
+      if (mode === 'non-function') return 42;
+      return () => BOARD;
+    },
+  });
+  const win = {};
+  const uploads = countingUploads(win);
+  const toasts = workingToast(win);
+  globalThis.window = win;
+  await assert.doesNotReject(() => collab.persistSnapshot());
+  assert.equal(delegateReads, 1, 'the first flush read the delegate once');
+  assert.equal(counter.reads, 0, 'the first failure never reached the payload copy');
+  assert.equal(uploads.uploads, 0, 'the first failure uploaded nothing');
+  assert.equal(state.dirty, true, 'the first failure stays dirty');
+  mode = 'non-function';
+  await assert.doesNotReject(() => collab.persistSnapshot(),
+    'a non-function delegate must not reject into the flush');
+  assert.equal(delegateReads, 2, 'the second flush read the delegate once');
+  assert.equal(counter.reads, 0, 'the second failure never reached the payload copy');
+  assert.equal(uploads.uploads, 0, 'the second failure uploaded nothing');
+  assert.equal(state.dirty, true, 'the second failure stays dirty');
+  mode = 'working';
+  await assert.doesNotReject(() => collab.persistSnapshot());
+  assert.equal(delegateReads, 3, 'the delegate was read exactly once per flush');
+  assert.equal(counter.reads, 1, 'the clean retry read the payload once');
+  assert.equal(uploads.uploads, 1, 'the retry uploaded once');
+  assert.equal(state.dirty, false, 'the retry clears dirty');
+  assert.equal(toasts.length, 2, 'only the two delegate failures announced');
+  assert.equal(toasts[0].message, 'Whiteboard save failed: delegate first boom');
+  assert.equal(toasts[1].message.includes('is not a function'), true,
+    'the second announcement names the non-function delegate');
+});
+
+test('persistSnapshot invokes the serializeBoard delegate with ctx as its receiver', async () => {
+  let seenThis = null;
+  const { collab, state, ctx } = makeCollab(function () {
+    seenThis = this;
+    return BOARD;
+  });
+  const win = {};
+  const uploads = countingUploads(win);
+  const toasts = workingToast(win);
+  globalThis.window = win;
+  await assert.doesNotReject(() => collab.persistSnapshot());
+  assert.equal(seenThis, ctx, 'the delegate runs as a ctx method call');
+  assert.equal(uploads.uploads, 1, 'uploaded once');
+  assert.equal(state.dirty, false, 'success clears dirty');
+  assert.equal(toasts.length, 0, 'success never announces');
+});
+
+// --- Exotic boardData values ---------------------------------------------------------
+
+for (const [mood, boardData] of [
+  ['a Symbol', Symbol('board')],
+  ['a BigInt', 10n],
+  ['a function', function boardFn() {}],
+]) {
+  test(`persistSnapshot uploads ${mood} boardData by identity`, async () => {
+    const { collab, state } = makeCollab(() => boardData);
+    const win = {};
+    const uploads = countingUploads(win);
+    const toasts = workingToast(win);
+    globalThis.window = win;
+    await assert.doesNotReject(() => collab.persistSnapshot());
+    assert.equal(uploads.uploads, 1, `${mood}: uploaded once`);
+    assert.equal(uploads.bodies[0].payload.board, boardData, `${mood}: the board reaches the body unchanged`);
+    assert.equal(state.artifact.payload.board, boardData, `${mood}: the assigned payload carries it unchanged`);
+    assert.equal(state.dirty, false, `${mood}: success clears dirty`);
+    assert.equal(toasts.length, 0, `${mood}: success never announces`);
+  });
+}
+
+test('persistSnapshot uploads a Proxy boardData without firing any of its traps', async () => {
+  let trapCalls = 0;
+  const boardData = new Proxy({}, {
+    get() { trapCalls += 1; throw new Error('board get boom'); },
+    ownKeys() { trapCalls += 1; throw new Error('board ownKeys boom'); },
+    getOwnPropertyDescriptor() { trapCalls += 1; throw new Error('board descriptor boom'); },
+  });
+  const { collab, state } = makeCollab(() => boardData);
+  const win = {};
+  const uploads = countingUploads(win);
+  const toasts = workingToast(win);
+  globalThis.window = win;
+  await assert.doesNotReject(() => collab.persistSnapshot(),
+    'storing a Proxy board must not fire its traps');
+  assert.equal(trapCalls, 0, 'no board trap fired during copy or upload');
+  assert.equal(uploads.uploads, 1, 'uploaded once');
+  assert.equal(uploads.bodies[0].payload.board, boardData, 'the Proxy board reaches the body by identity');
+  assert.equal(state.artifact.payload.board, boardData, 'the assigned payload carries it by identity');
+  assert.equal(state.dirty, false, 'success clears dirty');
+  assert.equal(toasts.length, 0, 'success never announces');
+});
+
+// --- Exotic prior payload copy sources ------------------------------------------------
+
+test('persistSnapshot copies a working enumerable Symbol prior key exactly once', async () => {
+  const sym = Symbol('payload-keep');
+  let symbolReads = 0;
+  const { collab, state } = makeCollab();
+  const prior = { keep: 1 };
+  Object.defineProperty(prior, sym, {
+    configurable: true,
+    enumerable: true,
+    get() { symbolReads += 1; return 'symbol-value'; },
+  });
+  state.artifact.payload = prior;
+  const win = {};
+  const uploads = countingUploads(win);
+  const toasts = workingToast(win);
+  globalThis.window = win;
+  await assert.doesNotReject(() => collab.persistSnapshot());
+  assert.equal(symbolReads, 1, 'the Symbol key was read once');
+  assert.equal(uploads.uploads, 1, 'uploaded once');
+  assert.equal(uploads.bodies[0].payload[sym], 'symbol-value', 'the Symbol key was copied');
+  assert.equal(uploads.bodies[0].payload.keep, 1, 'the string key was copied');
+  assert.equal(uploads.bodies[0].payload.board, BOARD, 'the board was added');
+  assert.equal(state.dirty, false, 'success clears dirty');
+  assert.equal(toasts.length, 0, 'success never announces');
+});
+
+test('persistSnapshot announces a throwing prior board key getter instead of overwriting past it', async () => {
+  let boardReads = 0;
+  const { collab, state } = makeCollab();
+  const prior = { keep: 1 };
+  Object.defineProperty(prior, 'board', {
+    configurable: true,
+    enumerable: true,
+    get() { boardReads += 1; throw new Error('prior board boom'); },
+  });
+  state.artifact.payload = prior;
+  const win = {};
+  const uploads = countingUploads(win);
+  const toasts = workingToast(win);
+  globalThis.window = win;
+  await assert.doesNotReject(() => collab.persistSnapshot(),
+    'a throwing prior board key must not reject into the flush');
+  assert.equal(boardReads, 1, 'the copy attempted the prior board key once');
+  assert.equal(uploads.uploads, 0, 'nothing was uploaded');
+  assert.equal(state.artifact.payload, prior, 'payload untouched');
+  assert.equal(state.dirty, true, 'stays dirty');
+  assert.equal(toasts.length, 1, 'announced once');
+  assert.equal(toasts[0].message, 'Whiteboard save failed: prior board boom');
+});
+
+for (const [mood, prior] of [
+  ['zero', 0],
+  ['false', false],
+  ['an empty string', ''],
+]) {
+  test(`persistSnapshot uploads only the board for a ${mood} prior payload`, async () => {
+    const { collab, state } = makeCollab();
+    state.artifact.payload = prior;
+    const win = {};
+    const uploads = countingUploads(win);
+    const toasts = workingToast(win);
+    globalThis.window = win;
+    await assert.doesNotReject(() => collab.persistSnapshot());
+    assert.equal(uploads.uploads, 1, `${mood}: uploaded once`);
+    assert.equal(Object.keys(uploads.bodies[0].payload).length, 1, `${mood}: only one key copied`);
+    assert.equal(Object.keys(uploads.bodies[0].payload)[0], 'board', `${mood}: the only key is board`);
+    assert.equal(uploads.bodies[0].payload.board, BOARD, `${mood}: the board was added`);
+    assert.equal(state.dirty, false, `${mood}: success clears dirty`);
+    assert.equal(toasts.length, 0, `${mood}: success never announces`);
+  });
+}
+
+for (const [mood, prior] of [
+  ['a Symbol', Symbol('prior')],
+  ['a BigInt', 5n],
+]) {
+  test(`persistSnapshot uploads only the board for ${mood} prior payload`, async () => {
+    const { collab, state } = makeCollab();
+    state.artifact.payload = prior;
+    const win = {};
+    const uploads = countingUploads(win);
+    const toasts = workingToast(win);
+    globalThis.window = win;
+    await assert.doesNotReject(() => collab.persistSnapshot());
+    assert.equal(uploads.uploads, 1, `${mood}: uploaded once`);
+    assert.equal(Object.keys(uploads.bodies[0].payload).length, 1, `${mood}: only one key copied`);
+    assert.equal(Object.keys(uploads.bodies[0].payload)[0], 'board', `${mood}: the only key is board`);
+    assert.equal(uploads.bodies[0].payload.board, BOARD, `${mood}: the board was added`);
+    assert.equal(state.dirty, false, `${mood}: success clears dirty`);
+    assert.equal(toasts.length, 0, `${mood}: success never announces`);
+  });
+}
+
+test('persistSnapshot copies own enumerable properties from a function prior payload', async () => {
+  const { collab, state } = makeCollab();
+  const prior = function () {};
+  prior.keep = 3;
+  state.artifact.payload = prior;
+  const win = {};
+  const uploads = countingUploads(win);
+  const toasts = workingToast(win);
+  globalThis.window = win;
+  await assert.doesNotReject(() => collab.persistSnapshot());
+  assert.equal(uploads.uploads, 1, 'uploaded once');
+  assert.equal(uploads.bodies[0].payload.keep, 3, 'the function own property was copied');
+  assert.equal(uploads.bodies[0].payload.board, BOARD, 'the board was added');
+  assert.equal(state.artifact.payload === prior, false, 'the assigned payload is a fresh object, not the function');
+  assert.equal(state.artifact.payload, uploads.bodies[0].payload, 'the fresh copy was assigned');
+  assert.equal(state.dirty, false, 'success clears dirty');
+  assert.equal(toasts.length, 0, 'success never announces');
+});
+
+test('persistSnapshot copies a frozen prior payload without mutating it', async () => {
+  const { collab, state } = makeCollab();
+  const prior = Object.freeze({ keep: 1 });
+  state.artifact.payload = prior;
+  const win = {};
+  const uploads = countingUploads(win);
+  const toasts = workingToast(win);
+  globalThis.window = win;
+  await assert.doesNotReject(() => collab.persistSnapshot());
+  assert.equal(uploads.uploads, 1, 'uploaded once');
+  assert.equal(uploads.bodies[0].payload.keep, 1, 'the frozen key was copied');
+  assert.equal(uploads.bodies[0].payload.board, BOARD, 'the board was added');
+  assert.equal('board' in prior, false, 'the frozen prior gained no board key');
+  assert.equal(state.artifact.payload === prior, false, 'the assigned payload is a fresh object');
+  assert.equal(state.dirty, false, 'success clears dirty');
+  assert.equal(toasts.length, 0, 'success never announces');
+});
+
+test('persistSnapshot copies a null-prototype prior payload', async () => {
+  const { collab, state } = makeCollab();
+  const prior = Object.create(null);
+  prior.keep = 4;
+  state.artifact.payload = prior;
+  const win = {};
+  const uploads = countingUploads(win);
+  const toasts = workingToast(win);
+  globalThis.window = win;
+  await assert.doesNotReject(() => collab.persistSnapshot());
+  assert.equal(uploads.uploads, 1, 'uploaded once');
+  assert.equal(uploads.bodies[0].payload.keep, 4, 'the null-prototype key was copied');
+  assert.equal(uploads.bodies[0].payload.board, BOARD, 'the board was added');
+  assert.equal(state.artifact.payload, uploads.bodies[0].payload, 'the fresh copy was assigned');
+  assert.equal(state.dirty, false, 'success clears dirty');
+  assert.equal(toasts.length, 0, 'success never announces');
+});
+
+test('persistSnapshot announces a Proxy payload whose ownKeys trap returns duplicate keys', async () => {
+  const { collab, state } = makeCollab();
+  const prior = new Proxy({ keep: 1 }, {
+    ownKeys() { return ['keep', 'keep']; },
+  });
+  state.artifact.payload = prior;
+  const win = {};
+  const uploads = countingUploads(win);
+  const toasts = workingToast(win);
+  globalThis.window = win;
+  await assert.doesNotReject(() => collab.persistSnapshot(),
+    'duplicate ownKeys must not reject into the flush');
+  assert.equal(uploads.uploads, 0, 'nothing was uploaded');
+  assert.equal(state.artifact.payload, prior, 'payload untouched');
+  assert.equal(state.dirty, true, 'stays dirty');
+  assert.equal(toasts.length, 1, 'announced once');
+  assert.equal(toasts[0].message.startsWith('Whiteboard save failed: '), true,
+    'the announcement carries the failure prefix');
+  assert.equal(toasts[0].message.includes('duplicate'), true,
+    'the announcement names the duplicate ownKeys invariant');
 });

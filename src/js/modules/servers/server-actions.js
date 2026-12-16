@@ -289,6 +289,17 @@ async function handleInviteCode(code) {
         }
         if (isInviteRedeemInFlight(inviteCode)) return;
 
+        // A direct redeem that settled definitive while the probe was in
+        // flight released its claim and recorded this code's refusal, but
+        // the direct caller parks the code only after the twin returns:
+        // take our own code's record here so the settled refusal parks the
+        // code and stops before confirm spends a second redeem.
+        const settledRefusal = takeInviteRedeemError(inviteCode);
+        if (isDefinitiveInviteRefusal(settledRefusal)) {
+            parkDeadInvite(inviteCode, describeInviteError(settledRefusal));
+            return;
+        }
+
         const confirmJoin = confirm(`Join "${invite.server_name || 'this server'}"?`);
         if (confirmJoin) {
             const result = await window.joinServer(inviteCode);

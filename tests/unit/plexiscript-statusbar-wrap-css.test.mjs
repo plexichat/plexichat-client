@@ -60,9 +60,12 @@ test('status bar reflows its segments instead of clipping them', () => {
     assert.doesNotMatch(bar, /gap:\s*\d+px\s*;/, 'no hard-coded pixel gap remains');
 });
 
-test('the fix leaves bar colours and sizing untouched', () => {
+test('the fix leaves bar sizing untouched (fill later themed)', () => {
     const bar = blockFor('.plexiscript-statusbar');
-    assert.match(bar, /background:\s*#0f172a\s*;/, 'bar fill unchanged');
+    // The pinned #0f172a fill was later replaced by var(--bg-secondary):
+    // a fixed dark fill left the light theme's themed inks below AA
+    // (plexiscript-statusbar-warning-ink-css.test.mjs). Sizing is unchanged.
+    assert.match(bar, /background:\s*var\(--bg-secondary\)\s*;/, 'bar fill is the themed surface token');
     assert.match(bar, /flex-shrink:\s*0\s*;/, 'bar keeps its fixed-height behaviour');
     assert.match(bar, /padding:\s*4px 12px\s*;/, 'bar padding unchanged');
 });

@@ -257,6 +257,21 @@
 .piw-footer,
 .psr-footer {
     display: flex;
+
+    /* Wrap instead of overflowing the dialog at narrow widths: this row
+       holds nowrap `.btn-sm` labels, and the import pair (Cancel +
+       "Import with this mapping" in workspace/io.js) floors at ~275px
+       in DejaVu Sans Bold advances at the 12px btn-sm size (fontconfig
+       selects Bold for the 500-weight `.btn` stack; ~250px in Regular,
+       ~225-240px in Liberation Sans; plus 48px horizontal padding, the
+       secondary button's 2px borders and the 8px gap) against the
+       ~261px content box of `.piw-dialog` at a 320px viewport (94vw
+       minus 1.25rem padding). Without wrapping the pair forced
+       horizontal overflow inside the dialog instead of stacking.
+       Wrapping is a no-op whenever the pair fits, including the PSR
+       pair (Cancel + "Apply resolution", ~214px Bold) that shares
+       this rule. */
+    flex-wrap: wrap;
     justify-content: flex-end;
     gap: 0.5rem;
     padding-top: 0.75rem;
