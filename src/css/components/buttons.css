@@ -242,6 +242,26 @@
     border-color: transparent;
 }
 
+/* Windows High Contrast / `forced-colors: active`: the open header action
+   button (the mobile members toggle, toggled with `.active` and mirrored
+   to aria-expanded in mobile.js) is marked only with the author
+   --accent-soft fill, the --accent-ink and a transparent border edge, and
+   its Phosphor glyph never changes. forced-colors collapses the fill to
+   Canvas, the ink to CanvasText and forces the transparent edge opaque,
+   so the open button looks identical to its idle siblings (the artifacts
+   toggle beside it already redraws via its id rule). Redraw it with
+   Highlight / HighlightText plus a real 1px CanvasText border (the base
+   edge width, so outer geometry is unchanged). The normal theme is
+   untouched. This is the header-button sibling of the voice-toggle fix
+   below. */
+@media (forced-colors: active) {
+    .header-action-btn.active {
+        background: Highlight;
+        color: HighlightText;
+        border: 1px solid CanvasText;
+    }
+}
+
 .header-action-btn svg {
     width: 20px;
     height: 20px;
