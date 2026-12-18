@@ -9,6 +9,7 @@ import {
     JOIN_NETWORK_ERROR_MESSAGE,
     deadInviteParkingMessage,
     isDeadInviteParked,
+    normalizeInviteCode,
     parkDeadInvite,
 } from './join-button-feedback.js';
 import {
@@ -144,10 +145,16 @@ const ServerQRScanner = {
         // Check if it's a valid invite URL. Codes are token_urlsafe
         // ([A-Za-z0-9_-]): an alphanumeric-only capture truncated the
         // code at its first '-'/'_', redeeming a nonexistent prefix and
-        // bypassing the dead-invite park keyed by the full code.
-        const inviteMatch = data.match(/\/invite\/([A-Za-z0-9_-]+)/);
-        if (inviteMatch) {
-            const inviteCode = inviteMatch[1];
+        // bypassing the dead-invite park keyed by the full code. The
+        // capture likewise stopped at an invisible format char inside
+        // the segment (or failed outright on a leading one), so take
+        // the whole post-/invite/ run, drop the Cf category (never in
+        // a urlsafe code), and route it through normalizeInviteCode
+        // like every other surface.
+        const inviteMatch = String(data ?? '').replace(/\p{Cf}/gu, '')
+            .match(/\/invite\/([^\s/?#]+)/);
+        const inviteCode = inviteMatch ? normalizeInviteCode(inviteMatch[1]) : '';
+        if (inviteCode) {
 
             // Mirror of parts/server-join-ui.js: rescanning an invite
             // already parked as dead this session spends no redeem attempt.
