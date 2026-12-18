@@ -177,7 +177,12 @@
   width: 44px;
   min-width: 44px;
   background: #0f172a;
-  color: var(--text-muted);
+
+  /* Fixed #0f172a fill in every theme, so the ink must be fixed too:
+     --text-muted is oklch(45%) in the light theme (~2.4:1 here), while
+     oklch(78%) clears AA (~8.9:1). Same pattern as the commit/debug/
+     stash rows on the #0f172a fills below. */
+  color: oklch(78% 0 0deg);
   text-align: right;
   padding: 8px 8px 8px 0;
   user-select: none;
@@ -191,7 +196,7 @@
   font-size: 0.8125rem;
   font-family: 'JetBrains Mono', 'Fira Code', ui-monospace, monospace;
   padding-right: 4px;
-  color: var(--text-muted);
+  color: oklch(78% 0 0deg);
 }
 
 /* ==================== Editor ==================== */
@@ -748,6 +753,12 @@
   gap: 8px;
   padding: 8px;
   background: #0f172a;
+
+  /* Row labels inherit the overlay's --text-primary, which is oklch(15%)
+     near-black in the light theme (~1.1:1 on this fixed fill). Pin the
+     row ink to #fff (~17.9:1); the meta span below uses the fixed muted
+     tone for the same reason. */
+  color: #fff;
   border: 1px solid var(--bg-tertiary);
   border-radius: 8px;
 }
@@ -768,7 +779,7 @@
 
 .plexiscript-commit-meta span {
   font-size: var(--text-2xs);
-  color: var(--text-muted);
+  color: oklch(78% 0 0deg);
 }
 
 .plexiscript-overlay-empty {
@@ -838,7 +849,10 @@
 .plexiscript-debug-col h4 {
   margin: 0 0 6px;
   font-size: var(--text-2xs);
-  color: var(--text-muted);
+
+  /* Fixed #0f172a column fill (see .plexiscript-gutter): light-theme
+     --text-muted was ~2.4:1 here. */
+  color: oklch(78% 0 0deg);
 }
 
 .plexiscript-debug-source {
@@ -860,7 +874,7 @@
 }
 
 .plexiscript-debug-watch-expr { color: var(--accent); flex: 1; }
-.plexiscript-debug-watch-value { color: var(--text-primary); }
+.plexiscript-debug-watch-value { color: #fff; }
 .plexiscript-debug-watch-add { display: flex; gap: 4px; margin-top: 6px; }
 .plexiscript-debug-watch-input { flex: 1; min-width: 0; background: var(--bg-primary); color: var(--text-primary); border: 1px solid var(--bg-tertiary); border-radius: 3px; font-size: var(--text-2xs); }
 
@@ -871,7 +885,9 @@
   flex-direction: column;
   gap: 4px;
   font-size: var(--text-2xs);
-  color: var(--text-muted);
+
+  /* These lists render inside the fixed #0f172a debug columns. */
+  color: oklch(78% 0 0deg);
   max-height: 120px;
   overflow: auto;
 
@@ -960,7 +976,10 @@
   background: #0f172a;
   border: 1px solid var(--bg-tertiary);
   border-radius: 8px;
-  color: var(--border);
+
+  /* --border as ink was ~1.2:1 on this fixed fill in dark themes
+     (border is oklch(28%) there); pin the row ink to #fff. */
+  color: #fff;
   cursor: pointer;
   text-align: left;
   font-family: inherit;
@@ -976,7 +995,7 @@
 
 .plexiscript-stash-row-sub {
   font-size: var(--text-2xs);
-  color: var(--text-muted);
+  color: oklch(78% 0 0deg);
 }
 
 .plexiscript-statusbar .breakpoint-chip {
