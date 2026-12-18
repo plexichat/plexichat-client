@@ -68,7 +68,7 @@ function bodiesFor(source, selector) {
 const STATES = [
     ['success', 'var(--success)', 'Highlight'],
     ['warning', 'var(--warning)', 'LinkText'],
-    ['danger', 'var(--error)', 'ButtonText'],
+    ['danger', 'var(--danger-hover)', 'ButtonText'],
     ['muted', 'var(--text-muted)', 'GrayText'],
     ['indexed', 'var(--success)', 'Highlight'],
     ['calculated', 'var(--success)', 'Highlight'],

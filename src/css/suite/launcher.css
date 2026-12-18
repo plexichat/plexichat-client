@@ -1272,9 +1272,14 @@ mark.plexisuite-search-match {
     background: color-mix(in srgb, var(--warning) 12%, transparent);
 }
 
+/* Danger tone: --error ink on its own 12% wash fell to ~4.43:1 in nord
+   on --bg-elevated, below AA for the 12px bold label (the re-audit after
+   the data-export failed/denied badges moved to --danger-hover). Tint the
+   wash from --danger-hover and ink with it instead; it clears AA in every
+   theme on every standard surface. */
 .plexisuite-status-badge.is-danger {
-    color: var(--error);
-    background: color-mix(in srgb, var(--error) 12%, transparent);
+    color: var(--danger-hover);
+    background: color-mix(in srgb, var(--danger-hover) 12%, transparent);
 }
 
 .plexisuite-status-badge.is-muted {
