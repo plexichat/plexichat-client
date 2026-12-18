@@ -16,6 +16,10 @@ import { PlexiAPI } from '../../api.js';
 // mount one DOM node (and format one date) per device.
 import '../../ui/bounded-list.js';
 
+// Monotonic load token: a late /auth/devices response must not overwrite a
+// newer load or paint devices for an account that is no longer current.
+let latestDevicesLoad = 0;
+
 /**
  * Loads the known devices into `#devices-list`.
  * @async
@@ -27,7 +31,12 @@ export async function loadDevices() {
     const container = document.getElementById('devices-list');
     if (!container) return;
 
+    const loadToken = ++latestDevicesLoad;
+    const loadUserId = globalThis.AppState?.currentUser?.id;
     const result = await PlexiAPI.getDevices();
+
+    if (loadToken !== latestDevicesLoad) return;
+    if (globalThis.AppState?.currentUser?.id !== loadUserId) return;
 
     if (result && result.error) {
         window.BoundedList.dispose(container);

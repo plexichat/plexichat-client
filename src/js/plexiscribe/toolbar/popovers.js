@@ -68,6 +68,12 @@ export function closePopover() {
         pop._trigger = null;
         if (trigger && typeof trigger.setAttribute === "function") {
             trigger.setAttribute("aria-expanded", "false");
+            // The popover node is removed on close (not hidden), so drop
+            // aria-controls rather than leaving a stale reference to a
+            // missing id (the artifacts/whiteboard menu pattern).
+            if (typeof trigger.removeAttribute === "function") {
+                trigger.removeAttribute("aria-controls");
+            }
         }
         // Escape / outside-click dismissal used to leave focus on the removed
         // popover node (i.e. <body>), so keyboard users lost their place. Put
@@ -109,15 +115,21 @@ function firstFocusableControl(container) {
 export function showPopover(anchor, contentNode) {
     closePopover();
     var pop = document.createElement("div");
+    // Only one ribbon popover exists at a time (closePopover runs first
+    // below/above), so a stable id is safe to name from the trigger.
+    pop.id = "plexiscribe-popover";
     pop.className = "plexiscribe-popover";
     pop.setAttribute("role", "dialog");
     pop.appendChild(contentNode);
     // The ribbon button that opened this popup must expose both the popup
-    // role and its live open state. showPopover() is the single open path;
-    // closePopover() is the single close path, so this pair stays in sync for
-    // every popover (symbol, equation, thesaurus, mail merge, date/time).
+    // role and its live open state, and name the whole popover it controls.
+    // showPopover() is the single open path; closePopover() is the single
+    // close path, so this stays in sync for every popover (symbol, equation,
+    // thesaurus, mail merge, date/time). closePopover removes aria-controls
+    // because the popover node is removed on close, not hidden.
     if (anchor && typeof anchor.setAttribute === "function") {
         anchor.setAttribute("aria-haspopup", "dialog");
+        anchor.setAttribute("aria-controls", pop.id);
         anchor.setAttribute("aria-expanded", "true");
     }
     pop._trigger = anchor && typeof anchor.setAttribute === "function" ? anchor : null;
