@@ -285,7 +285,14 @@ const MessageParser = {
 
         // General URLs
         html = html.replace(rx.url, (match, url) => {
-            if (url.includes('/invite/')) {
+            // Invisible format chars (bidi marks/controls, soft hyphen,
+            // ZWSP inserted by a soft line break inside the "/invite/"
+            // segment or the code itself) never occur in a token_urlsafe
+            // code; strip the Cf category before the gate/extraction or
+            // the probe looks up a code that never existed. Mirrors the
+            // \p{Cf} strip in normalizeInviteCode.
+            const urlWithoutFormat = url.replace(/\p{Cf}/gu, '');
+            if (urlWithoutFormat.includes('/invite/')) {
                 // The URL token is a greedy [^\s<"']+ match, so sentence
                 // punctuation and wrappers ride along: ".../invite/CODE1.",
                 // "(.../invite/CODE1)", ".../invite/CODE1/" and markdown
@@ -304,7 +311,7 @@ const MessageParser = {
                 // the link (\u201c.../invite/CODE1\u201d) ride the same
                 // class, for the same reason.
                 // Mirrors normalizeInviteCode in join-button-feedback.js.
-                const inviteCode = url.split('/invite/').pop().split(/[?#]/)[0]
+                const inviteCode = urlWithoutFormat.split('/invite/').pop().split(/[?#]/)[0]
                     .replace(/^[\s/.,!?;:'")\]}>*`~_<([{\u2018\u2019\u201c\u201d\u00ab\u00bb\u200b-\u200d\u2060]+/, '')
                     .replace(/[\s/.,!?;:'")\]}>*`~_<([{\u2018\u2019\u201c\u201d\u00ab\u00bb\u200b-\u200d\u2060]+$/, '');
                 if (inviteCode && inviteCode.length >= 4) {

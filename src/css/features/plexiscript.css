@@ -1053,6 +1053,34 @@
   color: var(--accent);
 }
 
+/* Windows High Contrast / `forced-colors: active`: the paused-line gutter
+   row is marked only with an accent-soft fill plus accent ink, and a
+   breakpoint row only with error ink. forced-colors collapses every
+   author fill and ink colour to Canvas / CanvasText, so the currently
+   paused line -- whose glyph and text are identical to an ordinary row --
+   becomes indistinguishable from every other line, and a breakpoint row
+   loses its ink cue. Redraw the paused line with the Highlight /
+   HighlightText pair plus an inset 1px CanvasText outline (the
+   command-palette row treatment; the gutter lines carry no border to
+   repaint, and an inset outline avoids changing row geometry), and give
+   breakpoint rows the Highlight ink the sibling status pills use for
+   their good/done tone. The current rule follows the breakpoint rule so
+   a paused breakpoint line keeps HighlightText on the Highlight fill.
+   Normal theming is untouched. */
+@media (forced-colors: active) {
+  .plexiscript-debug-gutter-line.has-breakpoint {
+    color: Highlight;
+  }
+
+  .plexiscript-debug-gutter-line.is-current {
+    background: Highlight;
+    color: HighlightText;
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+}
+
+
 /* The debug workbench watch strip (debug-workbench.js renderWatchStrip)
    marks a failed evaluation with the .has-error state on .ps-wb-watch-row,
    but no CSS rule for that state existed anywhere in the tree, so a failing

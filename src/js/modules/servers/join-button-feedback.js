@@ -64,7 +64,15 @@ export function normalizeInviteCode(value) {
   // out of a word processor or web page arrives as \u201cCODE1\u201d or
   // wrapped in \u200b, and neither the \s run nor the ASCII quote
   // chars caught those, so they keyed to a quoted nonexistent code.
+  // The enumerated run still missed the rest of the invisible format
+  // family -- bidi marks/controls (\u200e\u200f\u202a-\u202e
+  // \u2066-\u206f), invisible operators, the soft hyphen -- and any
+  // format char inserted *inside* the code or the "/invite/" segment
+  // by a soft line break on the source page. No token_urlsafe code
+  // contains a Cf character anywhere, so strip the whole category
+  // (not just the edges) before matching the prefix.
   return String(value ?? '')
+    .replace(/\p{Cf}/gu, '')
     .replace(/.*\/invite\//, '')
     .trim()
     .split(/[?#]/)[0]

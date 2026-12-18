@@ -101,7 +101,7 @@ const BARE_INKS = ['#34d399', '#f59e0b', '#f87171'];
 const STATES = [
     ['.plexisuite-status-badge.is-success', '--success'],
     ['.plexisuite-status-badge.is-warning', '--warning'],
-    ['.plexisuite-status-badge.is-danger', '--error'],
+    ['.plexisuite-status-badge.is-danger', '--danger-hover'],
     ['.plexisuite-status-badge.is-indexed', '--success'],
     ['.plexisuite-status-badge.is-calculated', '--success'],
     ['.plexisuite-status-badge.is-building', '--warning'],

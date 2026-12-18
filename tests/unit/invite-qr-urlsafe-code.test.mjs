@@ -44,6 +44,14 @@ const PAYLOADS = [
     [`https://chat.example/invite/${URLSAFE_CODE}.`, URLSAFE_CODE],
     [`https://chat.example/invite/${URLSAFE_CODE})`, URLSAFE_CODE],
     ['https://chat.example/invite/plainCODE123', 'plainCODE123'],
+    // Invisible format chars (soft-break ZWSP / bidi marks copied with
+    // the payload) truncated the old capture at the first such char --
+    // or matched nothing on a leading one -- instead of redeeming the
+    // whole code; the Cf category is stripped and the segment routed
+    // through normalizeInviteCode like every other surface.
+    [`https://chat.example/invite/Ab3-xYz_\u200b9QwErTy1UiOpA`, URLSAFE_CODE],
+    [`https://chat.example/invite/\u200e${URLSAFE_CODE}\u200f`, URLSAFE_CODE],
+    [`https://chat.example/invite/${URLSAFE_CODE}\u2064`, URLSAFE_CODE],
 ];
 
 function tick(ms = 25) {

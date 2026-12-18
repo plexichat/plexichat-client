@@ -13,7 +13,7 @@ You need:
 - Postgres 18 on the backend
 - Valkey 9.1.1 on the backend
 
-You check the client version in `plexichat-client/package.json:3`. The current version is `1.0.0a152`.
+You check the client version in `plexichat-client/package.json:3`. The current version is `1.0.0a153`.
 
 ## Step 1: Download the release
 
@@ -245,7 +245,7 @@ You serve `/assets/` with `immutable`. You serve `*.html` with `no-store`. You b
 
 ## Reference files
 
-- You build with `plexichat-client/package.json:3` — version `1.0.0a152`.
+- You build with `plexichat-client/package.json:3` — version `1.0.0a153`.
 - You bundle with `plexichat-client/vite.config.js` (`root: "src"`).
 - You serve with `plexichat-client/nginx.conf.example` — reference Nginx config.
 - You run the container with `plexichat-client/Dockerfile:29` — `nginx:stable-alpine`.

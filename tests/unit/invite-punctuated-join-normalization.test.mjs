@@ -27,6 +27,19 @@
 // to a quoted/invisible nonexistent code and bypassed the bare park;
 // in a message the bare-link extractor probed "CODE1234\u201d" verbatim
 // and no preview rendered. Both edges now also strip those wrappers.
+//
+// Recheck3: the enumerated zero-width run (\u200b-\u200d\u2060) still
+// missed the rest of the invisible format family -- bidi marks and
+// controls (\u200e\u200f\u202a-\u202e\u2066-\u206f, routinely inserted
+// around URLs by browsers/word processors), invisible operators and
+// the soft hyphen -- and any format char inserted *inside* the code
+// (or the "/invite/" segment) by a soft line break where the link was
+// copied from. Those keyed/probed to a code that never existed and
+// bypassed the bare park; the QR twins' [A-Za-z0-9_-]+ capture instead
+// truncated at the first such char (or matched nothing on a leading
+// one). The whole Unicode Cf category -- which no token_urlsafe code
+// contains anywhere -- is now stripped in normalizeInviteCode, the
+// message-parser extractor and both QR scanners.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Window } from 'happy-dom';
@@ -99,6 +112,16 @@ test('normalizeInviteCode strips interleaved punctuation/slash and markdown wrap
         ['\u00abdeadCode1\u00bb', 'deadCode1'],
         ['\u200bdeadCode1\u200b', 'deadCode1'],
         ['https://plexichat.app/invite/\u201cdeadCode1\u201d', 'deadCode1'],
+        ['\u200edeadCode1\u200f', 'deadCode1'],
+        ['\u202adeadCode1\u202c', 'deadCode1'],
+        ['\u2066deadCode1\u2069', 'deadCode1'],
+        ['\u2061deadCode1\u2064', 'deadCode1'],
+        ['\u00addeadCode1\u00ad', 'deadCode1'],
+        ['dead\u200bCode1', 'deadCode1'],
+        ['dead\u200eCode1', 'deadCode1'],
+        ['dead\ufeffCode1', 'deadCode1'],
+        ['https://plexichat.app/invite/dead\u200bCode1', 'deadCode1'],
+        ['https://plexichat.app/inv\u200bite/deadCode1', 'deadCode1'],
         ['deadCode1', 'deadCode1'],
     ];
     for (const [input, expected] of cases) {
@@ -126,6 +149,9 @@ test('interleaved and wrapped forms share the bare code dead-invite park', () =>
             '" _deadCode1_ "',
             '\u201cdeadCode1\u201d',
             '\u200bdeadCode1\u200b',
+            '\u200edeadCode1\u200f',
+            'dead\u200bCode1',
+            'https://plexichat.app/invite/dead\u2064Code1',
         ]) {
             assert.equal(isDeadInviteParked(form), true, `parked form ${JSON.stringify(form)}`);
         }
@@ -158,6 +184,9 @@ test('a bare invite link with interleaved trailing punctuation still previews', 
             'join https://plexichat.app/invite/CODE1234\u201d today',
             'join https://plexichat.app/invite/\u201cCODE1234\u201d today',
             'join https://plexichat.app/invite/CODE1234\u200b today',
+            'join https://plexichat.app/invite/CODE1234\u200f today',
+            'join https://plexichat.app/invite/CO\u200bDE1234 today',
+            'join https://plexichat.app/invite/CO\u00adDE1234 today',
         ]) {
             probes.length = 0;
             const host = win.document.createElement('div');
