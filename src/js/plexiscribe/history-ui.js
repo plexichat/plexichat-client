@@ -69,17 +69,75 @@ export function createHistoryUi(ctx) {
     });
   }
 
+  // The last panel built by renderHistoryPanel(), with the ops and
+  // artifact it was built from. Re-opening the history while the panel
+  // is already mounted (a repeat toolbar click, whose fetch resolves
+  // to the same op log, or a duplicate renderHistoryPanel() call)
+  // used to close and rebuild the whole panel from scratch -- every
+  // element, summary, haystack, and timestamp -- discarding the
+  // filter text, focus, label edits, and shown preview on the way
+  // (measured: 149 createElement calls + 1 fragment for a 20-version
+  // panel). When the incoming ops are unchanged and the panel is
+  // still mounted, the retained panel is already exact, so the repeat
+  // render skips the rebuild and returns it as-is. Explicitly closing
+  // the panel clears the tracking, so a later open always rebuilds
+  // fresh against whatever the log holds then.
+  let lastRenderedPanel = null;
+  let lastRenderedOps = null;
+  let lastRenderedArtifactId = null;
+
+  // Element-wise equality over the fields grouping and rendering
+  // actually read (timestamps, actors, op types, snapshot content),
+  // with a reference fast path per entry. The snapshot taken at build
+  // time is a shallow copy of the entry references, so building it
+  // reads no op fields; fields are only read here, on a repeat render
+  // whose entries are fresh objects (a refetch).
+  function historyOpsUnchanged(previous, next) {
+    if (!previous || previous.length !== next.length) return false;
+    for (let i = 0; i < next.length; i++) {
+      const a = previous[i];
+      const b = next[i];
+      if (a === b) continue;
+      if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+      const opA = a.op || a;
+      const opB = b.op || b;
+      if (a.created_at !== b.created_at ||
+          opA.created_at !== opB.created_at ||
+          a.actor_id !== b.actor_id ||
+          opA.actor_id !== opB.actor_id ||
+          opA.op_type !== opB.op_type ||
+          opA.fullContent !== opB.fullContent) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   function closeHistory() {
     const panel = document.getElementById('plexiscribe-history-panel');
     if (panel && panel.parentNode) panel.parentNode.removeChild(panel);
+    lastRenderedPanel = null;
+    lastRenderedOps = null;
+    lastRenderedArtifactId = null;
   }
 
   function renderHistoryPanel(ops) {
+    const opsArray = Array.isArray(ops) ? ops : [];
+    if (lastRenderedPanel &&
+        lastRenderedArtifactId === state.artifactId &&
+        document.getElementById('plexiscribe-history-panel') === lastRenderedPanel &&
+        historyOpsUnchanged(lastRenderedOps, opsArray)) {
+      // Identical ops for the artifact whose panel is already mounted:
+      // the retained panel (rows, filter, preview, focus) is exact.
+      return lastRenderedPanel;
+    }
     closeHistory();
     const versions = groupHistoryOps(ops);
     // A summary is a pure function of a version's `ops`, and those ops are
-    // fixed for the lifetime of this panel: every renderHistoryPanel() call
-    // closes the old panel before building a new one. Computing each summary
+    // fixed for the lifetime of this panel: a renderHistoryPanel() call
+    // with a changed op log closes the old panel before building a new
+    // one (an unchanged repeat returns the mounted panel, see above).
+    // Computing each summary
     // once here removes the duplicate summarizeVersion() work the filter
     // predicate and the row renderer used to each repeat on EVERY filter
     // keystroke (O(total ops) per keystroke for an unchanged string).
@@ -454,6 +512,9 @@ export function createHistoryUi(ctx) {
     // could neither reach the panel nor dismiss it without a long Tab tour.
     // Land focus on the panel's Close control on open.
     if (closeBtn && typeof closeBtn.focus === 'function') closeBtn.focus();
+    lastRenderedPanel = panel;
+    lastRenderedOps = opsArray.slice();
+    lastRenderedArtifactId = state.artifactId;
     return panel;
   }
 
