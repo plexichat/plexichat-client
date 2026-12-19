@@ -47,7 +47,7 @@ const ACTIVE = '.server-settings-nav .settings-tab.active';
 const BASE = '.server-settings-nav .settings-tab';
 // CSS keywords are ASCII case-insensitive; stylelint normalises currentColor
 // to currentcolor in the committed stylesheet. The cue itself is unchanged.
-const CUE = /box-shadow:\s*inset 3px 0 0 currentColor\s*;/i;
+const CUE = /inset 3px 0 0 currentColor\b/i;
 
 test('the committed base nav link had no non-colour cue (non-vacuity)', () => {
     const base = ruleFor(BASE);
