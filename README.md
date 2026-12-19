@@ -1,6 +1,13 @@
 # Plexichat web client
 
-Plexichat web client is a static Vite app that talks to the Plexichat server. You build it with Vite and you serve it with Nginx. Your browser calls the REST API and opens a WebSocket for live updates.
+Plexichat web client is a static Vite app that talks to the Plexichat server.
+You build it with Vite and you serve it with Nginx. Your browser calls the
+REST API and opens a WebSocket for live updates.
+
+The client is the main way people use a Plexichat server. You can chat in
+servers, channels, and direct messages, join voice and video calls, and use
+the PlexiSuite apps. You can host it on the same domain as the API or on a
+separate domain.
 
 ## Architecture
 
@@ -23,37 +30,22 @@ Browser -> WebSocket at /gateway -> Plexichat gateway
 You can do the following in the current client:
 
 - Register, log in, and set up 2FA with a QR code.
-- Log in with OAuth using PKCE: you send `code_challenge` with `S256` to start the login, and you send `code_verifier` on the callback. See `plexichat/src/api/routes/auth/oauth.py:842` and `plexichat/src/api/schemas/auth.py:315`. The `redirect_uri` must exactly match the allow-list.
+- Log in with OAuth using PKCE. The `redirect_uri` must exactly match the server allow-list.
 - Send messages and use threads in channels. Messages include `deleted`, `mentions`, and `poll`/`poll_results` when present.
 - Mention users, roles, `@everyone`, and `@here`. You see highlights and alerts.
 - Receive live updates for messages and presence through the gateway.
 - Manage friends and view user profiles.
-- Upload files and avatars. The server serves files at `/api/v1/media/attachments/{filename}` with a signed URL. See `plexichat/src/api/media_serving.py` (`register_attachment_route`).
-- Change themes: dark, light, midnight, abyss, forest, ocean, sunset, nord.
-- Sync settings to the cloud (theme, accent, font size, compact mode).
-- Use the app on mobile with a responsive menu.
+- Upload files and avatars. The server serves files at `/api/v1/media/attachments/{filename}` with a signed URL.
 - Join voice channels (mute, deafen, speaking indicator) and use video and screen share.
 - Search messages and manage pinned messages.
-- Receive browser and in-app notifications with sounds.
-- Edit personal notes for friends.
 - Manage servers with roles, invites, bans, and an audit log.
-- Send feedback.
-- Set privacy for DMs and activity status.
-- View tooltips and use compact message mode.
-- Add emoji reactions.
-- Use Markdown (bold, italic, code).
-
-Bookmarks, scheduled messages, and message forwarding are implemented in `src/js/features/` (`bookmarks.js`, `scheduled.js`, `forward.js`) with API clients in `src/js/api/`, and the server serves `POST`/`GET`/`DELETE /api/v1/features/bookmarks`, `/api/v1/features/scheduled-messages`, and `POST /api/v1/features/forward`. They are reachable from the message context menu (bookmarks and forwarding), the user panel (bookmarks and scheduled messages), and `Ctrl+Shift+B` (bookmarks) / `Ctrl+Shift+S` (scheduled messages).
-
-Trusted devices and per-session duration controls are implemented too, on both
-sides. The server exposes `GET /api/v1/auth/devices`,
-`PATCH`/`DELETE /api/v1/auth/devices/{device_id}`, and
-`POST /api/v1/auth/devices/trust` / `/untrust` (see
-`plexichat/src/api/routes/auth/devices.py`), and it reads
-`sessions.trusted_expire_hours` from
-`plexichat/src/config_defaults_authentication.py:114`. The client exposes
-device management and the session-duration control under Settings → Sessions
-(`src/js/settings/sessions/`).
+- Use bookmarks, scheduled messages, and message forwarding from the message menu and keyboard shortcuts.
+- Manage trusted devices and session duration under Settings → Sessions.
+- Choose themes: dark, light, midnight, abyss, forest, ocean, sunset, nord. Settings sync to the cloud.
+- Use the app on mobile with a responsive menu.
+- Receive browser and in-app notifications with sounds.
+- Add emoji reactions, use Markdown, edit friend notes, and send feedback.
+- Use the PlexiSuite apps: PlexiSum, PlexiStash, PlexiScribe, PlexiScript, and PlexiBoard.
 
 ## Requirements
 
@@ -130,10 +122,12 @@ Build configuration lives in `plexichat-client/vite.config.js` (`build`):
 | `npm run test:headed` | Run tests with a browser window |
 | `npm run test:debug` | Debug tests |
 | `npm run test:unit` | Run unit tests (Node's built-in runner, via the memory-capped wrapper) |
+| `npm run lint` | Run ESLint, Stylelint, and HTMLHint |
 
 ## Configure the client
 
-The client is static. You set runtime config in `/config.js` at the Nginx root:
+The client is static. You set runtime config in `/config.js` at the Nginx
+root:
 
 ```javascript
 window.PLEXICHAT_CONFIG = {
@@ -143,161 +137,25 @@ window.PLEXICHAT_CONFIG = {
 };
 ```
 
-To mount the config in Docker, use:
+You can also mount the config in Docker:
 
 ```text
 plexichat/docker/runtime/client-config.js:/usr/share/nginx/html/config.js:ro
 ```
 
-## Configure Nginx
+See [docs/client-configuration.md](docs/client-configuration.md) for every
+runtime option, build-time settings, and the server config keys the client
+expects.
 
-### Proxy the API and gateway (single-domain setup)
+## Deploy
 
-```nginx
-location /api/ {
-    proxy_pass https://api.plexichat.com;
-}
-location /gateway {
-    proxy_pass https://api.plexichat.com;
-    proxy_http_version 1.1;
-    proxy_set_header Upgrade $http_upgrade;
-    proxy_set_header Connection "upgrade";
-}
-```
+Serve `dist/` with Nginx and proxy `/api/` and `/gateway` to the Plexichat
+server. Use `nginx.conf.example` as a starting point. Keep entry HTML
+`no-store` and cache hashed assets for one year.
 
-### Serve static files (production)
-
-```nginx
-server {
-    listen 80;
-    server_name chat.example.com;
-    root /path/to/plexichat-client/dist;
-    location / { try_files $uri /index.html; }
-    location ~\.(js|css|png|jpg|jpeg|gif|ico|svg|woff|woff2)$ {
-        expires 1y;
-        add_header Cache-Control "public, immutable";
-    }
-}
-```
-
-## API details you need to know
-
-| Topic | Correct value |
-|-------|---------------|
-| Channel create field | `channel_type` (values: `text`, `voice`, `category`), plus `read_receipts_enabled`. See `plexichat/src/api/schemas/servers.py:149`. |
-| Message `read_by` | List of `ReaderInfo` objects with `id`, `username`, `avatar_url`. See `plexichat/src/api/schemas/messages.py:198`. |
-| Presence `GET /users/{id}/presence` | Returns `404` when you are not a friend and do not share a server with the target. See `plexichat/src/api/routes/presence.py:644`. |
-| Rate limits | Global `25000/60s` burst `5000`, user `10000/60s` burst `2500`. See `plexichat/src/config_defaults.py:299`. |
-| Extra routes | `POST /channels/{id}/messages/bulk-delete`, `GET /channels/{id}/messages/last-read`, `GET /media/proxy`, webhook `PATCH /webhooks/{id}` and `POST /webhooks/{id}/regenerate-token`, `PUT /users/@me/settings/bulk`, media `GET /api/v1/media/attachments/{filename}` |
-
-## Gateway opcodes and intents
-
-- Opcodes include `50 RATCHET_UPDATE`, `60 ARTIFACT_SUBSCRIBE`, `61 ARTIFACT_UNSUBSCRIBE`, `62 ARTIFACT_OP`, `63 ARTIFACT_SYNC`, `64 SUM_SUBSCRIBE`, `65 SUM_UNSUBSCRIBE`, `66 SUM_OP`, `67 SUM_SYNC`, `68 ARTIFACT_OP_REJECTED`. See `plexichat/src/api/websocket/opcodes.py:42`.
-- Intents include `20 ARTIFACTS` and `21 SUMS`. See `plexichat/src/core/events/types.py:120`.
-
-## Server config keys
-
-If you edit the server config, use these keys. The old keys no longer exist:
-
-| Use this | Not this |
-|----------|----------|
-| `server.host`, `server.port`, `server.reload` | `api.host`, `api.port`, `api.workers` |
-| `api_prefix` | `api.prefix` |
-| Flat `cors` keys | Nested `cors.*` |
-| `tls` | `api.ssl` |
-| SFU `aiortc` (default) | `mediasoup` |
-
-Proof: `plexichat/src/config_defaults.py:82`, `plexichat/src/config_defaults.py:142`, `plexichat/src/config_defaults.py:429`, `plexichat/src/config_defaults.py:661`.
-
-## Project layout
-
-```text
-plexichat-client/
-  vite.config.js
-  package.json
-  playwright.config.js
-  dist/
-  src/
-    index.html
-    app.html
-    suite.html
-    register.html
-    settings.html
-    forgot-password.html
-    reset-password.html
-    error.html
-    oauth-callback.html
-    css/
-    js/
-      api/            # REST clients, see src/js/api/**
-      websocket.js
-      state.js
-      app.js
-      servers.js
-      messages.js
-      friends/
-      members.js
-      channels.js
-      ui.js
-      settings/
-      notifications.js
-      mobile.js
-      voice.js
-  public/
-  tests/
-  nginx.conf.example
-```
-
-## Releases
-
-A release is a tag, not a merge. Tag a commit on `dev` with the shared version
-scheme (`1.0.0a154`, `1.0.0b1`, …) and push the tag:
-
-```bash
-git checkout dev && git pull
-git tag -a 1.0.0a154 -m "1.0.0a154"
-git push origin 1.0.0a154
-```
-
-That tag pipeline merges `dev` into `master` (`create_merge_request` requires the
-release tag and ignores a green `dev` pipeline without one), builds Vite, pushes
-the nginx bundle, and publishes `dist.zip` to GitLab Releases. `master` then cuts
-a build marker `<version>-build<pipeline id>` from `validate_master_and_tag`,
-with the prefix read from `package.json` (`1.0.0a147-build<pipeline id>` today); that
-marker starts no pipeline and does not match the release pattern.
-
-To install a published build:
-
-1. Download `dist.zip`.
-2. Unzip it to your Nginx root:
-
-   ```bash
-   unzip dist.zip -d /path/to/nginx/root
-   sudo systemctl restart nginx
-   ```
-
-## UI design system
-
-The client ships one visual language. Tokens live in `src/css/base/variables.css`;
-see `src/css/README.md` for the full guide.
-
-- **Squircle geometry.** Cards, fields, buttons, pills, and menus use the
-  `--sq*` radius presets with `corner-shape: var(--corner-smoothing)`, which
-  upgrades to true squircles where the browser supports
-  `corner-shape: squircle`. Server icons and message avatars are squircles;
-  server icons morph to a circle on hover.
-- **Flat messages.** Chat messages are borderless rows on the surface. A burst
-  of messages from one author collapses into a tight group (author header once
-  per group, hover timestamps in the left gutter); hover raises a subtle
-  `--surface-hover` tint, never a box.
-- **Motion.** `--ease-out` for entrances, `--ease-spring` (overshooting) for
-  playful pops such as hover actions and toggles, `--ease-swift` for exits.
-  `prefers-reduced-motion` collapses all of it.
-- **Surfaces.** Interactive rows use `--surface-hover` / `--surface-selected`
-  tints; floating surfaces use layered `--shadow-menu` / `--shadow-pop`
-  elevation. Color themes are OKLCH blocks (`data-theme` on `<html>`); the
-  runtime accent (localStorage `plexichat-accent`) is pinned as an inline style
-  and wins over theme blocks.
+See [docs/deployment.md](docs/deployment.md) for the full Nginx setup, TLS
+notes, and release artifact steps. For server deployment, see the server
+repository's `docs/deployment/` directory.
 
 ## Test
 
@@ -316,16 +174,14 @@ see `src/css/README.md` for the full guide.
 
 3. Run unit tests (Node's built-in runner, includes the renderer behavioral
    suite). Use the npm script, which routes every `node --test` process through
-   the memory-capped wrapper — a bare `node --test` bypasses the cap:
+   the memory-capped wrapper; a bare `node --test` bypasses the cap:
 
    ```bash
    npm run test:unit
    ```
 
-The e2e UI-system spec (`tests/e2e/ui-system.spec.cjs`) asserts the design
-system behaviorally in Chromium: computed styles for flat message rows and the
-squircle composer, hover/focus affordances, theme token flips, and
-reduced-motion handling.
+The e2e UI-system spec (`tests/e2e/ui-system.spec.cjs`) checks design system
+behavior in Chromium.
 
 To use a custom server, set:
 
@@ -333,3 +189,76 @@ To use a custom server, set:
 export TEST_BASE_URL=http://localhost:3000
 npm test
 ```
+
+## Releases
+
+A release is a tag, not a merge. Tag a commit on `dev` with the shared version
+scheme (`1.0.0a154`, `1.0.0b1`, …) and push the tag:
+
+```bash
+git checkout dev && git pull
+git tag -a 1.0.0a154 -m "1.0.0a154"
+git push origin 1.0.0a154
+```
+
+The tag pipeline merges `dev` into `master`, builds Vite, publishes the nginx
+bundle, and publishes `dist.zip` to GitLab Releases.
+
+To install a published build, download `dist.zip`, unzip it to your Nginx
+root, and reload Nginx. See [docs/deployment.md](docs/deployment.md).
+
+## Project layout
+
+```text
+plexichat-client/
+  vite.config.js
+  package.json
+  playwright.config.js
+  dist/
+  docs/             # Configuration and deployment guides
+  src/
+    index.html
+    app.html
+    suite.html
+    register.html
+    settings.html
+    forgot-password.html
+    reset-password.html
+    error.html
+    oauth-callback.html
+    css/
+    js/
+      api/            # REST clients
+      websocket.js
+      state.js
+      app.js
+      servers.js
+      messages.js
+      friends/
+      members.js
+      channels.js
+      ui.js
+      settings/
+      notifications.js
+      mobile.js
+      voice.js
+  public/
+  tests/
+  nginx.conf.example
+```
+
+## UI design system
+
+The client ships one visual language. Tokens live in `src/css/base/variables.css`;
+see `src/css/README.md` for the full guide. Main points:
+
+- **Squircle geometry:** cards, fields, buttons, pills, and menus use the
+  `--sq*` radius presets with `corner-shape: var(--corner-smoothing)`.
+- **Flat messages:** chat messages are borderless rows with grouped authors.
+- **Motion:** `--ease-out`, `--ease-spring`, and `--ease-swift`; `prefers-reduced-motion` collapses motion.
+- **Surfaces:** floating surfaces use layered shadows; color themes are OKLCH blocks.
+
+## Licensing
+
+Plexichat requires a license for commercial use. Without one, premium features
+are disabled. Contact `sales@plexichat.com` or visit `https://plexichat.com`.

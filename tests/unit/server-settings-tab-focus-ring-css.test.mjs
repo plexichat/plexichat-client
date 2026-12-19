@@ -5,11 +5,14 @@
  * focusable custom control (role="tab", roving tabindex) whose pointer
  * affordance is `cursor: pointer` plus a `:hover` background/ink shift.
  * layout/sidebar.css had no component-level `:focus-visible` rule for these
- * tabs. The fix adds `box-shadow: var(--focus-ring)` (layout neutral) plus
- * `outline: none` at component specificity, placed after `.active` so the ring
- * wins over that rule's inset box-shadow; the global forced-colors
- * `:focus-visible` rule (!important, CanvasText) still wins once box-shadows
- * are stripped.
+ * tabs. The fix adds an inset `box-shadow` ring (layout neutral) plus
+ * `outline: none` at component specificity, placed after `.active`; the
+ * global forced-colors `:focus-visible` rule (!important, CanvasText) still
+ * wins once box-shadows are stripped. The ring is inset rather than the
+ * outward `--focus-ring` token (2px + 4px reach): `.server-settings-nav`
+ * packs its tabs at a 2px gap with one always-`.active` opaque tab, so a
+ * DOM-later active sibling begins inside the outward ring band and paints
+ * over the focused tab's bottom arm (the PlexiStash view-item geometry).
  *
  * Stylesheets are read from the committed HEAD blobs via `git cat-file`; the
  * committed tree is authoritative. Scalar/string assertions only - no
@@ -71,16 +74,33 @@ test('the tabs keep their pointer affordance (cursor + hover cue)', () => {
     assert.match(hover, /color\s*:/);
 });
 
-test('the tabs gain a token-backed, layout-neutral focus ring', () => {
+test('the tabs gain a token-backed, layout-neutral inset focus ring', () => {
     const focus = blockFor(css, '.server-settings-nav .settings-tab:focus-visible');
     assert.match(focus, /outline:\s*none\s*;/,
         'component overrides the normal-theme global outline at its specificity');
-    assert.match(focus, /box-shadow:\s*var\(--focus-ring\)\s*;/,
-        'keyboard focus uses the documented --focus-ring token');
+    assert.match(focus, /box-shadow:\s*inset 0 0 0 2px var\(--ring, var\(--accent\)\)\s*;/,
+        'keyboard focus draws the 2px --ring marker inset, inside the tab');
     assert.equal(/outline(?!-offset)\s*:(?!\s*none)/.test(focus), false,
         'no new outline colour declaration in the focus rule');
     assert.equal(/\b(?:padding|margin|width|height|border|display|position|font-size|gap)\s*:/.test(focus), false,
         'focus rule changes no geometry - the ring is layout-neutral');
+});
+
+test('the inset ring avoids the 2px-packed active sibling painting over an outward ring', () => {
+    const nav = blockFor(css, '.server-settings-nav');
+    const gap = Number(nav.match(/gap:\s*([0-9.]+)px\s*;/)[1]);
+    assert.equal(gap, 2, 'the rail packs its tabs 2px apart');
+    assert.match(vars, /--focus-ring:\s*0 0 0 2px var\(--bg-primary\), 0 0 0 4px var\(--ring\)/,
+        'the outward --focus-ring token reaches 4px out, past the 2px gap');
+    assert.ok(gap < 4, 'a DOM-later active sibling begins inside the old ring band');
+    const active = blockFor(css, '.server-settings-nav .settings-tab.active');
+    assert.match(active, /background:\s*var\(--accent\)\s*;/,
+        'the active tab carries the opaque accent fill');
+    assert.equal(/box-shadow:\s*inset 0 0 0 2px/.test(active), false,
+        'the resting active tab carries no focus ring to clobber');
+    const activeFocus = blockFor(css, '.server-settings-nav .settings-tab.active:focus-visible');
+    assert.match(activeFocus, /box-shadow:\s*inset 3px 0 0 currentcolor, inset 0 0 0 2px var\(--ring, var\(--accent\)\)\s*;/,
+        'the active tab keeps its inset left bar, listed first, under the ring');
 });
 
 test('the focus rule follows .active so the ring beats the active inset shadow', () => {

@@ -66,6 +66,12 @@ async function loadServerAutomod(serverId) {
 
     showElementLoading(rulesList, 'Loading rules...');
     resetAutomodEditor();
+    // Drop the previous server's role checkboxes as soon as the load
+    // starts; they are rebuilt below only after the roles fetch settles,
+    // so an in-flight or rejected fetch never leaves stale options that
+    // could be submitted against the new server.
+    const roleList = document.getElementById('automod-applied-roles-list');
+    if (roleList) roleList.innerHTML = '';
 
     // Ensure roles are loaded for the selector
     if (!AppState.roles || !AppState.roles[serverId]) {
