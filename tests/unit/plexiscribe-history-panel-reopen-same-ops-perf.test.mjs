@@ -103,7 +103,7 @@ test('re-rendering with the same ops while mounted neither rebuilds nor replaces
   assert.equal(fragmentCalls, 0,
     'identical-ops reopen creates no fragment (was 1)');
   assert.ok(again === panel, 'the mounted panel node is returned as-is');
-  assert.equal(panel.parentNode, document.body, 'the panel stays mounted');
+  assert.equal(panel.parentNode === document.body, true, 'the panel stays mounted');
   assert.equal(filter.value, 'edit', 'the filter text survives the reopen');
   assert.equal(preview.classList.contains('hidden'), false, 'the shown preview survives');
   assert.match(preview.textContent, /Saved revision/);
@@ -144,7 +144,7 @@ test('a changed op log, an artifact switch, or a close still rebuilds exactly on
   const reopened = ui.renderHistoryPanel(makeOps(21));
   assert.ok(createElementCalls > 0, 'reopen after an explicit close rebuilds');
   assert.ok(reopened !== otherArtifact, 'reopen after close returns a fresh panel');
-  assert.equal(reopened.parentNode, document.body, 'the reopened panel is mounted');
+  assert.equal(reopened.parentNode === document.body, true, 'the reopened panel is mounted');
 });
 
 test('source tracks the mounted panel and its ops instead of rebuilding on identical reopen', () => {
