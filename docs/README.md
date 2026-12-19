@@ -1,5 +1,7 @@
 # Plexichat client docs
 
+Plexichat web client is the static Vite app for Plexichat. You build it with Vite, serve it with Nginx, and configure it at runtime through `/config.js`.
+
 Use this guide to build, run, and integrate the Plexichat web client.
 
 ## What is in this folder
@@ -10,7 +12,7 @@ Use this guide to build, run, and integrate the Plexichat web client.
 | `client-configuration.md` | Build and runtime config |
 | `deployment.md` | How you deploy with Nginx and Releases |
 | `README.md` | This guide |
-| `a136-to-a217-gap-and-build-plan.md` | Historical a136/a217 gap plan snapshot (not current version guidance) |
+| `a136-to-a217-gap-and-build-plan.md` | Older a136/a217 gap and build plan notes (not current version guidance) |
 
 ## Big picture
 
