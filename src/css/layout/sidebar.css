@@ -872,12 +872,25 @@
    `:focus-visible` rule for these tabs, so the token-backed, layout-neutral
    ring used by the other button-like controls was missing. `outline: none`
    overrides the normal-theme global outline at this specificity (this rule
-   follows `.active`, so the ring also wins over its inset box-shadow); the
-   global forced-colors `:focus-visible` rule (!important, CanvasText) in
-   reset.css still wins once box-shadows are stripped. */
+   follows `.active`); the global forced-colors `:focus-visible` rule
+   (!important, CanvasText) in reset.css still wins once box-shadows are
+   stripped.
+   The ring is drawn inset, not with `--focus-ring`: that token reaches 4px
+   out (`0 0 0 4px var(--ring)`), while `.server-settings-nav` packs its tabs
+   at a 2px gap and one tab is always `.active` with an opaque accent fill.
+   When that active tab is DOM-later it begins 2px below the focused tab -
+   inside the outward ring band (2-4px out) - and paints over its bottom
+   arm. This is the rail sibling of the PlexiStash view-item fix
+   (994fd4a0): the same 2px --ring marker as an inset shadow inside the
+   tab. The active tab's inset left bar is restated first in its
+   `:focus-visible` rule so the ring does not clobber the selection cue. */
 .server-settings-nav .settings-tab:focus-visible {
     outline: none;
-    box-shadow: var(--focus-ring);
+    box-shadow: inset 0 0 0 2px var(--ring, var(--accent));
+}
+
+.server-settings-nav .settings-tab.active:focus-visible {
+    box-shadow: inset 3px 0 0 currentcolor, inset 0 0 0 2px var(--ring, var(--accent));
 }
 
 .server-settings-nav .settings-divider {

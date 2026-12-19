@@ -722,9 +722,15 @@
    and the selection disappears. Redraw it with the Highlight / HighlightText
    system colours plus a CanvasText bottom edge so the state stays
    distinguishable, leaving the normal theme untouched. The sidebar rail's
-   combined `.danger.active` tab is listed explicitly: its higher-specificity
-   author ink would otherwise beat HighlightText here and be forced to
-   CanvasText on the Highlight fill. The hovered combined state is listed
+   plain `.server-settings-nav .settings-tab.active` tab is listed
+   explicitly for the same specificity reason: sidebar.css paints it with
+   an `--accent` fill, contrast ink and an inset bar (all collapsed or
+   stripped in forced-colors) at three-class specificity, which beats the
+   generic `.settings-tab.active` here despite this file importing later,
+   so its Highlight redraw never applied. The rail's combined
+   `.danger.active` tab is likewise listed explicitly: its
+   higher-specificity author ink would otherwise beat HighlightText here
+   and be forced to CanvasText on the Highlight fill. The hovered combined state is listed
    too: the sidebar `.danger.active:hover` companion that restores error
    ink on the danger tint outranks the plain combined selector (extra
    pseudo-class), so without its own listing that error ink would be

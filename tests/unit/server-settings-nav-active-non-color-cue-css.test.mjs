@@ -81,7 +81,11 @@ test('the cue is scoped to the active link only', () => {
     assert.equal(ruleFor('.server-settings-nav .settings-tab.danger').includes('box-shadow'), false,
         'the danger link must not carry the cue');
     const occurrences = css.match(new RegExp(CUE.source, 'gi'))?.length ?? 0;
-    assert.equal(occurrences, 1, 'exactly one rule carries the bar (the active link)');
+    assert.equal(occurrences, 2,
+        'the bar appears only on the active link and its active:focus-visible ring restatement');
+    const activeFocus = ruleFor('.server-settings-nav .settings-tab.active:focus-visible');
+    assert.equal(CUE.test(activeFocus), true,
+        'the inset focus ring restates the bar first so it is not clobbered');
 });
 
 test('markup keeps the selection semantic intact', () => {
