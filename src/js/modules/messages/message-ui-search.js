@@ -289,6 +289,11 @@ export function installMessageSearchUi(api) {
                 // embeds may provide only part of it, hence the guards.
                 let savedSearchItems = [];
                 let savedSearchLoadToken = 0;
+                // Account whose rows the tray currently shows. The modal (and
+                // this closure) is reused across same-tab account switches, so
+                // a load for a different account must drop the previous
+                // account's entries before it awaits.
+                let savedSearchOwner = null;
                 const savedSearchListEl = modal.querySelector('#saved-searches-list');
                 const savedSearchStatusEl = modal.querySelector('#saved-searches-status');
                 const saveSearchBtn = modal.querySelector('#search-save');
@@ -365,13 +370,26 @@ export function installMessageSearchUi(api) {
                 };
                 const loadSavedSearches = async () => {
                     const api = savedSearchApi();
+                    const account = searchAccount();
                     if (!api || typeof api.listSavedSearches !== 'function') {
                         savedSearchItems = [];
+                        savedSearchOwner = account;
                         renderSavedSearches();
                         return;
                     }
                     const token = ++savedSearchLoadToken;
-                    const account = searchAccount();
+                    // Same-tab account switch: the tray still holds the
+                    // previous account's rows until the new list lands, so
+                    // they stay visible, runnable and deletable in the
+                    // meantime -- and forever if the request rejects. Drop
+                    // them as soon as the load starts. Same-account reloads
+                    // keep their rows so renderSavedSearches() can restore
+                    // focus when the response replaces the tray.
+                    if (savedSearchOwner !== null && savedSearchOwner !== account) {
+                        savedSearchItems = [];
+                        savedSearchOwner = null;
+                        renderSavedSearches();
+                    }
                     try {
                         const result = await api.listSavedSearches();
                         // A newer load, or a same-tab account switch, must
@@ -383,6 +401,7 @@ export function installMessageSearchUi(api) {
                         }
                         const rows = result?.saved_searches;
                         savedSearchItems = Array.isArray(rows) ? rows : [];
+                        savedSearchOwner = account;
                         renderSavedSearches();
                     } catch {
                         if (token === savedSearchLoadToken) {
