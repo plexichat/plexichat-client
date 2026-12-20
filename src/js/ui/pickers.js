@@ -202,11 +202,32 @@ export const EmojiPicker = {
         this._setupEventListeners();
     },
 
+    /**
+     * Keep the active category pointing at a tab that is actually rendered.
+     * A server emoji load can settle with no emojis (an empty list, a failed
+     * request, or a reset), which drops the "Server" tab. Leaving
+     * currentCategory on it then painted an empty grid with no selected tab
+     * and no roving tab stop, so focus never entered the picker and the
+     * unicode categories were unreachable from the keyboard.
+     */
+    _reconcileCategory() {
+        const hasServer = this.serverEmojis.length > 0;
+        const categories = hasServer
+            ? ['Server', ...Object.keys(this.unicodeEmojis)]
+            : Object.keys(this.unicodeEmojis);
+        if (!categories.includes(this.currentCategory)) {
+            this.currentCategory = categories[0] || 'Smileys';
+        }
+    },
+
     _renderTabs() {
         const tabsContainer = document.getElementById('emoji-category-tabs');
         if (!tabsContainer) return;
 
-        const hasServer = this.serverEmojis.length > 0;
+        // A server emoji request in flight still owns the Server tab: without
+        // it the strip rendered while currentCategory was 'Server' had no tab
+        // with tabindex=0, so _focusActiveTab() could not move focus in.
+        const hasServer = this.serverEmojis.length > 0 || this.loadingServerEmojis;
         const categories = [];
         if (hasServer) categories.push('Server');
         categories.push(...Object.keys(this.unicodeEmojis));
@@ -372,6 +393,7 @@ export const EmojiPicker = {
         if (!serverId) {
             this.serverEmojis = [];
             this.loadingServerEmojis = false;
+            this._reconcileCategory();
             this._renderTabs();
             this._renderPicker();
             return;
@@ -390,6 +412,7 @@ export const EmojiPicker = {
         if (typeof PlexiAPI === 'undefined') {
             this.serverEmojis = [];
             this.loadingServerEmojis = false;
+            this._reconcileCategory();
             this._renderTabs();
             this._renderPicker();
             return;
@@ -416,6 +439,7 @@ export const EmojiPicker = {
         }
 
         this.loadingServerEmojis = false;
+        this._reconcileCategory();
         this._renderTabs();
         this._renderPicker();
     },
