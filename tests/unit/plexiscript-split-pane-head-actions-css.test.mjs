@@ -9,6 +9,12 @@
  * strip in the same sheet, a flex row with a 4px gap. The head is now a
  * flex row with the same gap.
  *
+ * Recheck: the flex line alone still left both children unconstrained. A file
+ * name is one unbreakable word, so the label's min-content width is the whole
+ * name and it cannot shrink; a long name pushed the close button past the pane
+ * edge instead of truncating. The label now truncates with an ellipsis and the
+ * close control keeps its intrinsic size, mirroring the quick-open row.
+ *
  * Scalar CSS/markup assertions only -- no happy-dom DOM deep-diff.
  */
 import test from 'node:test';
@@ -66,5 +72,24 @@ test('sibling split-head strip keeps the same flex gap', () => {
     assert.ok(
         blocks.some((b) => /\bdisplay:\s*flex\b/.test(b) && /\bgap:\s*4px\s*;/.test(b)),
         '.plexiscript-split-head must stay a flex row with a 4px gap',
+    );
+});
+
+test('pane label truncates and the close control keeps its size', () => {
+    const label = blocksFor('.plexiscript-split-pane-label');
+    assert.ok(
+        label.some(
+            (b) =>
+                /\bmin-width:\s*0\s*;/.test(b) &&
+                /\boverflow:\s*hidden\s*;/.test(b) &&
+                /\bwhite-space:\s*nowrap\s*;/.test(b) &&
+                /\btext-overflow:\s*ellipsis\s*;/.test(b),
+        ),
+        'the pane label must shrink and truncate instead of pushing the close button out of the head',
+    );
+    const close = blocksFor('.plexiscript-split-pane-close');
+    assert.ok(
+        close.some((b) => /\bflex:\s*0 0 auto\s*;/.test(b)),
+        'the close control must keep its intrinsic size beside a long label',
     );
 });
