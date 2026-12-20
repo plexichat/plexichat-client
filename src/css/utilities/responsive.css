@@ -777,8 +777,7 @@ body.settings-page.mobile-layout .backup-codes-grid {
 @media (height <= 480px) {
     .whiteboard-toolbar {
         flex-wrap: nowrap;
-        overflow-x: auto;
-        overflow-y: hidden;
+        overflow: auto hidden;
     }
 }
 
