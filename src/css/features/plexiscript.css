@@ -1099,6 +1099,32 @@
   }
 }
 
+/* Windows High Contrast / `forced-colors: active`: the CodeMirror
+   active line in the main editor (editor.js _plexiscriptTheme, fed by
+   highlightActiveLine()/highlightActiveLineGutter()) is marked only
+   with a 10% accent wash on `.cm-activeLine` and `.cm-activeLineGutter`.
+   forced-colors collapses that wash to Canvas, so the cursor line and
+   its gutter number become indistinguishable from every other line --
+   the same collapse the debug-gutter redraw above fixed for the
+   paused line. Redraw both with an inset 1px CanvasText outline (the
+   debug-gutter edge treatment). Deliberately no Highlight fill: the
+   syntax token spans inside the line carry their own ink, which
+   forced-colors maps to CanvasText, so a Highlight fill would strand
+   them on an illegible pair; the outline keeps the legible
+   Canvas/CanvasText pair and marks the line by shape alone. Normal
+   theming is untouched (CodeMirror still injects its wash). */
+@media (forced-colors: active) {
+  .plexiscript-editor .cm-activeLine {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+
+  .plexiscript-editor .cm-activeLineGutter {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+}
+
 
 /* The debug workbench watch strip (debug-workbench.js renderWatchStrip)
    marks a failed evaluation with the .has-error state on .ps-wb-watch-row,
