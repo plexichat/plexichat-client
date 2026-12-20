@@ -1265,6 +1265,18 @@
   display: flex;
 }
 
+/* Pane head row (split-view-ui.js buildPaneElement()): the label span and
+   the close button are appended one after another with no whitespace text
+   node between them, and this head had no CSS rule anywhere, so the close
+   button rendered flush-touching the label -- unlike the sibling
+   .plexiscript-split-head strip below, a flex row with a 4px gap. Lay the
+   head out as a flex row with the same gap. */
+.plexiscript-split-pane-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .plexiscript-split .plexiscript-editor-main {
   flex: 1 1 50%;
 }
