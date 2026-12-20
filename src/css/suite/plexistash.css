@@ -2260,6 +2260,23 @@
     background: var(--bg-hover, rgb(127 127 127 / 10%));
 }
 
+/* Windows High Contrast / `forced-colors: active`: the selected file card is
+   marked only by an author accent border plus an --accent-soft / --bg-hover
+   wash (`.is-selected` from the card renderer, `aria-selected` from the
+   listbox keyboard model). forced-colors collapses every author border and
+   background to the Canvas / CanvasText pair, so a selected card becomes
+   visually identical to its siblings and the listbox highlight disappears.
+   Redraw both hooks with a system-colour outline - layout-neutral, survives
+   forced-colors - and leave the normal theme untouched. The -2px offset keeps
+   the edge inside the card so the grid / list scrollport cannot clip it. */
+@media (forced-colors: active) {
+    .plexistash-file-card.is-selected,
+    .plexistash-file-card[aria-selected='true'] {
+        outline: 2px solid Highlight;
+        outline-offset: -2px;
+    }
+}
+
 /* ── PlexiStash empty states ────────────────────────────────────────────── */
 
 .plexistash-empty-copy {
