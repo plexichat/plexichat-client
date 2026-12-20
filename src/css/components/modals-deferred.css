@@ -307,6 +307,36 @@
     background: white;
 }
 
+/* ==================== PDF Preview reflow at 200% zoom ====================
+   The live preview dialog (js/modules/messages/message-ui-dialogs.js) mounts
+   a .modal-content.modal-large holding the header, .pdf-preview-body and the
+   Download/Close actions. The frame caps at 90vh and scrolls as one box,
+   while the body floors at 500px (and the iframe repeats that floor). At
+   200% browser zoom the CSS viewport is ~640px wide and only ~360-540px
+   tall, so 90vh is smaller than the body floor alone: the actions were
+   pushed below the fold, and the embedded iframe swallows pointer scrolling
+   over itself, leaving them effectively unreachable. Make the frame a
+   column and turn the body floor into a shrinkable flex basis, then let the
+   iframe fill the body. Desktop is unchanged: the frame is content-sized
+   unless 90vh binds, and the basis is still the original 500px. */
+#pdf-preview-modal .modal-content {
+    display: flex;
+    flex-direction: column;
+}
+
+#pdf-preview-modal .pdf-preview-body {
+    display: flex;
+    flex: 0 1 500px;
+    min-height: 0;
+    margin: var(--space-md) 0;
+}
+
+#pdf-preview-modal .pdf-preview-body iframe {
+    flex: 1 1 auto;
+    height: auto;
+    min-height: 0;
+}
+
 
 /* ==================== Report Modals ==================== */
 #report-message-modal .modal-content,
