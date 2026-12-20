@@ -975,3 +975,29 @@ input[type="range"]:disabled::-moz-range-thumb {
         background: CanvasText;
     }
 }
+
+/* Windows High Contrast / `forced-colors: active`: the range track and both
+   thumbs are painted only by author backgrounds (`--bg-tertiary` /
+   `--accent`, `--text-muted` when disabled). forced-colors collapses every
+   author background to the system Canvas colour, so the 16px thumb vanished
+   into the 6px track and the slider showed neither its value nor that it was
+   interactive. Redraw with system colours: a CanvasText edge keeps the groove
+   visible and a solid CanvasText thumb reads against Canvas; the disabled
+   thumb switches to GrayText so it stays distinct from the enabled one beside
+   the dashed disabled outline. Normal theming is untouched. */
+@media (forced-colors: active) {
+    input[type="range"] {
+        background: Canvas;
+        border: 1px solid CanvasText;
+    }
+
+    input[type="range"]::-webkit-slider-thumb,
+    input[type="range"]::-moz-range-thumb {
+        background: CanvasText;
+    }
+
+    input[type="range"]:disabled::-webkit-slider-thumb,
+    input[type="range"]:disabled::-moz-range-thumb {
+        background: GrayText;
+    }
+}
