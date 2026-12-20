@@ -5,19 +5,71 @@
 
 import { safeDownloadFilename } from '../../../shared/download-filename.js';
 
+// Draft writes are asynchronous (export the workbook bytes, then an IndexedDB
+// put) and can overlap: a debounced edit save, a pagehide/dispose flush, or a
+// reopened viewer for the same draft can all be in flight at once. Without an
+// owner they land in completion order, so a slower, older export overwrites a
+// newer draft with stale bytes (last-writer-wins data loss). Every mount claims
+// a generation for its draft id and only the newest mount may write; within a
+// mount, saves are numbered and chained so two that both look current cannot
+// race inside IndexedDB either.
+const draftWriteOwners = new Map();
+
+function claimDraftOwner(draftId) {
+    const key = String(draftId);
+    const owner = draftWriteOwners.get(key)
+        || { mount: 0, write: 0, chain: Promise.resolve() };
+    owner.mount += 1;
+    owner.write = 0;
+    draftWriteOwners.set(key, owner);
+    return { key, mount: owner.mount };
+}
+
+/** Number this save, or return 0 when a newer mount already owns the draft. */
+function claimDraftWrite(owner) {
+    const entry = draftWriteOwners.get(owner.key);
+    if (!entry || entry.mount !== owner.mount) return 0;
+    entry.write += 1;
+    return entry.write;
+}
+
+/** Run `write` only if this save is still the newest one when its turn comes. */
+function enqueueDraftWrite(owner, writeGeneration, write) {
+    const entry = draftWriteOwners.get(owner.key);
+    if (!entry || entry.mount !== owner.mount || entry.write !== writeGeneration) {
+        return Promise.resolve(false);
+    }
+    const run = entry.chain.catch(() => {}).then(() => {
+        const current = draftWriteOwners.get(owner.key);
+        // Superseded while queued: a newer save (or a reopened viewer) owns
+        // the draft now, and its bytes are at least as fresh as ours.
+        if (!current || current.mount !== owner.mount
+            || current.write !== writeGeneration) {
+            return false;
+        }
+        return write();
+    });
+    entry.chain = run;
+    return run;
+}
+
 export function installPersistence(ctx) {
     const { handle, filename, onResyncFromServer, state, linkedToServer, draftId, draftBaseline, banner, api, live } = ctx;
+    const draftOwner = claimDraftOwner(draftId);
+
     async function autoSave() {
+        const writeGeneration = claimDraftWrite(draftOwner);
+        if (!writeGeneration) return;
         try {
             const { saveDraft } = await import('../local-drafts.js');
             const bytes = await handle.exportBytes();
-            await saveDraft({
+            await enqueueDraftWrite(draftOwner, writeGeneration, () => saveDraft({
                 id: draftId,
                 title: handle.workbook.title || filename || 'Untitled workbook',
                 linked: linkedToServer,
                 bytes,
                 baseline: linkedToServer ? draftBaseline : null,
-            });
+            }));
         } catch (error) {
             console.warn('[PlexiSum] draft auto-save failed:', error);
         }

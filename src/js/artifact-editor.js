@@ -333,8 +333,14 @@ var ArtifactEditor = (function () {
 
     function scheduleAutosave() {
         if (state.saveTimer) clearTimeout(state.saveTimer);
+        // The timer can outlive the artifact that armed it: reopening another
+        // artifact used to leave it pending, so it fired against the reopened
+        // editor and raced that artifact's own first save into a stale-rev 409
+        // (which then overwrites the fresh edit with the server copy).
+        const openGeneration = state.openGeneration;
         state.saveTimer = setTimeout(() => {
             state.saveTimer = null;
+            if (openGeneration !== state.openGeneration) return;
             void autosave();
         }, AUTOSAVE_MS);
     }
@@ -691,6 +697,16 @@ var ArtifactEditor = (function () {
                 window.showToast("Cannot open editor: missing artifact.", "error");
             }
             return;
+        }
+        // A pending debounced save belongs to the artifact being replaced:
+        // flush it now. Clearing the timer alone dropped the last keystrokes,
+        // while letting it fire later saved the reopened artifact. autosave()
+        // captures the outgoing artifact's content and rev synchronously, and
+        // the open-generation guard drops its continuation after the switch.
+        if (state.saveTimer) {
+            clearTimeout(state.saveTimer);
+            state.saveTimer = null;
+            if (!state.readOnly && state.artifactId) void autosave();
         }
         state.artifact = artifact;
         state.artifactId = artifact.id;
