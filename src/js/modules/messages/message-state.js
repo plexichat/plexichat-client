@@ -550,11 +550,21 @@ window.MessageState = window.MessageState || (function() {
             // filing/rendering) to the NEW channel when the server result
             // omitted channel_id, and threw outright if the channel was gone.
             const sendChannelId = AppState.currentChannel.id;
+            // Pin the account too: a same-tab account switch reuses this
+            // module while the POST is in flight, so the result belongs to the
+            // session that issued it. Handing it to handleNewMessage would file
+            // the previous account's message into the new account's state, and
+            // the composer's settle would clear the new account's draft for the
+            // same channel id.
+            const sendAccountScope = currentMessageAccountScope();
 
             let result;
             try {
                 result = await PlexiAPI.sendMessage(sendChannelId, content, replyToId, attachments, embeds, poll);
             } catch (err) {
+                // The account changed while the request was in flight: the
+                // failure (and its toast) belongs to the previous session.
+                if (currentMessageAccountScope() !== sendAccountScope) return null;
                 // A transport failure rejects instead of resolving to an {error}
                 // envelope. The rejection used to escape every caller's `sent ===
                 // null` guard: no path-specific error was announced (only the
@@ -567,6 +577,9 @@ window.MessageState = window.MessageState || (function() {
                 }
                 return null;
             }
+            // The account changed while the POST was in flight: neither the
+            // success handoff nor the error toast may run in the new account.
+            if (currentMessageAccountScope() !== sendAccountScope) return null;
             if (result.error) {
                 if (typeof showToast === 'function') window.showToast("Failed to send message: " + result.error.message, "error");
                 // Explicit failure signal. Resolving with no value made a
