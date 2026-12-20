@@ -34,7 +34,7 @@ import { css } from "@codemirror/lang-css";
 import { oneDark } from "@codemirror/theme-one-dark";
 import { inertDialogSiblings } from "./ui/dialog-inert.js";
 import { setEditorModalHidden } from "./artifact-editor-modal-aria.js";
-import { syncEditorLiveStatus } from "./artifact-editor-live-aria.js";
+import { syncEditorLiveStatus, syncEditorSaveStatus } from "./artifact-editor-live-aria.js";
 
 var ArtifactEditor = (function () {
     "use strict";
@@ -254,7 +254,7 @@ var ArtifactEditor = (function () {
         state.dirty = true;
         const badge = $(MODAL_ID + "-status");
         if (badge) {
-            badge.textContent = "Unsaved changes";
+            syncEditorSaveStatus(badge, "Unsaved changes");
             badge.className = "artifact-editor-status dirty";
         }
     }
@@ -268,7 +268,7 @@ var ArtifactEditor = (function () {
         hideConflictBar();
         const badge = $(MODAL_ID + "-status");
         if (badge) {
-            badge.textContent = "Saved";
+            syncEditorSaveStatus(badge, "Saved");
             badge.className = "artifact-editor-status saved";
         }
     }
@@ -604,7 +604,7 @@ var ArtifactEditor = (function () {
         markLive(actorId);
         const badge = $(MODAL_ID + "-status");
         if (badge) {
-            badge.textContent = "Synced";
+            syncEditorSaveStatus(badge, "Synced");
             badge.className = "artifact-editor-status saved";
         }
     }
@@ -636,7 +636,7 @@ var ArtifactEditor = (function () {
                         <span>Language</span>
                         <select id="${MODAL_ID}-language" class="form-input" aria-label="Language"></select>
                     </label>
-                    <span id="${MODAL_ID}-status" class="artifact-editor-status" role="status" aria-live="polite"></span>
+                    <span id="${MODAL_ID}-status" class="artifact-editor-status" role="status" aria-live="polite" aria-atomic="true"></span>
                     <div class="artifact-editor-toolbar-spacer"></div>
                     <button id="${MODAL_ID}-save" class="btn btn-primary" type="button" aria-keyshortcuts="Control+S Meta+S">
                         <i class="ph ph-floppy-disk"></i> Save
@@ -741,7 +741,7 @@ var ArtifactEditor = (function () {
 
         const badge = $(MODAL_ID + "-status");
         if (badge) {
-            badge.textContent = state.readOnly ? "Read-only" : "Saved";
+            syncEditorSaveStatus(badge, state.readOnly ? "Read-only" : "Saved");
             badge.className = "artifact-editor-status " + (state.readOnly ? "readonly" : "saved");
         }
         const live = $(MODAL_ID + "-live");

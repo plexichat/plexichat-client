@@ -55,8 +55,10 @@ test('clearing the badge removes the stale name but keeps the live region', () =
 
 test('every live-status write path routes through the sync helper', () => {
   const editor = readFileSync(EDITOR_URL, 'utf8');
-  assert.ok(editor.includes('import { syncEditorLiveStatus } from "./artifact-editor-live-aria.js"'),
-    'editor imports the shared sync helper');
+  assert.ok(
+    /import \{[^}]*syncEditorLiveStatus[^}]*\} from "\.\/artifact-editor-live-aria\.js"/.test(editor),
+    'editor imports the shared sync helper',
+  );
   const writes = editor.match(/syncEditorLiveStatus\((?:badge|live),/g) || [];
   assert.ok(writes.length >= 3, 'markLive paint, fade clear and open reset all sync');
   assert.ok(!/badge\.textContent = who/.test(editor), 'no bare paint left in markLive');

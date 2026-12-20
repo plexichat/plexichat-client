@@ -41,3 +41,33 @@ export function syncEditorLiveStatus(badge, value) {
   }
   return true;
 }
+
+/**
+ * Painted save-state copy for the retained #artifact-editor-modal-status
+ * badge ("Unsaved changes" / "Saved" / "Synced" / "Read-only").
+ */
+export function editorSaveStatusText(value) {
+  return typeof value === 'string' ? value : '';
+}
+
+/**
+ * Paint the retained save-status badge and keep its status/live semantics.
+ *
+ * markDirty() runs on every local keystroke and applyRemoteContent() on every
+ * remote op, so the same copy is assigned many times in a row. Assigning
+ * identical text still replaces a live region's text node and re-announces it
+ * (WCAG 4.1.3), so gate the write on a real change. Declare the badge atomic:
+ * the whole save-state line is one message and must be read as a unit.
+ * @returns {boolean} false when no badge node was supplied
+ */
+export function syncEditorSaveStatus(badge, value) {
+  if (!badge) return false;
+  const text = editorSaveStatusText(value);
+  if (badge.textContent !== text) badge.textContent = text;
+  if (typeof badge.setAttribute === 'function') {
+    badge.setAttribute('role', 'status');
+    badge.setAttribute('aria-live', 'polite');
+    badge.setAttribute('aria-atomic', 'true');
+  }
+  return true;
+}
