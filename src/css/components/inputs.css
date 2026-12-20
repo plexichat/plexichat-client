@@ -372,7 +372,12 @@ textarea:read-only {
     background: white;
     border-radius: 50%;
     top: 2px;
-    left: 3px;
+
+    /* Inline-start, not left: under dir=rtl the thumb must rest on the
+       right edge of the track and slide left when checked (see the RTL
+       override after the checked rule), so it always travels toward the
+       inline end instead of overflowing the trailing side. */
+    inset-inline-start: 3px;
 
     /* WCAG 1.4.11: the thumb is the switch's only on/off cue, but white sits
        at ~1.23:1 on the light unchecked track (--bg-tertiary) and 1.8-2.5:1
@@ -406,6 +411,14 @@ textarea:read-only {
 
 .toggle input:checked + .toggle-slider::after {
     transform: translateX(18px);
+}
+
+/* Mirror the knob's slide when the writing direction flips: the thumb rests
+   at the inline-start edge (the right one under RTL), so the checked position
+   is 18px toward the inline end - a negative translateX - instead of the
+   rightward LTR slide. LTR keeps the rule above unchanged. */
+[dir="rtl"] .toggle input:checked + .toggle-slider::after {
+    transform: translateX(-18px);
 }
 
 .toggle input:focus-visible + .toggle-slider {
