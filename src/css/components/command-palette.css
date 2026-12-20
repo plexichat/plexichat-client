@@ -252,7 +252,19 @@
 }
 
 .pcx-command-list {
-    max-height: 320px;
+    /* The combobox listbox (ui/command-palette.js) sits in the shared
+       dialog (panel max-height: 90vh, overflow: hidden; body scrolls) under
+       the search input, so the bare 320px ceiling alone exceeded the 224px
+       a 240px-tall viewport offers between the 8px gutters - and the panel
+       itself (216px at that height) - pushing the last command rows past
+       the panel's clipped edge behind a second, body-level scrollport.
+       Cap the preferred 320px to the viewport minus both gutters (vh
+       fallback, then dvh; the components/context-menu.css treatment, as
+       for .search-suggestions, .mention-autocomplete and
+       .slash-command-menu), keeping overflow-y: auto so every row stays
+       reachable in the list's own scrollport. Tall geometry unchanged. */
+    max-height: min(320px, calc(100vh - 16px));
+    max-height: min(320px, calc(100dvh - 16px));
     overflow-y: auto;
     border-radius: var(--radius);
 }
