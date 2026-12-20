@@ -780,8 +780,17 @@ export function setupComposerListeners() {
           return el;
         })();
         if (uploadStatus) uploadStatus.innerHTML = window.renderInlineLoading(`Uploading ${AppState.pendingAttachments.length} file(s)...`);
-        const results = (await Promise.all(uploadPromises)).filter(
-          (r) => r !== null,
+        const uploadResults = await Promise.all(uploadPromises);
+        // A queued file can be removed while its upload is in flight: the
+        // preview chips stay interactive during a send. The upload list was
+        // snapshotted before the await, so a removed file would otherwise
+        // ride along with the message even though the user cancelled it.
+        // Reconcile with the live queue and keep only files the composer
+        // still holds. A file pasted mid-flight was never in the upload list
+        // and stays queued for the next message either way.
+        const stillQueued = new Set(AppState.pendingAttachments || []);
+        const results = uploadResults.filter(
+          (r) => r !== null && stillQueued.has(r.file),
         );
 
         // The account changed while the uploads were in flight. Sending now
