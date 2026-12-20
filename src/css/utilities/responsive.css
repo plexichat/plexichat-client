@@ -761,6 +761,27 @@ body.settings-page.mobile-layout .backup-codes-grid {
     }
 }
 
+/* ==================== Short viewports: whiteboard toolbar ====================
+   The floating artifact panel is sized to 88vh (92vh below 768px) with a
+   200px floor. On a landscape phone -- or the 320x180 CSS viewport a
+   640x360 window produces at 200% zoom -- the whiteboard's two toolbars
+   wrap onto many rows at the narrow width. They are non-shrinking chrome
+   (features/whiteboard.css `flex-shrink: 0`), so they consumed the whole
+   panel: the stage below collapsed to zero height and the trailing toolbar
+   rows were clipped by the panel's `overflow: hidden` with no scrollport
+   anywhere. The canvas became unreachable and most tools could not be
+   clicked. Keep each toolbar on one horizontally scrollable row while the
+   viewport is short, so every segment stays reachable and the stage keeps
+   the remaining height. The wrapping reflow guard in features/whiteboard.css
+   still applies on taller screens. */
+@media (height <= 480px) {
+    .whiteboard-toolbar {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        overflow-y: hidden;
+    }
+}
+
 /* The mobile settings sidebar slides in over 250ms. That travel is decorative:
    the .open end state carries the meaning, so reduced-motion users get the same
    panel without the motion. Scoped to the sidebar only; normal-motion users
