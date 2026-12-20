@@ -40,21 +40,43 @@ function ruleFor(source, selector) {
     throw new Error(`unbalanced block for ${selector}`);
 }
 
-/** Declaration body of the `@media (forced-colors: active)` block. */
-function forcedColorsBlock(source) {
-    const start = source.indexOf('@media (forced-colors: active)');
-    assert.notEqual(start, -1,
-        'expected a forced-colors media block in plexiscript.css');
-    const open = source.indexOf('{', start);
-    let depth = 0;
-    for (let i = open; i < source.length; i += 1) {
-        if (source[i] === '{') depth += 1;
-        else if (source[i] === '}') {
-            depth -= 1;
-            if (depth === 0) return source.slice(open + 1, i);
+/** Declaration bodies of every `@media (forced-colors: active)` block. */
+function forcedColorsBlocks(source) {
+    const blocks = [];
+    const needle = '@media (forced-colors: active)';
+    let from = 0;
+    for (;;) {
+        const start = source.indexOf(needle, from);
+        if (start === -1) break;
+        const open = source.indexOf('{', start);
+        assert.notEqual(open, -1, 'malformed forced-colors rule');
+        let depth = 0;
+        let end = -1;
+        for (let i = open; i < source.length; i += 1) {
+            if (source[i] === '{') depth += 1;
+            else if (source[i] === '}') {
+                depth -= 1;
+                if (depth === 0) { end = i; break; }
+            }
         }
+        assert.notEqual(end, -1, 'unbalanced forced-colors media block');
+        blocks.push(source.slice(open + 1, end));
+        from = end + 1;
     }
-    throw new Error('unbalanced forced-colors media block');
+    assert.ok(blocks.length > 0,
+        'expected a forced-colors media block in plexiscript.css');
+    return blocks;
+}
+
+/**
+ * The forced-colors block that covers `selector`. plexiscript.css carries
+ * many forced-colors blocks, so matching the first one in the file is not
+ * enough.
+ */
+function forcedColorsBlock(source, selector) {
+    const block = forcedColorsBlocks(source).find((body) => body.includes(selector));
+    assert.ok(block, `expected a forced-colors rule covering ${selector}`);
+    return block;
 }
 
 const selector = '.plexiscript-file-tab.active';
@@ -72,7 +94,7 @@ test('normal-theme active tab is fill+shadow only with no surviving edge', () =>
 });
 
 test('forced-colors redraws the active tab with system colours and a top edge', () => {
-    const block = forcedColorsBlock(css);
+    const block = forcedColorsBlock(css, selector);
 
     assert.equal(block.includes(selector), true,
         `${selector} is covered by the forced-colors rule`);
@@ -87,8 +109,8 @@ test('forced-colors redraws the active tab with system colours and a top edge', 
 });
 
 test('normal theme is unchanged by the forced-colors rule', () => {
-    const mediaIndex = css.indexOf('@media (forced-colors: active)');
     const baseIndex = css.indexOf(`${selector} {`);
+    const mediaIndex = css.indexOf('@media (forced-colors: active)', baseIndex);
     assert.equal(mediaIndex > baseIndex, true,
         'the forced-colors block must come after the base rule');
     assert.equal(
