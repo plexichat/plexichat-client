@@ -40,6 +40,25 @@ let currentUser = null;
 let twoFASecret = null;
 let twoFABackupCodes = null;
 
+/**
+ * Identity of the account that owns this settings form. Captured before an
+ * awaited save and compared when it settles: a same-tab account switch reuses
+ * this module, so a continuation from the previous account must not write the
+ * new account's gateway presence or its persisted status. Returns '' when no
+ * identity is known, so anonymous callers still settle normally.
+ * @returns {string}
+ */
+function accountScope() {
+    try {
+        const state = globalThis.AppState || globalThis.window?.AppState;
+        const marker = globalThis.localStorage?.getItem?.('plexichat-active-user-id');
+        const id = state?.currentUser?.id ?? currentUser?.id ?? marker;
+        return id == null ? '' : String(id);
+    } catch {
+        return '';
+    }
+}
+
 async function loadUser() {
     try {
         const result = await PlexiAPI.getMe(false);
@@ -316,6 +335,10 @@ async function handleStatusSubmit(e) {
     const customEmoji = document.getElementById('custom-emoji')?.value.trim();
     const customStatusExpiry = document.getElementById('custom-status-expiry')?.value || null;
     const status = document.getElementById('presence-status')?.value || 'online';
+    // Pin the form's owner before the request: the continuation below updates
+    // the gateway and the stored preference, both shared by whichever account
+    // is signed in when it settles.
+    const ownerAccountId = accountScope();
 
     // A missing input is null ("leave unchanged"); an empty input is ''
     // ("clear"). Collapsing both to null made clearing a custom status a
@@ -326,6 +349,11 @@ async function handleStatusSubmit(e) {
         customEmoji ?? null,
         customStatusExpiry
     );
+
+    // The account changed while the save was in flight: the gateway socket and
+    // the stored status now belong to the new account, so drop the
+    // continuation instead of applying the previous account's choice.
+    if (ownerAccountId !== accountScope()) return;
 
     if (result.error) {
         window.showToast('Failed to update status: ' + result.error.message, 'error');
@@ -360,8 +388,12 @@ async function handlePresenceSubmit(e) {
 
     const status = document.getElementById('presence-status')?.value;
     if (!status) return;
+    // Same owner pin as handleStatusSubmit.
+    const ownerAccountId = accountScope();
 
     const result = await PlexiAPI.updatePresence(status);
+
+    if (ownerAccountId !== accountScope()) return;
 
     if (result.error) {
         window.showToast('Failed to update presence: ' + result.error.message, 'error');
