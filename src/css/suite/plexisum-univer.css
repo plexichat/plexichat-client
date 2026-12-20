@@ -442,10 +442,28 @@
 /* WCAG 1.4.1 - the highlighted formula suggestion shared the exact hover
    fill, so the active option was marked by hue alone while every option kept
    its own label. Pin an inset left bar as a shape cue: currentColor maps to
-   the themed ink, so it survives greyscale and forced-colors. The original
-   colour token and the hover state are untouched. */
+   the themed ink, so it survives greyscale. forced-colors strips the bar
+   (box-shadow is forced to none), so the system-colour fallback below covers
+   that mode. The original colour token and the hover state are untouched. */
 .plexisum-formula-suggest-item[aria-selected='true'] {
     box-shadow: inset 3px 0 0 currentcolor;
+}
+
+/* Windows High Contrast / `forced-colors: active`: the arrow-key-highlighted
+   suggestion is marked only by an author background and the inset box-shadow
+   bar above. forced-colors collapses the fill to Canvas and forces
+   box-shadow to none, so the active option becomes visually identical to
+   every sibling while Enter still inserts it. Redraw it with the
+   Highlight / HighlightText system pair plus a CanvasText edge; the -2px
+   offset keeps the outline inside the row so the list's overflow-y
+   scrollport cannot clip it. Normal themes keep their tokens untouched. */
+@media (forced-colors: active) {
+    .plexisum-formula-suggest-item[aria-selected='true'] {
+        background: Highlight;
+        color: HighlightText;
+        outline: 2px solid CanvasText;
+        outline-offset: -2px;
+    }
 }
 
 .plexisum-name-box {
