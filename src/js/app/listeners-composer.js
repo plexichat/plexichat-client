@@ -803,6 +803,18 @@ export function setupComposerListeners() {
           return;
         }
 
+        // The channel changed while the uploads were in flight. The files
+        // above were uploaded under the channel that owned this draft, and
+        // sendMessage below routes to AppState.currentChannel at call time:
+        // continuing would post this channel's text and files into the new
+        // channel. Drop the continuation and keep the queue (and the saved
+        // draft) so nothing the user picked is lost; they can send it from
+        // wherever they are now.
+        if (String(currentDraftChannelId() ?? "") !== String(sendDraftChannelId ?? "")) {
+          uploadStatus?.remove();
+          return;
+        }
+
         if (results.length === 0) {
           // Every upload was refused. Keep the draft and the file queue so the
           // user can retry without re-picking the files.
