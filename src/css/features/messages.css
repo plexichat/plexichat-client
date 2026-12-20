@@ -130,7 +130,7 @@
   color: var(--text-muted);
   font-size: var(--text-xs);
   line-height: var(--leading-snug);
-  text-align: left;
+  text-align: start;
 }
 
 .message-system:hover .message-system-inner {
@@ -462,7 +462,7 @@ body.hide-timestamps:not(.mobile-layout) .message:focus-visible .message-hover-t
 /* Hover timestamp for compact mode - STRICTLY HIDDEN UNLESS HOVERED */
 .message-hover-timestamp {
   width: 100%;
-  text-align: right;
+  text-align: end;
   font-size: var(--text-2xs);
   color: var(--text-muted);
   opacity: 0 !important;
@@ -636,7 +636,7 @@ body.compact-mode .message-avatar {
   margin-bottom: 4px;
   font-size: var(--text-xs);
   font-family: inherit;
-  text-align: left;
+  text-align: start;
   color: var(--text-muted);
   cursor: pointer;
 
@@ -781,7 +781,7 @@ body.compact-mode .message-avatar {
 .message-actions {
   display: none;
   position: absolute;
-  right: 16px;
+  inset-inline-end: 16px;
   top: -14px;
   background: var(--bg-elevated);
   border-radius: var(--sq);
@@ -1402,7 +1402,7 @@ body.compact-mode .message-avatar {
 
 .poll-option-button {
   width: 100%;
-  text-align: left;
+  text-align: start;
   color: var(--text-primary);
   font-size: var(--text-sm);
 }
@@ -1859,7 +1859,7 @@ body.compact-mode .message-avatar {
   border: none;
   background: transparent;
   color: var(--text-primary);
-  text-align: left;
+  text-align: start;
   padding: 8px 10px;
   border-radius: 8px;
   cursor: pointer;
@@ -2434,7 +2434,7 @@ body.compact-mode .message-avatar {
 .jump-to-last-read-btn {
   position: absolute;
   bottom: 60px;
-  right: 16px;
+  inset-inline-end: 16px;
   z-index: 100;
   background: var(--bg-secondary);
   border: 1px solid var(--border);
