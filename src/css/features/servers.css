@@ -737,6 +737,7 @@
    forced to CanvasText on the Highlight fill here. */
 @media (forced-colors: active) {
     .server-settings-tabs button.active,
+    .server-settings-nav .settings-tab.active,
     .server-settings-nav .settings-tab.danger.active,
     .server-settings-nav .settings-tab.danger.active:hover,
     .settings-tab.active,
