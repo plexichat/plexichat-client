@@ -8,7 +8,8 @@
  * Telemetry entries are flushed to /telemetry/response-times, so a credential-
  * bearing path must never enter the buffer. Mirror the API layer's
  * safeLogEndpoint() rule: strip query/fragment and mask the token segment of
- * /webhooks/{id}/{token} and /features/push/tokens/{token} (CWE-532).
+ * /webhooks/{id}/{token}, /features/push/tokens/{token} and the invite
+ * capability code at /channels/invites/{code} (CWE-532).
  * @param {string} endpoint
  * @returns {string}
  */
@@ -18,7 +19,8 @@ function safeTelemetryEndpoint(endpoint) {
     const path = cut === -1 ? raw : raw.slice(0, cut);
     return path
         .replace(/^(\/webhooks\/[^/]+\/)[^/]+/, '$1[REDACTED]')
-        .replace(/^(\/features\/push\/tokens\/)[^/]+/, '$1[REDACTED]');
+        .replace(/^(\/features\/push\/tokens\/)[^/]+/, '$1[REDACTED]')
+        .replace(/^(\/channels\/invites\/).*/, '$1[REDACTED]');
 }
 
 var PlexiTelemetry = window.PlexiTelemetry || {

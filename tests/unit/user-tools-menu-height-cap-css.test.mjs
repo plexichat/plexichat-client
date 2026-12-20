@@ -3,7 +3,8 @@
  * internally on short/narrow viewports.
  *
  * `.user-tools-menu` is `position: absolute; bottom: calc(100% + 8px);
- * right: 12px` above the user panel at the bottom of the sidebar. Two caps
+ * inset-inline-end: 12px` (the right edge in LTR) above the user panel at the
+ * bottom of the sidebar. Two caps
  * were missing, the same pair fixed for `.suite-settings-menu`:
  *
  *   - Width: the bare `min-width: 210px` defeated the earlier
@@ -66,7 +67,7 @@ const border = pxIn(menu, 'border');
 const menuPadY = pxIn(menu, 'padding');
 const menuGap = pxIn(menu, 'gap');
 const itemPadY = pxIn(menuItem, 'padding');
-const rightInset = Number(menu.match(/right:\s*([0-9.]+)px\s*;/)[1]);
+const endInset = Number(menu.match(/inset-inline-end:\s*([0-9.]+)px\s*;/)[1]);
 
 const itemFontMatch = menuItem.match(/font-size:\s*([0-9.]+)rem\s*;/);
 assert.ok(itemFontMatch, 'menu items carry a rem font-size');
@@ -97,7 +98,7 @@ test('non-vacuity: the uncapped user tools menu overflows short and narrow viewp
     assert.equal(menuPadY, 6, 'menu padding');
     assert.equal(menuGap, 2, 'menu row gap');
     assert.equal(itemPadY, 9, 'item vertical padding');
-    assert.equal(rightInset, 12, 'right anchor inset');
+    assert.equal(endInset, 12, 'inline-end anchor inset');
     assert.equal(minWidthPx, 210, 'preferred min-width floor');
     // Lower bound on the menu height: 5 rows at 19.5px text line box + 2x9px
     // row padding (the icon glyph can only make rows taller), the 2px gaps
@@ -113,17 +114,18 @@ test('non-vacuity: the uncapped user tools menu overflows short and narrow viewp
     assert.ok(floor > 180 - 2 * 8,
         'uncapped menu floor 209.5px exceeds the 164px a 180px viewport offers');
     // Width: min-width wins over max-width, so below a 226px viewport the
-    // bare 210px floor forced the full 210px used width. Right-anchored at
-    // 12px, the left edge sat at 180 - 12 - 210 = -42px on a 180px viewport.
+    // bare 210px floor forced the full 210px used width. Anchored 12px from
+    // the inline end (right in LTR), the far edge sat at 180 - 12 - 210 = -42px
+    // on a 180px viewport.
     assert.ok(minWidthPx > 180 - 16, '210px floor exceeds the 164px a 180px viewport offers');
-    assert.equal(180 - rightInset - minWidthPx, -42,
-        'the uncapped menu left edge was 42px off a 180px viewport');
+    assert.equal(180 - endInset - minWidthPx, -42,
+        'the uncapped menu far edge was 42px off a 180px viewport');
 });
 
 test('the user tools menu is capped to the viewport on both axes', () => {
     assert.match(menu, /position:\s*absolute\s*;/, 'menu stays absolutely positioned');
     assert.match(menu, /bottom:\s*calc\(100%\s*\+\s*8px\)\s*;/, 'above-panel anchor is unchanged');
-    assert.match(menu, /right:\s*12px\s*;/, 'right anchor is unchanged');
+    assert.match(menu, /inset-inline-end:\s*12px\s*;/, 'inline-end anchor is unchanged');
     assert.match(
         menu,
         /min-width:\s*min\(210px,\s*calc\(100vw\s*-\s*16px\)\)\s*;/,
@@ -165,12 +167,12 @@ test('scalar geometry: capped menus fit short and narrow viewports', () => {
         assert.ok(cap <= viewportH - 16,
             `at ${viewportH}px tall the capped menu height fits between the insets`);
     }
-    // The capped width (min(210px, 100vw - 16px)) right-anchored at 12px
-    // keeps the left edge on screen: 180 - 12 - 164 = 4px.
+    // The capped width (min(210px, 100vw - 16px)) anchored 12px from the
+    // inline end keeps the far edge on screen: 180 - 12 - 164 = 4px.
     for (const viewportW of [180, 226, 320]) {
         const cap = Math.min(minWidthPx, viewportW - 16);
-        assert.ok(viewportW - rightInset - cap >= 0,
-            `at ${viewportW}px wide the capped menu left edge lands inside the viewport`);
+        assert.ok(viewportW - endInset - cap >= 0,
+            `at ${viewportW}px wide the capped menu far edge lands inside the viewport`);
     }
     // Tall/wide viewports: the caps are viewport-relative, so a 900px
     // window offers 884px - above the floored menu, i.e. unchanged there.

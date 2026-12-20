@@ -363,9 +363,6 @@
 }
 
 /* ==================== Emoji Management ==================== */
-.emoji-management {
-    padding: var(--space-md);
-}
 
 .emoji-upload-zone {
     border: 2px dashed var(--border);
@@ -388,38 +385,6 @@
     grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
     gap: 12px;
     margin-top: var(--space-md);
-}
-
-.emoji-list-item {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    padding: 12px;
-    background: var(--bg-tertiary);
-    border-radius: var(--sq-sm);
-    corner-shape: var(--corner-smoothing);
-    cursor: pointer;
-    transition: var(--transition);
-}
-
-.emoji-list-item:hover {
-    background: var(--bg-hover);
-}
-
-.emoji-list-item img {
-    width: 48px;
-    height: 48px;
-    object-fit: contain;
-    margin-bottom: var(--space-sm);
-}
-
-.emoji-list-item .emoji-name {
-    font-size: var(--text-2xs);
-    color: var(--text-secondary);
-    text-overflow: ellipsis;
-    overflow: hidden;
-    white-space: nowrap;
-    max-width: 100%;
 }
 
 /* ==================== Sticker Picker Overrides ==================== */

@@ -98,12 +98,6 @@
     height: 100dvh;
 }
 
-.settings-layout {
-    display: flex;
-    gap: var(--space-lg);
-    min-height: 400px;
-}
-
 /* ==================== Server Settings Layout ==================== */
 .server-settings-layout {
     display: flex;

@@ -38,37 +38,91 @@ const inputs = read('src/css/components/inputs.css');
 
 const stripComments = (source) => source.replace(/\/\*[\s\S]*?\*\//g, '');
 
-/** All brace-balanced declaration bodies for one exact selector prelude. */
-function bodiesFor(source, selector) {
+/**
+ * Every rule whose selector list contains `selector`, in source order, with
+ * the at-rule context it lives in (`''` at the top level).
+ *
+ * The previous helper searched for the literal `${selector} {`. That misses a
+ * selector written in a comma group - `.plexiscript-quick-open-row.active` is
+ * deliberately redrawn in a grouped forced-colors rule - and it can match a
+ * longer descendant selector that merely ends with the same compound. Either
+ * miss lets a second rule hide from the merge guard. Splitting the prelude on
+ * commas and recording the enclosing at-rules keeps the count honest and lets
+ * the guard classify an occurrence instead of stripping media blocks.
+ */
+function rulesFor(source, selector) {
   const plain = stripComments(source);
-  const marker = `${selector} {`;
-  const bodies = [];
-  let from = 0;
-  while (from < plain.length) {
-    const at = plain.indexOf(marker, from);
-    if (at === -1) break;
-    const open = at + marker.length - 1;
-    let depth = 0;
+  const rules = [];
+  const atRules = [];
+  let start = 0;
+  for (let i = 0; i < plain.length; i += 1) {
+    const ch = plain[i];
+    if (ch === '}') { atRules.pop(); start = i + 1; continue; }
+    if (ch !== '{') {
+      if (ch === ';') start = i + 1;
+      continue;
+    }
+    const prelude = plain.slice(start, i).trim().replace(/\s+/g, ' ');
+    start = i + 1;
+    if (prelude.startsWith('@')) { atRules.push(prelude); continue; }
+    const selectors = prelude.split(',').map((s) => s.trim().replace(/\s+/g, ' '));
+    let depth = 1;
     let end = -1;
-    for (let i = open; i < plain.length; i += 1) {
-      if (plain[i] === '{') depth += 1;
-      else if (plain[i] === '}') {
+    for (let j = i + 1; j < plain.length; j += 1) {
+      if (plain[j] === '{') depth += 1;
+      else if (plain[j] === '}') {
         depth -= 1;
-        if (depth === 0) { end = i; break; }
+        if (depth === 0) { end = j; break; }
       }
     }
-    assert.notEqual(end, -1, `unbalanced block for ${selector}`);
-    bodies.push(plain.slice(open + 1, end));
-    from = end + 1;
+    assert.notEqual(end, -1, `unbalanced block for ${prelude}`);
+    if (selectors.includes(selector)) {
+      rules.push({ context: atRules.join(' >> '), body: plain.slice(i + 1, end) });
+    }
+    i = end;
+    start = end + 1;
   }
-  return bodies;
+  return rules;
 }
 
+const inForcedColors = (rule) => rule.context.includes('@media (forced-colors: active)');
+
+/**
+ * The one top-level rule for `selector`. Any further occurrence must be a
+ * deliberate forced-colors redraw (see artifact-editor-active-line-css and
+ * forced-colors-artifact-editor-active-line-css); a duplicate hidden in some
+ * other at-rule is still reported.
+ */
 function bodyFor(source, selector) {
-  const bodies = bodiesFor(source, selector);
-  assert.equal(bodies.length, 1, `expected exactly one ${selector} rule, found ${bodies.length}`);
-  return bodies[0];
+  const rules = rulesFor(source, selector);
+  const base = rules.filter((rule) => rule.context === '');
+  assert.equal(base.length, 1,
+    `expected exactly one top-level ${selector} rule, found ${base.length}`);
+  for (const rule of rules.filter((r) => r.context !== '')) {
+    assert.ok(inForcedColors(rule),
+      `${selector} is re-declared outside forced-colors: ${rule.context}`);
+  }
+  return base[0].body;
 }
+
+test('the merge guard attributes grouped, nested and media-scoped rules (self-test)', () => {
+  const synthetic = [
+    '.a { color: red; }',
+    '.a { color: blue; }',
+    '.x .a { color: black; }',
+    '@media (width <= 480px) { .a { color: green; } }',
+    '@media (forced-colors: active) { .a, .b { outline: 1px solid CanvasText; } }',
+  ].join('\n');
+  const rules = rulesFor(synthetic, '.a');
+  assert.equal(rules.filter((rule) => rule.context === '').length, 2,
+    'both top-level duplicates are counted despite the later media blocks');
+  assert.equal(rules.filter((rule) => rule.context === '@media (width <= 480px)').length, 1,
+    'a width media re-declaration is not merged into the base count');
+  assert.equal(rules.filter(inForcedColors).length, 1,
+    'a grouped forced-colors redraw is attributed to forced-colors');
+  assert.equal(rules.length, 4,
+    'the descendant .x .a rule is not mistaken for .a');
+});
 
 test('artifact-editor state inks are declared once, with the token winning', () => {
   for (const [selector, token, fallback] of [
@@ -100,9 +154,13 @@ test('artifact-editor section headers and explanatory comments survive', () => {
   ]) {
     assert.ok(artifact.includes(fragment), `comment kept: ${fragment}`);
   }
-  assert.ok(bodiesFor(artifact, '.artifact-editor-body .cm-activeLine').length === 1,
-    'active-line rule intact');
-  assert.ok(bodiesFor(artifact, '.artifact-editor-status.readonly').length === 1,
+  const activeLine = rulesFor(artifact, '.artifact-editor-body .cm-activeLine');
+  assert.equal(activeLine.filter((rule) => rule.context === '').length, 1,
+    'active-line base rule intact');
+  assert.equal(activeLine.filter(inForcedColors).length, 1,
+    'the forced-colors redraw still covers the active line');
+  assert.equal(activeLine.length, 2, 'no unclassified re-declaration of the active line');
+  assert.equal(rulesFor(artifact, '.artifact-editor-status.readonly').filter((rule) => rule.context === '').length, 1,
     'readonly rule intact');
 });
 
@@ -120,9 +178,14 @@ test('quick-open row is declared once and keeps its gapped flex line', () => {
   }
   assert.ok(plexiscript.includes('The recency-aware Quick Open palette'),
     'flex-line rationale comment kept');
-  assert.ok(bodiesFor(plexiscript, '.qo-name').length === 1);
-  assert.ok(bodiesFor(plexiscript, '.qo-recent-badge').length === 1);
-  assert.ok(bodiesFor(plexiscript, '.plexiscript-quick-open-row.active').length === 1);
+  bodyFor(plexiscript, '.qo-name');
+  bodyFor(plexiscript, '.qo-recent-badge');
+  const activeRow = rulesFor(plexiscript, '.plexiscript-quick-open-row.active');
+  assert.equal(activeRow.filter((rule) => rule.context === '').length, 1,
+    'one base active-row rule');
+  assert.equal(activeRow.filter(inForcedColors).length, 1,
+    'the grouped forced-colors redraw is attributed to forced-colors, not merged away');
+  assert.equal(activeRow.length, 2, 'no unclassified re-declaration of the active row');
 });
 
 test('PlexiStash drop announcer uses the sibling visually-hidden pattern', () => {

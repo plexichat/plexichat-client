@@ -5,7 +5,7 @@
  */
 
 import { escapeHtml, sanitizeCssColor, setSafeInnerHtml, stripDangerousMarkup, sanitizeMessageHtml } from './message-sanitize.js';
-import { JOIN_BUTTON_LABELS, runJoinRequest, applyDeadInviteParking, getSharedInviteProbe, isDeadInviteParked, parkDeadInvite } from '../servers/join-button-feedback.js';
+import { JOIN_BUTTON_LABELS, decodeInviteText, runJoinRequest, applyDeadInviteParking, getSharedInviteProbe, isDeadInviteParked, normalizeInviteCode, parkDeadInvite } from '../servers/join-button-feedback.js';
 import { describeInviteError, isDefinitiveInviteRefusal } from '../servers/invite-error.js';
 import { bindOpenServerButtons } from './server-invite-actions.js';
 import { pollOptionTabStop } from './poll-roving-tabindex.js';
@@ -288,32 +288,29 @@ const MessageParser = {
             // Invisible format chars (bidi marks/controls, soft hyphen,
             // ZWSP inserted by a soft line break inside the "/invite/"
             // segment or the code itself) never occur in a token_urlsafe
-            // code; strip the Cf category before the gate/extraction or
-            // the probe looks up a code that never existed. Mirrors the
-            // \p{Cf} strip in normalizeInviteCode.
-            const urlWithoutFormat = url.replace(/\p{Cf}/gu, '');
-            if (urlWithoutFormat.includes('/invite/')) {
+            // code: decodeInviteText strips the Cf category before the
+            // gate/extraction or the probe looks up a code that never
+            // existed. It also decodes the HTML entities renderMarkdown()
+            // leaves in the URL token, so the "/invite/" slashes themselves
+            // can arrive encoded ("https://host/invite&#x2F;CODE"): gate on
+            // the same decoded view normalizeInviteCode matches instead of a
+            // raw substring, or the message never reaches the normalizer
+            // while every other surface reads the same link as CODE.
+            const inviteText = decodeInviteText(url);
+            if (inviteText.includes('/invite/')) {
                 // The URL token is a greedy [^\s<"']+ match, so sentence
                 // punctuation and wrappers ride along: ".../invite/CODE1.",
                 // "(.../invite/CODE1)", ".../invite/CODE1/" and markdown
-                // "[join](.../invite/CODE1)". Invite codes are alphanumeric
-                // (the QR scanners capture exactly that charset), so strip
-                // the trailing punctuation/slash/closers or the probe looks
-                // up a code that never existed and the preview stays blank.
-                // One combined pass per edge keeps the slash in the same
-                // class, so interleaved "CODE1./" cannot strand the period,
-                // and backtick/star/tilde/underscore/angle wrappers (code
-                // spans, emphasis, <autolinks>) strip with the sentence
-                // punctuation. The leading pass mirrors the trailing one
-                // (".CODE1.", "_CODE1_"), or the embed's invite_code stays
-                // punctuated even though the probe normalizes it away.
-                // Typographic quotes / zero-width wrappers copied with
-                // the link (\u201c.../invite/CODE1\u201d) ride the same
-                // class, for the same reason.
-                // Mirrors normalizeInviteCode in join-button-feedback.js.
-                const inviteCode = urlWithoutFormat.split('/invite/').pop().split(/[?#]/)[0]
-                    .replace(/^[\s/.,!?;:'")\]}>*`~_<([{\u2018\u2019\u201c\u201d\u00ab\u00bb\u200b-\u200d\u2060]+/, '')
-                    .replace(/[\s/.,!?;:'")\]}>*`~_<([{\u2018\u2019\u201c\u201d\u00ab\u00bb\u200b-\u200d\u2060]+$/, '');
+                // "[join](.../invite/CODE1)". The shared normalizer already
+                // owns exactly this policy -- both edge strips (sentence
+                // punctuation, slash, markdown/typographic/zero-width
+                // wrappers), the /invite/ prefix, the whitespace cut and the
+                // query/fragment cut -- so delegate instead of keeping a
+                // second copy that can drift: a query carrying its own
+                // "/invite/" target (".../invite/CODE1?next=/invite/CODE2")
+                // used to split to the query's CODE2 here while the QR
+                // capture took CODE1.
+                const inviteCode = normalizeInviteCode(inviteText);
                 if (inviteCode && inviteCode.length >= 4) {
                     const placeholderId = `invite-embed-${Math.random().toString(36).substr(2, 9)}`;
                     setTimeout(() => this.autoRenderInviteEmbed(placeholderId, inviteCode), 0);

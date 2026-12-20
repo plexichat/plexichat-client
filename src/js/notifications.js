@@ -420,6 +420,13 @@ var NotificationManager = window.NotificationManager || {
         if (this._loading) {
             await this._loading;
         }
+        // The signed-in account can change while the request below is in
+        // flight. The feed, badge and storage key are module-level state
+        // shared by the whole tab, so capture the owner now and drop this
+        // continuation once it changed: otherwise the previous account's
+        // page is merged into (and persisted under) the new account. A load
+        // queued for the new account runs after this one and starts clean.
+        const owner = syncNotificationFeedOwner();
         this._loading = (async () => {
             // Only seed from storage when there is nothing in memory.
             // `_loadLocal()` REPLACES the feed, and the storage key is
@@ -437,6 +444,9 @@ var NotificationManager = window.NotificationManager || {
             if (typeof PlexiAPI !== 'undefined' && PlexiAPI.baseUrl) {
                 try {
                     const result = await PlexiAPI.request('GET', '/users/@me/notifications?limit=50');
+                    // Account switched while the page was in flight: the rows
+                    // belong to the previous account, so never merge them.
+                    if (owner !== syncNotificationFeedOwner()) return;
                     if (!result.error) feedResult = result;
                     else this._loadFailed = true;
                     if (!result.error && Array.isArray(result.notifications)) {
@@ -463,8 +473,9 @@ var NotificationManager = window.NotificationManager || {
                     // A failed fetch must not be painted as "No notifications
                     // yet": that claims the user is all caught up when the
                     // request never completed. renderNotifications() shows a
-                    // retryable error state while this flag is set.
-                    this._loadFailed = true;
+                    // retryable error state while this flag is set. Only the
+                    // still-current account may be told its load failed.
+                    if (owner === syncNotificationFeedOwner()) this._loadFailed = true;
                     console.warn('Failed to load server notifications:', err);
                 }
             }
@@ -853,6 +864,10 @@ var NotificationManager = window.NotificationManager || {
     },
     
     async markRead(notificationId) {
+        // The feed is reused across same-tab account switches. Capture its
+        // owner before the round-trip so a response that lands after a switch
+        // cannot decrement the new account's unread count or repaint its feed.
+        const owner = syncNotificationFeedOwner();
         const notif = this.notifications.find(n => String(n.id) === String(notificationId));
         // The server row is confirmed before the local flag flips.
         // PlexiAPI.request *resolves* with ``{error}`` rather than throwing,
@@ -878,6 +893,8 @@ var NotificationManager = window.NotificationManager || {
                 return;
             }
         }
+        // Drop the outcome once the feed belongs to a different account.
+        if (owner !== syncNotificationFeedOwner()) return;
         if (notif && !notif.read) {
             notif.read = true;
             this.unreadCount = Math.max(0, this.unreadCount - 1);
@@ -893,6 +910,10 @@ var NotificationManager = window.NotificationManager || {
         // button gives no visual acknowledgement until it settles. Collapse
         // concurrent calls and expose an in-progress state for the duration.
         if (this._markingAllRead) return;
+        // Capture the feed owner before the write: the read-all request was
+        // sent for this account, so its response must not clear the rows,
+        // badge or storage mirror of an account that signed in meanwhile.
+        const owner = syncNotificationFeedOwner();
         this._markingAllRead = true;
         const btn = document.getElementById('mark-all-read-btn');
         if (btn) {
@@ -922,6 +943,9 @@ var NotificationManager = window.NotificationManager || {
                 this.showInAppNotification('Failed to mark all notifications as read', 'error');
                 return;
             }
+            // The signed-in account changed while the request was in flight:
+            // the new account's rows were never marked read on the server.
+            if (owner !== syncNotificationFeedOwner()) return;
             this.notifications.forEach(n => n.read = true);
             this.unreadCount = 0;
             this._saveLocal();

@@ -163,42 +163,6 @@
   font-family: 'JetBrains Mono', 'Fira Code', ui-monospace, monospace;
 }
 
-/* ==================== Editor Wrap ==================== */
-.plexiscript-editor-wrap {
-  display: flex;
-  flex-direction: row;
-  flex: 1;
-  overflow: hidden;
-  min-height: 0;
-}
-
-/* ==================== Gutter (Line Numbers) ==================== */
-.plexiscript-gutter {
-  width: 44px;
-  min-width: 44px;
-  background: #0f172a;
-
-  /* Fixed #0f172a fill in every theme, so the ink must be fixed too:
-     --text-muted is oklch(45%) in the light theme (~2.4:1 here), while
-     oklch(78%) clears AA (~8.9:1). Same pattern as the commit/debug/
-     stash rows on the #0f172a fills below. */
-  color: oklch(78% 0 0deg);
-  text-align: right;
-  padding: 8px 8px 8px 0;
-  user-select: none;
-  overflow: hidden;
-  border-right: 1px solid var(--bg-tertiary);
-  flex-shrink: 0;
-}
-
-.plexiscript-line-num {
-  line-height: 1.5;
-  font-size: 0.8125rem;
-  font-family: 'JetBrains Mono', 'Fira Code', ui-monospace, monospace;
-  padding-right: 4px;
-  color: oklch(78% 0 0deg);
-}
-
 /* ==================== Editor ==================== */
 .plexiscript-editor {
   flex: 1;
@@ -301,24 +265,6 @@
   background: var(--border-strong);
 }
 
-/* ==================== Syntax Highlighting ==================== */
-.syn-keyword {
-  color: var(--accent);
-}
-
-.syn-string {
-  color: #10b981;
-}
-
-.syn-comment {
-  color: var(--text-muted);
-  font-style: italic;
-}
-
-.syn-number {
-  color: var(--warning);
-}
-
 /* ==================== Status Bar ==================== */
 .plexiscript-statusbar {
   display: flex;
@@ -387,10 +333,6 @@
   border-bottom: 1px solid var(--bg-tertiary);
   user-select: none;
 }
-
-.plexiscript-terminal-filters { display: flex; align-items: center; gap: 6px; flex: 1; justify-content: flex-end; }
-.plexiscript-terminal-filter { background: var(--bg-primary); color: var(--text-primary); border: 1px solid var(--bg-tertiary); border-radius: 3px; font-size: var(--text-2xs); padding: 2px 4px; }
-.plexiscript-terminal-filter[type="text"] { width: 160px; }
 
 .plexiscript-terminal-out {
   flex: 1;
@@ -464,6 +406,21 @@
   background: var(--accent-soft, rgb(99 102 241 / 0.2));
   box-shadow: inset 3px 0 0 var(--accent, #6366f1);
   color: var(--text-primary);
+}
+
+/* Windows High Contrast / `forced-colors: active`: the keyboard-active
+   completion row is marked only with the author `--accent-soft` fill and the
+   inset box-shadow bar above. forced-colors collapses the fill to Canvas and
+   forces box-shadow to none, so the suggestion the arrow keys landed on looks
+   identical to every sibling even though it is the one a click inserts.
+   Redraw it with a
+   Highlight outline; the -2px offset keeps the edge inside the row so the
+   popup's overflow-y scrollport cannot clip it. Normal themes are untouched. */
+@media (forced-colors: active) {
+  .plexiscript-completion-item.active {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
 }
 
 /* ==================== Hover docs tooltip ==================== */
@@ -606,6 +563,20 @@
    dragged file, so the reorder target stays visible while hovering mid-drag. */
 .plexiscript-file-tab.drop-target {
   box-shadow: inset 3px 0 0 var(--accent);
+}
+
+/* Windows High Contrast / `forced-colors: active`: the drop target is marked
+   only by the inset accent box-shadow above, and forced-colors forces every
+   box-shadow to `none` - mid-drag the receiving tab then looked identical to
+   all its siblings. Redraw the edge as a dashed CanvasText outline (the same
+   shape cue the PlexiSuite launcher and PlexiSum sheet-tab drop targets
+   already use), which survives forced-colors; the normal-theme accent bar is
+   untouched. */
+@media (forced-colors: active) {
+  .plexiscript-file-tab.drop-target {
+    outline: 2px dashed CanvasText;
+    outline-offset: -2px;
+  }
 }
 
 .plexiscript-file-tab-close {
@@ -850,8 +821,7 @@
   margin: 0 0 6px;
   font-size: var(--text-2xs);
 
-  /* Fixed #0f172a column fill (see .plexiscript-gutter): light-theme
-     --text-muted was ~2.4:1 here. */
+  /* Fixed #0f172a column fill: light-theme --text-muted was ~2.4:1 here. */
   color: oklch(78% 0 0deg);
 }
 
@@ -1099,6 +1069,80 @@
   }
 }
 
+/* Windows High Contrast / `forced-colors: active`: the CodeMirror
+   active line in the main editor (editor.js _plexiscriptTheme, fed by
+   highlightActiveLine()/highlightActiveLineGutter()) is marked only
+   with a 10% accent wash on `.cm-activeLine` and `.cm-activeLineGutter`.
+   forced-colors collapses that wash to Canvas, so the cursor line and
+   its gutter number become indistinguishable from every other line --
+   the same collapse the debug-gutter redraw above fixed for the
+   paused line. Redraw both with an inset 1px CanvasText outline (the
+   debug-gutter edge treatment). Deliberately no Highlight fill: the
+   syntax token spans inside the line carry their own ink, which
+   forced-colors maps to CanvasText, so a Highlight fill would strand
+   them on an illegible pair; the outline keeps the legible
+   Canvas/CanvasText pair and marks the line by shape alone. Normal
+   theming is untouched (CodeMirror still injects its wash). */
+@media (forced-colors: active) {
+  .plexiscript-editor .cm-activeLine {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+
+  .plexiscript-editor .cm-activeLineGutter {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+}
+
+/* Windows High Contrast / `forced-colors: active`: the CodeMirror
+   selection in the PlexiScript editors (editor.js and split-view-ui.js both
+   enable drawSelection()) is painted as `.cm-selectionBackground`
+   rectangles with an author background from CodeMirror's base theme.
+   forced-colors collapses every author background to Canvas, so a selected
+   range becomes indistinguishable from unselected text -- the same
+   collapse the active-line redraw above fixed for the cursor line. Redraw
+   the rectangles with an inset 1px CanvasText outline (the active-line
+   edge treatment). Deliberately no Highlight fill: the selected text keeps
+   its own syntax ink, which forced-colors maps to CanvasText, so a
+   Highlight fill would strand it on an illegible pair; the outline marks
+   the range by shape alone. The caret needs no rule: `.cm-cursor` is a
+   border, and forced-colors maps that border to CanvasText. Normal theming
+   is untouched (CodeMirror still paints its selection wash). */
+@media (forced-colors: active) {
+  .plexiscript-editor .cm-selectionBackground {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+}
+
+/* Windows High Contrast / `forced-colors: active`: the CodeMirror
+   bracket matching in the PlexiScript editors (editor.js and
+   split-view-ui.js both enable bracketMatching()) is marked only with a
+   translucent background on `.cm-matchingBracket` / `.cm-nonmatchingBracket`
+   from CodeMirror's base theme. forced-colors collapses every author
+   background to Canvas, so the matched pair reads like ordinary
+   punctuation -- the same collapse the active-line and selection redraws
+   above fixed. Redraw both with an inset CanvasText outline (the
+   active-line edge treatment). Deliberately no Highlight fill: the
+   bracket glyph keeps its own syntax ink, which forced-colors maps to
+   CanvasText, so a Highlight fill would strand it on an illegible pair;
+   the outline marks the bracket by shape alone. The non-matching
+   (unbalanced) bracket keeps a thicker outline so the error state stays
+   distinguishable. Normal theming is untouched (CodeMirror still paints
+   its bracket fills). */
+@media (forced-colors: active) {
+  .plexiscript-editor .cm-matchingBracket {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+
+  .plexiscript-editor .cm-nonmatchingBracket {
+    outline: 2px solid CanvasText;
+    outline-offset: -2px;
+  }
+}
+
 
 /* The debug workbench watch strip (debug-workbench.js renderWatchStrip)
    marks a failed evaluation with the .has-error state on .ps-wb-watch-row,
@@ -1147,11 +1191,6 @@
   .plexiscript-tb-select {
     max-width: 80px;
     font-size: var(--text-2xs);
-  }
-
-  .plexiscript-gutter {
-    width: 32px;
-    min-width: 32px;
   }
 
   .plexiscript-statusbar {
@@ -1236,6 +1275,24 @@
   box-shadow: inset 3px 0 0 var(--accent, #6366f1);
   color: var(--text-primary);
 }
+
+/* Windows High Contrast / `forced-colors: active`: the keyboard-active
+   quick-open row is marked only with the author `--accent-soft` fill and the
+   inset box-shadow bar above. forced-colors collapses the fill to Canvas and
+   forces box-shadow to none, so the row the arrow keys landed on looks
+   identical to every sibling while Enter still opens the file. Redraw it with
+   a Highlight outline; the -2px offset keeps the edge inside the row so the
+   list scrollport cannot clip it. Both quick-open implementations mirror the
+   active row onto aria-selected, so redraw that hook too. Normal themes are
+   untouched. */
+@media (forced-colors: active) {
+  .plexiscript-quick-open-row.active,
+  .plexiscript-quick-open-row[aria-selected='true'] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
 .plexiscript-quick-open-empty { padding: 12px; color: var(--text-muted); font-size: var(--text-xs); text-align: center; }
 .plexiscript-quick-open-hint { padding: 6px 10px; border-top: 1px solid var(--bg-tertiary); color: var(--text-muted); font-size: var(--text-2xs); }
 
@@ -1263,6 +1320,36 @@
 
 .plexiscript-split .plexiscript-split-pane {
   display: flex;
+}
+
+/* Pane head row (split-view-ui.js buildPaneElement()): the label span and
+   the close button are appended one after another with no whitespace text
+   node between them, and this head had no CSS rule anywhere, so the close
+   button rendered flush-touching the label -- unlike the sibling
+   .plexiscript-split-head strip below, a flex row with a 4px gap. Lay the
+   head out as a flex row with the same gap. */
+.plexiscript-split-pane-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* The head row is a flex line now, but its two children are still
+   unconstrained: the label span holds a file name (one unbreakable word), so
+   its min-content width is the whole name and it cannot shrink -- a long name
+   pushes the close button past the pane edge instead of truncating -- while
+   the close button itself is a shrinkable flex item. Mirror the quick-open
+   row treatment above: let the label truncate with an ellipsis and keep the
+   close control at its intrinsic size. */
+.plexiscript-split-pane-label {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.plexiscript-split-pane-close {
+  flex: 0 0 auto;
 }
 
 .plexiscript-split .plexiscript-editor-main {

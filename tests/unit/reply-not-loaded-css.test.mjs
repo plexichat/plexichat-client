@@ -75,6 +75,6 @@ test('already-fixed surfaces remain intact', () => {
     assert.match(ruleBody(CSS, '.attachment-audio .audio-info audio'), /flex:\s*0 0 100%\s*;/, 'audio player wrap fix preserved');
     assert.match(ruleBody(CSS, '.message-embed-suppressed-note'), /color:\s*var\(--text-muted\)\s*;/, 'suppressed note fix preserved');
     // Reply link affordances this fix builds on.
-    assert.match(ruleBody(CSS, '.message-reply-ref'), /border-left:\s*2px solid var\(--accent\)\s*;/, 'reply link accent bar preserved');
+    assert.match(ruleBody(CSS, '.message-reply-ref'), /border-(?:left|inline-start):\s*2px solid var\(--accent\)\s*;/, 'reply link accent bar preserved');
     assert.match(ruleBody(CSS, '.reply-preview'), /font-style:\s*italic\b/, 'real quote preview stays italic');
 });

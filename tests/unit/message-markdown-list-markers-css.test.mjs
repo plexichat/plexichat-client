@@ -77,6 +77,6 @@ test('the marker fix is scoped to message content and keeps the indent', () => {
     );
     const indent = /\.message-text ul,\s*\.message-text ol\s*\{([^}]*)\}/.exec(shared);
     assert.ok(indent, 'expected the shared markdown list spacing rule');
-    assert.match(indent[1], /padding-left:\s*22px\s*;/, 'list indentation is unchanged');
+    assert.match(indent[1], /padding-inline-start:\s*22px\s*;/, 'list indentation is unchanged and follows the writing direction');
     assert.doesNotMatch(indent[1], /list-style:\s*none\s*;/, 'the shared rule must not disable markers');
 });

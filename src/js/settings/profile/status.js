@@ -8,6 +8,28 @@ import { writeLocalSetting } from '../storage.js';
 import { PlexiAPI } from '../../api.js';
 
 /**
+ * Identity of the account that owns this tab's settings form. Captured when an
+ * awaited save starts and compared when it settles: a same-tab account switch
+ * reuses this module, so a continuation from the previous account must not
+ * write the new account's gateway presence or its persisted status.
+ * The settings page keeps its identity in settings/state.js, the main app in
+ * AppState, and the reconciled marker covers a fresh boot; all are consulted
+ * so the guard works on either page. Returns '' when no identity is known, so
+ * anonymous callers still settle normally.
+ * @returns {string}
+ */
+function accountScope() {
+    try {
+        const state = globalThis.AppState || globalThis.window?.AppState;
+        const marker = globalThis.localStorage?.getItem?.('plexichat-active-user-id');
+        const id = state?.currentUser?.id ?? currentUser?.id ?? marker;
+        return id == null ? '' : String(id);
+    } catch {
+        return '';
+    }
+}
+
+/**
  * Handles the custom status form submission
  * @param {Event} e - Submit event
  * @async
@@ -34,6 +56,10 @@ export async function handleStatusSubmit(e) {
     const customEmoji = document.getElementById('custom-emoji')?.value.trim();
     const customStatusExpiry = document.getElementById('custom-status-expiry')?.value || null;
     const status = document.getElementById('presence-status')?.value || 'online';
+    // Pin the form's owner before the request: the continuation below updates
+    // the gateway and the stored preference, both shared by whichever account
+    // is signed in when it settles.
+    const ownerAccountId = accountScope();
 
     try {
         // A missing input is null ("leave unchanged"); an empty input is ''
@@ -45,6 +71,12 @@ export async function handleStatusSubmit(e) {
             customEmoji ?? null,
             customStatusExpiry
         );
+        // The account changed while the save was in flight. The request itself
+        // was sent with the previous account's credentials, but the gateway
+        // socket and the stored status now belong to the new account: applying
+        // this continuation would set the new account's presence to the old
+        // one's choice (and leak its custom status text). Drop it.
+        if (ownerAccountId !== accountScope()) return;
         if (result.error) {
             window.showToast('Failed to update status: ' + result.error.message, 'error');
             return;
@@ -67,6 +99,10 @@ export async function handleStatusSubmit(e) {
 
         window.showToast('Status updated!', 'success');
     } catch (err) {
+        // A failure from the previous account's request is not the new
+        // account's problem either: its toast would be attributed to a save
+        // this account never made.
+        if (ownerAccountId !== accountScope()) return;
         // PlexiAPI.request throws on a network/fetch failure (it only resolves
         // with `{error}` for HTTP responses). Without this catch a dropped
         // connection left the user with no feedback at all.
@@ -106,8 +142,13 @@ export async function handlePresenceSubmit(e) {
     }
     form?.setAttribute?.('aria-busy', 'true');
 
+    // Same owner pin as handleStatusSubmit: the presence write and the stored
+    // preference must not land on an account that did not submit this form.
+    const ownerAccountId = accountScope();
+
     try {
         const result = await PlexiAPI.updatePresence(status);
+        if (ownerAccountId !== accountScope()) return;
         if (result.error) {
             window.showToast('Failed to update presence: ' + result.error.message, 'error');
             return;
@@ -124,6 +165,7 @@ export async function handlePresenceSubmit(e) {
 
         window.showToast('Presence updated! This will be your default status when connected.', 'success');
     } catch (err) {
+        if (ownerAccountId !== accountScope()) return;
         // Mirror handleStatusSubmit: a thrown network error must not vanish
         // with an unhandled rejection and no visible feedback.
         window.showToast('Failed to update presence: ' + (err?.message || String(err)), 'error');

@@ -21,6 +21,7 @@ import { redactInviteCodeForLog } from './invite-qr-log.js';
 import {
     JOIN_NETWORK_ERROR_MESSAGE,
     deadInviteParkingMessage,
+    decodeInviteText,
     isDeadInviteParked,
     normalizeInviteCode,
     parkDeadInvite,
@@ -186,20 +187,31 @@ const ServerQRScanner = {
     handleQRCode(data) {
         const statusEl = document.getElementById('server-qr-scanner-status');
         const errorEl = document.getElementById('server-qr-scanner-error');
-        
+
+        // The payload is a capability URL: read it through the shared
+        // decoded view before it is logged or parsed. The raw form hides an
+        // escaped code from the log redactor (which masks a literal
+        // /invite/ run) and splits it for the capture below.
+        data = decodeInviteText(data);
+
         console.log('Server QR Code detected:', redactInviteCodeForLog(data));
-        
+
         // Check if it's a valid invite URL. Codes are token_urlsafe
         // ([A-Za-z0-9_-]): an alphanumeric-only capture truncated the
         // code at its first '-'/'_', redeeming a nonexistent prefix and
         // bypassing the dead-invite park keyed by the full code. The
         // capture likewise stopped at an invisible format char inside
-        // the segment (or failed outright on a leading one), so take
-        // the whole post-/invite/ run, drop the Cf category (never in
-        // a urlsafe code), and route it through normalizeInviteCode
-        // like every other surface.
-        const inviteMatch = String(data ?? '').replace(/\p{Cf}/gu, '')
-            .match(/\/invite\/([^\s/?#]+)/);
+        // the segment (or failed outright on a leading one), so read the
+        // whole post-/invite/ run through the shared decoded view --
+        // decodeInviteText drops the Cf category, markdown escapes and
+        // HTML entities -- and route it through normalizeInviteCode like
+        // every other surface. The raw capture used to run first and
+        // redeem a fragment of an escaped URL (".../invite&#x2F;CODE"
+        // matched nothing, "CO&#8203;DE" became "CO&" at the entity's own
+        // "#", "CODE&amp;ref=x" a parameter suffix). '&' ends the capture
+        // like the normalizer's query cut; no token_urlsafe code
+        // contains it.
+        const inviteMatch = data.match(/\/invite\/([^\s/?#&]+)/);
         const inviteCode = inviteMatch ? normalizeInviteCode(inviteMatch[1]) : '';
         if (inviteCode) {
 

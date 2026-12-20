@@ -28,18 +28,36 @@ export function uploadQueueCountLabel(done, total) {
 /**
  * Repaint the retained upload-count node from one pair of counts, keeping its
  * accessible name and live-region semantics in sync with the visible text.
- * @returns {boolean} false when no node was supplied
+ *
+ * The node is a polite live region, and every queue transition (add, start,
+ * cancel, retry, done, failed) calls this helper. Assigning identical text
+ * still replaces the region's text node, which makes assistive tech
+ * re-announce the same count (WCAG 4.1.3) - so only write when the painted
+ * text or one of the live attributes actually changes.
+ * @returns {boolean} true when the node was (re)painted, false when it was
+ *   absent or already showed these counts
  */
 export function syncUploadQueueCount(node, done, total) {
   if (!node) return false;
   const d = normalizeUploadCount(done);
   const t = normalizeUploadCount(total);
-  node.textContent = t ? `${d} of ${t}` : '';
-  if (typeof node.setAttribute === 'function') {
-    node.setAttribute('role', 'status');
-    node.setAttribute('aria-live', 'polite');
-    node.setAttribute('aria-atomic', 'true');
-    node.setAttribute('aria-label', uploadQueueCountLabel(d, t));
+  const text = t ? `${d} of ${t}` : '';
+  const attrs = {
+    'role': 'status',
+    'aria-live': 'polite',
+    'aria-atomic': 'true',
+    'aria-label': uploadQueueCountLabel(d, t),
+  };
+  const canName = typeof node.setAttribute === 'function';
+  const textChanged = node.textContent !== text;
+  const attrsChanged = canName && (
+    typeof node.getAttribute !== 'function'
+    || Object.entries(attrs).some(([name, value]) => node.getAttribute(name) !== value)
+  );
+  if (!textChanged && !attrsChanged) return false;
+  if (textChanged) node.textContent = text;
+  if (canName) {
+    for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, value);
   }
   return true;
 }

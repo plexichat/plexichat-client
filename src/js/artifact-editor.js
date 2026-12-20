@@ -34,7 +34,7 @@ import { css } from "@codemirror/lang-css";
 import { oneDark } from "@codemirror/theme-one-dark";
 import { inertDialogSiblings } from "./ui/dialog-inert.js";
 import { setEditorModalHidden } from "./artifact-editor-modal-aria.js";
-import { syncEditorLiveStatus } from "./artifact-editor-live-aria.js";
+import { syncEditorLiveStatus, syncEditorSaveStatus } from "./artifact-editor-live-aria.js";
 
 var ArtifactEditor = (function () {
     "use strict";
@@ -73,6 +73,12 @@ var ArtifactEditor = (function () {
         subscribed: false,
         applyingRemote: false,
         closed: true,
+        // Bumped on every open. An autosave captures it before awaiting the
+        // REST write and only commits its broadcast/markSaved while it still
+        // matches, so a save from a closed artifact cannot land in a reopened
+        // editor (broadcasting the old payload under the new artifact id and
+        // clearing the reopened artifact's dirty flag).
+        openGeneration: 0,
         // Unsaved editor text stashed when a 409 conflict discards it, so the
         // user can recover their version via the "Copy my version" action
         // instead of losing it silently to last-write-wins.
@@ -248,7 +254,7 @@ var ArtifactEditor = (function () {
         state.dirty = true;
         const badge = $(MODAL_ID + "-status");
         if (badge) {
-            badge.textContent = "Unsaved changes";
+            syncEditorSaveStatus(badge, "Unsaved changes");
             badge.className = "artifact-editor-status dirty";
         }
     }
@@ -262,7 +268,7 @@ var ArtifactEditor = (function () {
         hideConflictBar();
         const badge = $(MODAL_ID + "-status");
         if (badge) {
-            badge.textContent = "Saved";
+            syncEditorSaveStatus(badge, "Saved");
             badge.className = "artifact-editor-status saved";
         }
     }
@@ -327,14 +333,26 @@ var ArtifactEditor = (function () {
 
     function scheduleAutosave() {
         if (state.saveTimer) clearTimeout(state.saveTimer);
+        // The timer can outlive the artifact that armed it: reopening another
+        // artifact used to leave it pending, so it fired against the reopened
+        // editor and raced that artifact's own first save into a stale-rev 409
+        // (which then overwrites the fresh edit with the server copy).
+        const openGeneration = state.openGeneration;
         state.saveTimer = setTimeout(() => {
             state.saveTimer = null;
+            if (openGeneration !== state.openGeneration) return;
             void autosave();
         }, AUTOSAVE_MS);
     }
 
     async function autosave() {
         if (state.readOnly || !state.artifactId) return;
+        // A save can outlive the artifact that started it: closeEditor()
+        // flushes it without awaiting, and another artifact can be opened
+        // before the REST write returns. Capture the open generation so the
+        // continuation only commits to the editor instance it serialized
+        // instead of the reopened one.
+        const openGeneration = state.openGeneration;
         const content = currentContent();
         const nextRev = state.rev + 1;
         const payload = {
@@ -364,6 +382,11 @@ var ArtifactEditor = (function () {
                 // with 409 instead of silently clobbering it.
                 rev: state.rev,
             });
+            // The editor was reopened while the write was in flight: the
+            // response belongs to the artifact that started the save, not to
+            // the one now on screen. Drop the continuation (the write itself
+            // already persisted the old artifact's text).
+            if (openGeneration !== state.openGeneration) return;
             if (res && res.error) {
                 if (Number(res.error.code) === 409) {
                     // Rev guard: a newer revision is already persisted, so our
@@ -371,6 +394,10 @@ var ArtifactEditor = (function () {
                     // of retrying a stale rev forever.
                     try {
                         const fresh = await window.PlexiAPI.getArtifact(state.artifactId);
+                        // A reopen during the refetch makes the fetched
+                        // revision belong to the old artifact; applying it
+                        // would overwrite the reopened editor's content/rev.
+                        if (openGeneration !== state.openGeneration) return;
                         const freshArtifact = fresh && (fresh.artifact || fresh);
                         const freshRev = freshArtifact ? artifactRev(freshArtifact) : 0;
                         if (freshArtifact && freshRev >= nextRev) {
@@ -520,8 +547,13 @@ var ArtifactEditor = (function () {
         // If a later autosave already committed past the rejected op, our
         // local state is ahead of it - nothing to re-base.
         if (rejectedRev < state.rev) return;
+        // The refetch below can outlive this editor instance: reopening
+        // another artifact while it is in flight must not let the old
+        // artifact's committed revision overwrite the reopened one.
+        const openGeneration = state.openGeneration;
         try {
             const fresh = await window.PlexiAPI.getArtifact(state.artifactId);
+            if (openGeneration !== state.openGeneration) return;
             const freshArtifact = fresh && (fresh.artifact || fresh);
             if (!freshArtifact) return;
             const freshRev = artifactRev(freshArtifact);
@@ -572,7 +604,7 @@ var ArtifactEditor = (function () {
         markLive(actorId);
         const badge = $(MODAL_ID + "-status");
         if (badge) {
-            badge.textContent = "Synced";
+            syncEditorSaveStatus(badge, "Synced");
             badge.className = "artifact-editor-status saved";
         }
     }
@@ -604,7 +636,7 @@ var ArtifactEditor = (function () {
                         <span>Language</span>
                         <select id="${MODAL_ID}-language" class="form-input" aria-label="Language"></select>
                     </label>
-                    <span id="${MODAL_ID}-status" class="artifact-editor-status" role="status" aria-live="polite"></span>
+                    <span id="${MODAL_ID}-status" class="artifact-editor-status" role="status" aria-live="polite" aria-atomic="true"></span>
                     <div class="artifact-editor-toolbar-spacer"></div>
                     <button id="${MODAL_ID}-save" class="btn btn-primary" type="button" aria-keyshortcuts="Control+S Meta+S">
                         <i class="ph ph-floppy-disk"></i> Save
@@ -666,11 +698,26 @@ var ArtifactEditor = (function () {
             }
             return;
         }
+        // A pending debounced save belongs to the artifact being replaced:
+        // flush it now. Clearing the timer alone dropped the last keystrokes,
+        // while letting it fire later saved the reopened artifact. autosave()
+        // captures the outgoing artifact's content and rev synchronously, and
+        // the open-generation guard drops its continuation after the switch.
+        if (state.saveTimer) {
+            clearTimeout(state.saveTimer);
+            state.saveTimer = null;
+            if (!state.readOnly && state.artifactId) void autosave();
+        }
         state.artifact = artifact;
         state.artifactId = artifact.id;
         state.readOnly = !canEdit(artifact);
         state.language = detectLanguage(artifact);
         state.closed = false;
+        // A reopen is a new editor generation: a save still in flight for the
+        // previous artifact must not broadcast its payload here or clear this
+        // artifact's dirty flag. The reopened artifact also has nothing
+        // unsaved yet.
+        state.openGeneration = (state.openGeneration || 0) + 1;
         state.dirty = false;
         state.saveTimer = null;
         state.conflictCopy = null;
@@ -694,7 +741,7 @@ var ArtifactEditor = (function () {
 
         const badge = $(MODAL_ID + "-status");
         if (badge) {
-            badge.textContent = state.readOnly ? "Read-only" : "Saved";
+            syncEditorSaveStatus(badge, state.readOnly ? "Read-only" : "Saved");
             badge.className = "artifact-editor-status " + (state.readOnly ? "readonly" : "saved");
         }
         const live = $(MODAL_ID + "-live");

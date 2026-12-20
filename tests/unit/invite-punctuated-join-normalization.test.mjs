@@ -40,6 +40,40 @@
 // one). The whole Unicode Cf category -- which no token_urlsafe code
 // contains anywhere -- is now stripped in normalizeInviteCode, the
 // message-parser extractor and both QR scanners.
+//
+// Recheck4: after the Cf strip, whitespace *inside* the segment was still
+// kept by normalizeInviteCode while the other two extractors ended the
+// code there -- the QR capture is [^\s/?#]+ and the message URL token is
+// [^\s<"']+. So a link pasted with its surrounding sentence ("Join
+// https://.../invite/CODE1 now", a deep link carrying the same) was
+// probed/redeemed as "CODE1 now" and refused, and a soft-wrapped code keyed
+// differently from the QR/preview form of the same payload. The normalized
+// code now ends at the first whitespace; whitespace is not joined out
+// because a break inside a code and prose after one are indistinguishable,
+// and cutting is the only choice that never turns a valid code invalid.
+//
+// Recheck5: the whitespace cut ran *after* the trailing edge strip, so
+// punctuation glued to the code before the prose survived the cut:
+// "https://.../invite/deadCode1, and join us" normalized to "deadCode1,"
+// (the comma was no longer at the string end once the sentence followed),
+// and the join modal / deep link probed and redeemed that punctuated
+// nonexistent code. The QR capture and the message URL token end at
+// whitespace by construction and then strip their own trailing edge, so
+// they already used "deadCode1" for the same payload. The trailing strip
+// now runs on the whitespace-delimited segment.
+//
+// Recheck6 (the mirror): prose *before* the code. The leading edge needs no
+// second pass -- the whitespace cut keeps a prefix of the string, so the
+// segment's front is the string's front, already stripped, and the greedy
+// /invite/ prefix match owns any prose or punctuation ahead of the link
+// ("join us at .../invite/CODE", "(.../invite/CODE)"). What the greedy match
+// got wrong is a query carrying its own /invite/ target:
+// "https://.../invite/CODE1?next=/invite/CODE2" normalized to CODE2 -- a
+// code that only exists in the query -- while the QR capture, which takes
+// the first /invite/, scanned CODE1. The query/fragment is now cut after
+// the first /invite/ run, and the message-parser URL token delegates to
+// normalizeInviteCode instead of keeping a second copy that drifted the
+// same way.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Window } from 'happy-dom';
@@ -122,6 +156,28 @@ test('normalizeInviteCode strips interleaved punctuation/slash and markdown wrap
         ['dead\ufeffCode1', 'deadCode1'],
         ['https://plexichat.app/invite/dead\u200bCode1', 'deadCode1'],
         ['https://plexichat.app/inv\u200bite/deadCode1', 'deadCode1'],
+        // A code ends at whitespace, the one boundary every other
+        // extractor already enforced (QR capture, message URL token).
+        ['https://plexichat.app/invite/deadCode1 and join us', 'deadCode1'],
+        ['https://plexichat.app/invite/deadCode1\nnext line', 'deadCode1'],
+        ['https://plexichat.app/invite/deadCode1\u00a0and more', 'deadCode1'],
+        ['deadCode1\tmore', 'deadCode1'],
+        // Punctuation glued to the code before the prose is still only the
+        // segment's trailing edge once the sentence is gone.
+        ['https://plexichat.app/invite/deadCode1, and join us', 'deadCode1'],
+        ['https://plexichat.app/invite/deadCode1., and join us', 'deadCode1'],
+        ['https://plexichat.app/invite/deadCode1) and join us', 'deadCode1'],
+        ['deadCode1). and more', 'deadCode1'],
+        // The mirror: prose and punctuation ahead of the code are the
+        // prefix match's job, and it strips them all.
+        ['join us at https://plexichat.app/invite/deadCode1', 'deadCode1'],
+        ['join us at https://plexichat.app/invite/(deadCode1)', 'deadCode1'],
+        ['(https://plexichat.app/invite/deadCode1)', 'deadCode1'],
+        // ...but a query is prose, not a second invite path: the code in
+        // "/invite/" before the [?#] wins over one the query carries.
+        ['https://plexichat.app/invite/deadCode1?next=/invite/deadCode2', 'deadCode1'],
+        ['https://plexichat.app/invite/deadCode1#/invite/deadCode2', 'deadCode1'],
+        ['join us at https://plexichat.app/invite/deadCode1?next=/invite/deadCode2', 'deadCode1'],
         ['deadCode1', 'deadCode1'],
     ];
     for (const [input, expected] of cases) {
@@ -155,6 +211,10 @@ test('interleaved and wrapped forms share the bare code dead-invite park', () =>
         ]) {
             assert.equal(isDeadInviteParked(form), true, `parked form ${JSON.stringify(form)}`);
         }
+        assert.equal(isDeadInviteParked('https://plexichat.app/invite/deadCode1 and join us'), true,
+            'a prose suffix after the code still hits the bare park');
+        assert.equal(isDeadInviteParked('https://plexichat.app/invite/deadCode1, and join us'), true,
+            'punctuation glued before the prose suffix still hits the bare park');
         assert.equal(isDeadInviteParked('freshCode2./'), false, 'punctuation alone never parks a fresh code');
     } finally {
         resetDeadInviteParking();
@@ -183,6 +243,10 @@ test('a bare invite link with interleaved trailing punctuation still previews', 
             'join https://plexichat.app/invite/_CODE1234_ today',
             'join https://plexichat.app/invite/CODE1234\u201d today',
             'join https://plexichat.app/invite/\u201cCODE1234\u201d today',
+            'join https://plexichat.app/invite/CODE1234, today',
+            'join https://plexichat.app/invite/CODE1234?next=/invite/OTHER5678',
+            'join us at https://plexichat.app/invite/CODE1234',
+            '(https://plexichat.app/invite/CODE1234)',
             'join https://plexichat.app/invite/CODE1234\u200b today',
             'join https://plexichat.app/invite/CODE1234\u200f today',
             'join https://plexichat.app/invite/CO\u200bDE1234 today',
@@ -226,6 +290,22 @@ for (const [label, handleInviteCode] of [
             await handleInviteCode('https://plexichat.example/invite/CODE9./');
             assert.deepEqual(probes, ['CODE9'], 'probe uses the bare code');
             assert.deepEqual(redeems, ['CODE9'], 'redeem uses the bare code');
+            // A deep link carrying a link embedded in text must stop at the
+            // whitespace, exactly as the in-message URL token does.
+            await handleInviteCode('https://plexichat.example/invite/CODE9 and more text');
+            assert.deepEqual(probes, ['CODE9', 'CODE9'], 'a prose suffix does not ride into the probe');
+            assert.deepEqual(redeems, ['CODE9', 'CODE9'], 'a prose suffix does not ride into the redeem');
+            // Punctuation glued to the code before the prose must not ride
+            // in either: the QR capture and the message URL token strip
+            // their trailing edge after ending at the whitespace.
+            await handleInviteCode('https://plexichat.example/invite/CODE9, and more text');
+            assert.deepEqual(probes, ['CODE9', 'CODE9', 'CODE9'], 'a punctuated prose suffix does not ride into the probe');
+            assert.deepEqual(redeems, ['CODE9', 'CODE9', 'CODE9'], 'a punctuated prose suffix does not ride into the redeem');
+            // The mirror: prose before the code. A query may carry its own
+            // /invite/ target, but it is prose -- the path's code is the invite.
+            await handleInviteCode('https://plexichat.example/invite/CODE9?next=/invite/OTHER9');
+            assert.deepEqual(probes, ['CODE9', 'CODE9', 'CODE9', 'CODE9'], 'a query /invite/ target does not win the probe');
+            assert.deepEqual(redeems, ['CODE9', 'CODE9', 'CODE9', 'CODE9'], 'a query /invite/ target does not win the redeem');
         } finally {
             resetDeadInviteParking();
         }

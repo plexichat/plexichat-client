@@ -32,6 +32,12 @@ import {
 
 const PREFETCH_QUEUE = [];
 let _prefetchRunning = false;
+// Monotonic token for the newest selectChannel() call. A channel not in
+// AppState.channels is fetched with an await before the switch commits; rapid
+// switching can start several of those concurrently, and without this the
+// slowest response would repaint the outgoing channel (draft, title, URL)
+// over the channel the user actually selected last.
+let _selectionGeneration = 0;
 
 async function _runPrefetchQueue() {
     if (_prefetchRunning) return;
@@ -67,6 +73,9 @@ function _queuePrefetch(channelIds) {
 
 async function selectChannel(channelId) {
     window._lastSelectedChannel = channelId;
+    // Claim the newest selection. A slower getChannel() for an earlier click
+    // must not commit after a later switch already painted its channel.
+    const selectionGeneration = ++_selectionGeneration;
     // Capture the activating control before the rail is re-rendered.
     // Only an explicit rail click/key press hands focus to the
     // composer; deep links, popstate and auto-select must not.
@@ -101,6 +110,10 @@ async function selectChannel(channelId) {
 
     if (!channel) {
         const result = await PlexiAPI.getChannel(channelId);
+        // A newer selectChannel() landed while this fetch was in flight: it
+        // already repainted the composer/title/URL for its channel, so this
+        // continuation must not overwrite them with the abandoned one.
+        if (selectionGeneration !== _selectionGeneration) return;
         if (result.error) {
             window.showToast('Failed to load channel', 'error');
             return;

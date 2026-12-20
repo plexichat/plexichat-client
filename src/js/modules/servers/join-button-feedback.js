@@ -28,6 +28,164 @@ export const JOIN_BUTTON_LABELS = Object.freeze({
 // reports the same reason for a request that never got a response.
 export const JOIN_NETWORK_ERROR_MESSAGE = INVITE_ERROR_MESSAGES.network;
 
+// Named entities that ride on an escaped invite value. escapeHtml()
+// emits only these five (plus their numeric twins), so decoding them can
+// never touch a token_urlsafe code -- the alphabet is [A-Za-z0-9_-] and
+// an entity always starts with '&'.
+const INVITE_HTML_ENTITIES = Object.freeze({
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+});
+
+// A decoded '&' can start another entity, so entity decoding is iterated to
+// a fixed point. The bound keeps a hostile "&amp;amp;..." run linear: each
+// pass is O(n) and only a chain of '&' entities can feed the next one, so
+// four passes cover every realistic source (a message token already carries
+// one escape layer from renderMarkdown() on top of a doubly-encoded paste)
+// without letting one long chain cost quadratic time.
+const INVITE_ENTITY_DECODE_PASSES = 4;
+
+/**
+ * Decode the HTML entities an invite value picks up on its way to the
+ * normalizer: named (&amp; &lt; &gt; &quot; &apos;) and numeric decimal /
+ * hex (&#x2F; &#47; &#x3E; &#96; &#x27; ...), case-insensitively. Iterated
+ * to a fixed point (bounded, see INVITE_ENTITY_DECODE_PASSES): renderMarkdown()
+ * escapes raw text, so an entity typed in a message arrives nested one level
+ * deeper than the same paste, and a source that was already double-encoded
+ * nests again. Unknown entities and code points outside the Unicode range
+ * are left verbatim.
+ *
+ * @param {string} value
+ * @returns {string}
+ */
+function decodeInviteHtmlEntities(value) {
+  let decoded = value;
+  for (let pass = 0; pass < INVITE_ENTITY_DECODE_PASSES; pass += 1) {
+    const next = decoded.replace(
+      /&(?:#(\d+)|#x([0-9a-f]+)|(amp|lt|gt|quot|apos));/gi,
+      (match, decimal, hex, name) => {
+        if (name) return INVITE_HTML_ENTITIES[name.toLowerCase()];
+        const codePoint = decimal ? parseInt(decimal, 10) : parseInt(hex, 16);
+        return codePoint > 0 && codePoint <= 0x10ffff ? String.fromCodePoint(codePoint) : match;
+      },
+    );
+    if (next === decoded) break;
+    decoded = next;
+  }
+  return decoded;
+}
+
+/**
+ * Drop markdown backslash escapes from an invite value: a link copied out
+ * of markdown source arrives as "https:\/\/host\/invite\/CODE" (and a code
+ * with an escaped '_' or '-' as "CODE\_1234"), and the in-message URL
+ * token may carry the same escapes because a sender escaped punctuation by
+ * hand. No token_urlsafe code contains a backslash, so removing the escape
+ * for ASCII punctuation only ever restores the intended code or URL.
+ *
+ * @param {string} value
+ * @returns {string}
+ */
+function unescapeInviteMarkdown(value) {
+  return value.replace(/\\([!-/:-@[-`{-~])/g, '$1');
+}
+
+/**
+ * The fully decoded view of an invite value: format characters stripped,
+ * markdown backslash escapes dropped, HTML entities decoded -- then the two
+ * strips applied again, because decoding can spell what they remove
+ * ("&#8203;" is a zero-width space, "&#92;/" is an escaped slash). No
+ * token_urlsafe code contains a format character or a backslash, so this
+ * only ever restores the intended code or URL.
+ *
+ * normalizeInviteCode() matches against this view, and the message parser
+ * gates on it too. The parser used to test the still-escaped URL token for a
+ * literal "/invite/" before delegating, so a token whose slashes were
+ * entity-encoded ("https://host/invite&#x2F;CODE") never reached the
+ * normalizer even though every other surface read the same link as CODE.
+ *
+ * @param {unknown} value
+ * @returns {string}
+ */
+export function decodeInviteText(value) {
+  let text = String(value ?? '').replace(/\p{Cf}/gu, '');
+  text = unescapeInviteMarkdown(text);
+  text = decodeInviteHtmlEntities(text);
+  text = text.replace(/\p{Cf}/gu, '');
+  return unescapeInviteMarkdown(text);
+}
+
+// The invite path marker and the characters that end a path run: a
+// query/fragment/parameter separator, or whitespace (which ends the URL
+// token altogether). Shared with cutInviteQueryAndFragment below.
+const INVITE_PATH_MARKER = '/invite/';
+const INVITE_PATH_STOP = /[?#&\s]/g;
+
+/**
+ * Cut an invite value at the first query/fragment/parameter separator that
+ * follows an /invite/ path run, keeping everything before it (the same
+ * semantics the single backtracking regex
+ * /(\/invite\/[^\s?#&]*)[?#&][\s\S]*$/ had).
+ *
+ * Linear by construction: indexOf jumps to the next /invite/ occurrence and
+ * the stop regex scans each whitespace-delimited segment at most once. A
+ * whitespace hit skips the whole segment -- every /invite/ inside it has its
+ * run end at that same whitespace, so none can reach a separator. The old
+ * regex retried the non-separator run from every /invite/ start, which was
+ * quadratic: a paste of 40k "/invite/" runs (~320 KB, no separator) took
+ * ~39 s; this scan is ~1 ms.
+ *
+ * @param {string} text
+ * @returns {string}
+ */
+function cutInviteQueryAndFragment(text) {
+  let from = 0;
+  for (;;) {
+    const markerAt = text.indexOf(INVITE_PATH_MARKER, from);
+    if (markerAt === -1) return text;
+    INVITE_PATH_STOP.lastIndex = markerAt + INVITE_PATH_MARKER.length;
+    const stop = INVITE_PATH_STOP.exec(text);
+    if (!stop) return text;
+    const char = stop[0];
+    if (char === '?' || char === '#' || char === '&') {
+      return text.slice(0, stop.index);
+    }
+    // Whitespace: this segment cannot carry a separator after any of its
+    // /invite/ runs, so resume after it instead of rescanning the segment.
+    from = stop.index + 1;
+  }
+}
+
+// Characters that can ride an invite code's edges: sentence punctuation,
+// slash, markdown emphasis / code-span / autolink wrappers, typographic
+// quotes and the invisible format family (normalizeInviteCode explains why
+// each rides along). One source for both edge strips.
+const INVITE_EDGE_CHARS = /[\s/.,!?;:'")\]}>*`~_<([{\u2018\u2019\u201c\u201d\u00ab\u00bb\u200b-\u200d\u2060\\]/;
+// The same set as a leading run, derived from the source above so the two
+// can never drift apart.
+const INVITE_EDGE_LEADING = new RegExp(`^${INVITE_EDGE_CHARS.source}+`);
+
+/**
+ * Strip the trailing edge run (INVITE_EDGE_CHARS) with one backward scan.
+ *
+ * The anchored /[edge]+$/ regex was quadratic: at every position inside a
+ * long run it consumed the rest of the run, failed the end anchor and
+ * backtracked one character at a time. A value of 'a' + '!' * 16k + 'b'
+ * took ~0.6 s (min of 5 runs after a forced GC) and the cost quadrupled
+ * per doubling; this scan is O(n) and strips exactly the same set.
+ *
+ * @param {string} text
+ * @returns {string}
+ */
+function stripTrailingInviteEdge(text) {
+  let end = text.length;
+  while (end > 0 && INVITE_EDGE_CHARS.test(text[end - 1])) end -= 1;
+  return end === text.length ? text : text.slice(0, end);
+}
+
 /**
  * The code joinServer() actually sends for a field value: it strips any
  * .../invite/ prefix and trims (see joinServer in server-membership.js /
@@ -71,13 +229,61 @@ export function normalizeInviteCode(value) {
   // by a soft line break on the source page. No token_urlsafe code
   // contains a Cf character anywhere, so strip the whole category
   // (not just the edges) before matching the prefix.
-  return String(value ?? '')
-    .replace(/\p{Cf}/gu, '')
-    .replace(/.*\/invite\//, '')
+  // A query/fragment/parameter list is prose, never part of the invite
+  // path: cut it at the first [?#&] that follows an /invite/ run *before*
+  // the prefix match below, so ".../invite/CODE1?next=/invite/CODE2" is
+  // decided by the path's CODE1 -- not by a code that only exists in the
+  // query -- and the QR capture, which takes the first /invite/, scans
+  // the same code. '&' joins the cut because it is the parameter
+  // separator an HTML-escaped URL carries as &amp; (decoded above) and
+  // no token_urlsafe code contains it; without it the escaped form of
+  // ".../invite/CODE1&ref=x" probed "CODE1&ref=x". A value whose only
+  // /invite/ sits inside the query (no [?#&] after it) is left alone, so
+  // a query-carried /invite/ target still reads.
+  const segment = cutInviteQueryAndFragment(decodeInviteText(value))
     .trim()
+    // Take the FIRST /invite/ run that carries a code, not the last one on
+    // the line. A paste may hold several links (".../invite/CODE1
+    // .../invite/CODE2"), and every other surface treats the first link as
+    // its own invite -- the QR capture's /\/invite\/([^\s/?#]+)/ and the
+    // message parser's per-URL-token embed -- so the join modal and the
+    // deep link must agree on CODE1 instead of probing/redeeming the last
+    // link's code. Anchoring the lazy run at ^ and letting it cross
+    // newlines also keeps earlier prose out of the result: the old
+    // unanchored greedy /.*\/invite\// only ever matched inside the line
+    // holding the link, so "Join here:\nhttps://.../invite/CODE1"
+    // normalized to "Join" -- the first word of the prose, probed and
+    // redeemed as if it were a code -- while a QR scan of the same payload
+    // got CODE1. The lookahead skips an empty run (".../invite/
+    // .../invite/CODE1") exactly as the capture's + quantifier does, so
+    // the first run WITH a code wins, and a link ending at the run's slash
+    // still strips to nothing instead of leaving a URL-shaped value.
+    .replace(/^[\s\S]*?\/invite\/(?=[^\s?#]|$)/, '')
     .split(/[?#]/)[0]
-    .replace(/^[\s/.,!?;:'")\]}>*`~_<([{\u2018\u2019\u201c\u201d\u00ab\u00bb\u200b-\u200d\u2060]+/, '')
-    .replace(/[\s/.,!?;:'")\]}>*`~_<([{\u2018\u2019\u201c\u201d\u00ab\u00bb\u200b-\u200d\u2060]+$/, '');
+    .replace(INVITE_EDGE_LEADING, '')
+    // A code ends at whitespace: no token_urlsafe code contains any \s
+    // character, and both other extractors already stop there -- the QR
+    // twins' [^\s/?#]+ capture and the message parser's URL token
+    // ([^\s<"']+). Keeping the rest made the join modal, a deep link or a
+    // paste redeem 'CODE1 and join us' (or a soft-wrapped 'COD\nE1')
+    // verbatim while the QR scan and the in-message preview of the same
+    // payload used 'CODE1'/'COD'. Whitespace is not joined out: a break
+    // inside a code and prose after one are indistinguishable, and cutting
+    // is the only choice that never turns a valid code into an invalid one.
+    .split(/\s+/)[0];
+  // ...and the trailing edge is stripped *after* that cut. Sentence
+  // punctuation glued to the code before the prose
+  // (".../invite/CODE1, and join us") is only at the segment's end once
+  // the sentence is gone: stripping before the cut left 'CODE1,' and the
+  // probe/redeem used it, while the QR capture and the in-message URL
+  // token -- both of which end at whitespace by construction -- used
+  // 'CODE1'. This is the same trailing-edge policy the bare form already
+  // applied at end-of-string (underscore included, as markdown emphasis),
+  // now applied uniformly to the segment that is actually redeemed.
+  // The strip itself is a backward scan, not an anchored /[edge]+$/
+  // regex: the regex retried at every position of a long run and was
+  // quadratic (see stripTrailingInviteEdge).
+  return stripTrailingInviteEdge(segment);
 }
 
 /**

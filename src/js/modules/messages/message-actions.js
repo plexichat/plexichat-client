@@ -46,6 +46,24 @@ function reportMessageCloseLabel() {
 }
 
 /**
+ * Identity of the account that owns this tab's in-memory UI. Captured when an
+ * awaited request starts and compared when it settles: a same-tab account
+ * switch reuses this module (and the shared pinned modal), so a continuation
+ * from the previous account must not paint into the new one. Returns '' when
+ * no identity is known, so anonymous callers still settle normally.
+ * @returns {string}
+ */
+function accountScope() {
+    try {
+        const state = globalThis.AppState || (globalThis.window && globalThis.window.AppState);
+        const id = state?.currentUser?.id ?? state?.currentUser?.user_id;
+        return id == null ? '' : String(id);
+    } catch {
+        return '';
+    }
+}
+
+/**
  * A channel can accumulate an unbounded number of pinned messages, and the
  * modal used to turn every one of them into a row. Past a small threshold we
  * keep only the visible slice (plus a buffer) in the DOM, with two spacers
@@ -202,11 +220,19 @@ const MessageActions = {
         // GETs in flight; only the newest may paint. This is a local request
         // number, not cached user data, so it stays clean across accounts.
         const generation = (this._pinnedLoadGeneration = (this._pinnedLoadGeneration || 0) + 1);
+        // The modal and this module survive a same-tab account switch, and the
+        // new account can be on the SAME channel id, so capture the account
+        // too: the channel check below alone would let the previous account's
+        // private pinned bodies paint into the new account's modal.
+        const accountId = accountScope();
         const result = await window.PlexiAPI?.getPinnedMessages(channelId);
         // A late response for a channel the user has already left must not
         // (re)open the shared pinned modal with stale rows. Require both the
         // still-active channel and the newest request before painting.
         if (generation !== this._pinnedLoadGeneration || channelId !== AppState.currentChannel?.id) return;
+        // A response that belongs to the previous account is dropped even when
+        // the channel id still matches.
+        if (accountId !== accountScope()) return;
         if (result?.error) {
             // A failed fetch is not "no pins": a toast vanishes and leaves the
             // user with nothing to act on. Paint an announced, retryable panel

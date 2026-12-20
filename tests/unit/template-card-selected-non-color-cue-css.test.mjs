@@ -71,7 +71,7 @@ test('checked template card exposes a Phosphor check glyph as a non-colour cue',
     assert.equal(cue.includes('position: absolute;'), true,
         'the glyph must be pinned to the card corner');
     assert.equal(cue.includes('top: var(--space-xs);'), true);
-    assert.equal(cue.includes('right: var(--space-xs);'), true);
+    assert.equal(cue.includes('inset-inline-end: var(--space-xs);'), true);
     assert.equal(cue.includes('color: var(--accent-ink);'), true,
         'reuse the existing themed accent ink token');
 });

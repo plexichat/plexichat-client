@@ -37,8 +37,18 @@ export function createFindReplace(ctx) {
   function updateCount() {
     var countEl = $(MODAL_ID + '-find-count');
     if (countEl) {
-      countEl.textContent = countLabel();
-      countEl.setAttribute('aria-label', matches.length + ' matches');
+      // This counter is a polite live region retained for the whole session:
+      // the find bar element survives close/reopen, and updateCount() runs on
+      // every highlight, next/prev and replace (highlightMatches even calls it
+      // twice per pass through setActive). Assigning identical text still
+      // replaces the region's text node, so an unchanged count would be
+      // re-announced (WCAG 4.1.3). Gate both writes on a real change.
+      var text = countLabel();
+      if (countEl.textContent !== text) countEl.textContent = text;
+      var label = matches.length + ' matches';
+      if (countEl.getAttribute('aria-label') !== label) {
+        countEl.setAttribute('aria-label', label);
+      }
     }
   }
 
@@ -59,7 +69,7 @@ export function createFindReplace(ctx) {
         '<input type="text" id="' + MODAL_ID + '-replace-input" placeholder="Replace..." aria-label="Replace with" />' +
         '<button type="button" id="' + MODAL_ID + '-find-matchCase" class="find-option" title="Match case" aria-label="Match case" aria-pressed="false">Aa</button>' +
         '<button type="button" id="' + MODAL_ID + '-find-wholeWord" class="find-option" title="Whole word" aria-label="Whole word" aria-pressed="false">ab|</button>' +
-        '<span class="find-count" id="' + MODAL_ID + '-find-count" aria-live="polite">0 / 0</span>' +
+        '<span class="find-count" id="' + MODAL_ID + '-find-count" role="status" aria-live="polite" aria-atomic="true">0 / 0</span>' +
         '<button type="button" id="' + MODAL_ID + '-find-prev" aria-label="Previous match" title="Previous match"><i class="ph ph-arrow-up" aria-hidden="true"></i></button>' +
         '<button type="button" id="' + MODAL_ID + '-find-next" aria-label="Next match" title="Next match"><i class="ph ph-arrow-down" aria-hidden="true"></i></button>' +
         '<button type="button" id="' + MODAL_ID + '-find-replace">Replace</button>' +

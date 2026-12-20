@@ -185,6 +185,94 @@ body.mobile-layout.keyboard-visible .message-input-container {
     z-index: var(--z-sticky);
 }
 
+/* ==================== On-screen keyboard: composer growth ====================
+   In portrait the layout viewport does not shrink when the on-screen keyboard
+   opens, so the media query that caps the growing composer pieces for short
+   viewports (height <= 480px, layout/main-content.css) never matches on a
+   320x568 / 360x640 phone while typing. mobile.js does measure the visual
+   viewport and shrinks .app-container inline (publishing --keyboard-height),
+   but the auto-resized textarea (220px cap) and the attachment tray (200px
+   cap) could still grow past the space left under the 64px header and push the
+   send button behind the keyboard, where it cannot be tapped. Cap both to a
+   share of the visual viewport (dvh minus the measured keyboard height) while
+   the keyboard is open. Both pieces already scroll their own overflow, so
+   every line and attachment stays reachable; with the keyboard closed the
+   reviewed caps in components/inputs.css and features/messages.css are
+   untouched. Scoped through .message-input-container so the caps win over the
+   component rules regardless of import order. The 0px fallback keeps a sane
+   cap even if the class is ever present without the variable. */
+body.mobile-layout.keyboard-visible .message-input-container .composer-input {
+    max-height: min(220px, calc((100vh - var(--keyboard-height, 0px)) * 0.25));
+    max-height: min(220px, calc((100dvh - var(--keyboard-height, 0px)) * 0.25));
+}
+
+body.mobile-layout.keyboard-visible .message-input-container .attachment-preview-container {
+    max-height: min(200px, calc((100vh - var(--keyboard-height, 0px)) * 0.18));
+    max-height: min(200px, calc((100dvh - var(--keyboard-height, 0px)) * 0.18));
+}
+
+/* ==================== On-screen keyboard: dialog panels ====================
+   Dialogs are fixed to the layout viewport and centered in it, but the
+   on-screen keyboard only shrinks the visual viewport: mobile.js measures
+   that overlap (--keyboard-height) and flags it with body.keyboard-visible,
+   while .modal / .pcx-dialog keep their full layout height. A dialog with a
+   focused input (ui/modal.js moves focus to the first control on open, which
+   raises the keyboard) therefore stayed centered at 90vh of the *unshrunk*
+   viewport, so its lower half - the field being typed into, the submit row -
+   sat behind the keyboard, and the part of its scrollport under the keyboard
+   could not be scrolled into view. Top-align the dialog layer and cap the
+   panel to the space above the keyboard while it is open; the panel keeps
+   its own scrollport, so every field and action stays reachable. The vh
+   fallback covers engines without dvh, and the 0px fallback keeps the rule
+   harmless if the class is ever present without the measured height. */
+body.mobile-layout.keyboard-visible .modal,
+body.mobile-layout.keyboard-visible .pcx-dialog {
+    align-items: flex-start;
+}
+
+body.mobile-layout.keyboard-visible .modal-content:not(.modal-fullscreen) {
+    max-height: min(90vh, calc(100vh - var(--keyboard-height, 0px) - var(--safe-area-top) - var(--safe-area-bottom) - var(--space-md)));
+    max-height: min(90dvh, calc(100dvh - var(--keyboard-height, 0px) - var(--safe-area-top) - var(--safe-area-bottom) - var(--space-md)));
+}
+
+body.mobile-layout.keyboard-visible .pcx-dialog-panel {
+    max-height: min(90vh, calc(100vh - var(--keyboard-height, 0px) - var(--safe-area-top) - var(--safe-area-bottom) - 2 * var(--space-md)));
+    max-height: min(90dvh, calc(100dvh - var(--keyboard-height, 0px) - var(--safe-area-top) - var(--safe-area-bottom) - 2 * var(--space-md)));
+}
+
+/* ==================== On-screen keyboard: toast stack ====================
+   .toast-container is pinned to the layout viewport's bottom-right corner
+   (components/toast.css: position fixed, bottom 20px). The on-screen
+   keyboard only shrinks the visual viewport - mobile.js measures that
+   overlap (--keyboard-height) and flags it with body.keyboard-visible - so
+   a toast raised while a field is focused (a failed send, a validation or
+   upload error) slid in behind the keyboard: invisible, and unreadable
+   even though it is a live region. Lift the stack by the measured keyboard
+   height while it is open, keeping the resting 20px gutter above the
+   keyboard, exactly as it sits above the bottom edge at rest. The 0px
+   fallback keeps the rule harmless if the class is ever present without
+   the measured height, and the resting rule is untouched with the
+   keyboard closed. */
+body.mobile-layout.keyboard-visible .toast-container {
+    bottom: calc(var(--keyboard-height, 0px) + var(--space-5));
+}
+
+/* ==================== On-screen keyboard: emoji/sticker pickers ====================
+   .emoji-picker (the reaction picker too) is a fixed popover sized against the
+   layout viewport (components/emoji-picker.css: height min(350px, 100vh -
+   20px)) and placed by js/ui/pickers.js. The on-screen keyboard only shrinks
+   the visual viewport - mobile.js measures that overlap (--keyboard-height)
+   and flags it with body.keyboard-visible - so with the keyboard open the
+   panel could be both taller than the space left and parked behind it.
+   pickers.js now clamps the position into the visual viewport, and this rule
+   caps the panel to the same box so the assumed height stays true. The 0px
+   fallback keeps the rule harmless without a measured height, and the resting
+   cap in emoji-picker.css is untouched with the keyboard closed. */
+body.mobile-layout.keyboard-visible .emoji-picker {
+    height: min(350px, calc(100vh - var(--keyboard-height, 0px) - 20px));
+    height: min(350px, calc(100dvh - var(--keyboard-height, 0px) - 20px));
+}
+
 /* Smooth bottom nav hide/show transition */
 
 body.mobile-layout .content-header {
@@ -758,6 +846,26 @@ body.settings-page.mobile-layout .backup-codes-grid {
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
+    }
+}
+
+/* ==================== Short viewports: whiteboard toolbar ====================
+   The floating artifact panel is sized to 88vh (92vh below 768px) with a
+   200px floor. On a landscape phone -- or the 320x180 CSS viewport a
+   640x360 window produces at 200% zoom -- the whiteboard's two toolbars
+   wrap onto many rows at the narrow width. They are non-shrinking chrome
+   (features/whiteboard.css `flex-shrink: 0`), so they consumed the whole
+   panel: the stage below collapsed to zero height and the trailing toolbar
+   rows were clipped by the panel's `overflow: hidden` with no scrollport
+   anywhere. The canvas became unreachable and most tools could not be
+   clicked. Keep each toolbar on one horizontally scrollable row while the
+   viewport is short, so every segment stays reachable and the stage keeps
+   the remaining height. The wrapping reflow guard in features/whiteboard.css
+   still applies on taller screens. */
+@media (height <= 480px) {
+    .whiteboard-toolbar {
+        flex-wrap: nowrap;
+        overflow: auto hidden;
     }
 }
 

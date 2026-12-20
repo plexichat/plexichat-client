@@ -86,12 +86,14 @@
 .notification-dropdown {
     position: absolute;
     top: 100%;
-    right: 0;
+    inset-inline-end: 0;
     width: 360px;
 
-    /* Right-anchored at `right: 0`; the mobile-layout override that widens
-       it is applied by JS at runtime, so cap the base box as well to keep
-       a narrow viewport from pushing the dropdown off the left edge. */
+    /* Anchored to the bell's inline end (`inset-inline-end: 0`, the physical
+       right edge in LTR and the left edge under dir=rtl); the mobile-layout
+       override that widens it is applied by JS at runtime, so cap the base
+       box as well to keep a narrow viewport from pushing the dropdown off
+       the opposite edge. */
     max-width: calc(100vw - 16px);
 
     /* Height cap mirrors the suite app-picker fix: the fixed 400px cap
@@ -183,12 +185,12 @@
        notification bell dropdown's fixed-height scroll viewport
        (max-height 320px). Each .notification-item is a flex row whose
        flex:1 .notification-content holds ellipsised title/preview text
-       and whose unread dot is pinned to the right edge (right: 10px).
-       Without a stable gutter the global 6px bar (utilities/effects.css)
-       pops in on first overflow and reflows the flex content by 6px on
-       classic-scrollbar platforms, or paints over the right padding /
-       unread dot on overlay-scrollbar platforms. Gutter-only: the 320px
-       cap and row layout stay intact. */
+       and whose unread dot is pinned to the inline-end edge
+       (inset-inline-end: 10px). Without a stable gutter the global 6px bar
+       (utilities/effects.css) pops in on first overflow and reflows the flex
+       content by 6px on classic-scrollbar platforms, or paints over the
+       inline-end padding / unread dot on overlay-scrollbar platforms.
+       Gutter-only: the 320px cap and row layout stay intact. */
     scrollbar-gutter: stable;
 }
 
@@ -204,7 +206,12 @@
        on the cross axis: no colours, sizes, padding or row geometry change. */
     align-items: center;
     gap: var(--space-3);
-    padding: 10px var(--space-5) 10px var(--space-3); /* right gutter reserves room for the unread dot */
+
+    /* The inline-end gutter reserves room for the unread dot, which is pinned
+       to the same inline-end edge below. Written logically so the reservation
+       follows the dot when dir=rtl flips the row; LTR is unchanged. */
+    padding-block: 10px;
+    padding-inline: var(--space-3) var(--space-5);
     border-radius: var(--sq-sm);
     corner-shape: var(--corner-smoothing);
     cursor: pointer;
@@ -249,12 +256,28 @@
     content: '';
     position: absolute;
     top: 50%;
-    right: 10px;
+    inset-inline-end: 10px;
     width: 6px;
     height: 6px;
     margin-top: -3px;
     border-radius: 50%;
     background: var(--accent-ink);
+}
+
+/* Windows High Contrast / `forced-colors: active`: the unread marker above is
+   a bare author `--accent-ink` fill with no border or outline. forced-colors
+   collapses it to the system Canvas colour, so the dot vanishes against the
+   row and the only remaining unread cue is the bolder title. Redraw it with a
+   Highlight fill and a CanvasText edge (the same treatment as the sibling
+   `.activity-dot` / `.voice-rec-dot` markers); `box-sizing` keeps the marker's
+   6px footprint so its `top: 50%; margin-top: -3px` centring still holds.
+   Normal theming is untouched. */
+@media (forced-colors: active) {
+    .notification-item.unread::after {
+        box-sizing: border-box;
+        background: Highlight;
+        border: 1px solid CanvasText;
+    }
 }
 
 .notification-avatar {

@@ -128,7 +128,7 @@ test('reply-parent link keeps muted ink and no longer dims itself with opacity',
     const ref = blockFor(messagesCss, '.message-reply-ref');
     assert.match(ref, /color:\s*var\(--text-muted\)\s*;/, 'de-emphasis must come from the muted token');
     assert.doesNotMatch(ref, /\bopacity\s*:/, 'no opacity dimming: it pushed the link below AA');
-    assert.match(ref, /border-left:\s*2px solid var\(--accent\)\s*;/, 'accent bar cue is unchanged');
+    assert.match(ref, /border-(?:left|inline-start):\s*2px solid var\(--accent\)\s*;/, 'accent bar cue is unchanged');
     const hover = blockFor(messagesCss, '.message-reply-ref:hover');
     assert.match(hover, /color:\s*var\(--text-primary\)\s*;/, 'hover still brightens the link');
 });

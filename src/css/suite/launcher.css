@@ -591,18 +591,6 @@
     margin-left: auto;
 }
 
-.plexisuite-workspace-export {
-    display: inline-flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: var(--space-xs);
-}
-
-.plexisuite-workspace-export .plexisuite-workspace-label {
-    color: var(--text-muted);
-    font-size: var(--text-xs);
-}
-
 .plexisuite-artifact-editor-host {
     flex: 1 1 0;
     min-height: 0;
@@ -643,13 +631,6 @@
     border-left: 3px solid var(--accent);
     border-radius: var(--radius);
     background: var(--accent-soft);
-}
-
-.plexisuite-sheet-row {
-    padding: var(--space-sm) var(--space-md);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    color: var(--text-primary);
 }
 
 .plexisuite-empty-state i {
@@ -1369,10 +1350,6 @@ mark.plexisuite-search-match {
         align-items: flex-start;
     }
 
-    .plexisuite-header .suite-back-chat span {
-        display: none;
-    }
-
     .plexisuite-subtitle {
         max-width: 48vw;
     }
@@ -1566,10 +1543,6 @@ mark.plexisuite-search-match {
     border-radius: var(--radius-sm);
     margin-bottom: 8px;
 }
-
-.plexisuite-skeleton-text.w-60 { width: 60%; }
-.plexisuite-skeleton-text.w-80 { width: 80%; }
-.plexisuite-skeleton-text.w-40 { width: 40%; }
 
 .plexisuite-skeleton-icon {
     width: 42px;

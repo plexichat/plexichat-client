@@ -63,7 +63,10 @@
    (hash / speaker) that the form's sync handler swaps in. With no rule of its
    own the glyph rendered as a bare inline element on its own line ABOVE the
    name input. Anchor it inside the field's leading edge with token-backed ink
-   and reserve room so typed names never overlap it. */
+   and reserve room so typed names never overlap it. The anchor and the
+   reserved gutter are logical (`inset-inline-start` / `padding-inline-start`):
+   under dir=rtl the leading edge is the right one, so a physical `left` would
+   leave the glyph on the opposite side from where the name starts. */
 .input-with-prefix {
   position: relative;
   display: flex;
@@ -72,14 +75,14 @@
 
 .input-prefix {
   position: absolute;
-  left: 12px;
+  inset-inline-start: 12px;
   color: var(--text-muted);
   pointer-events: none;
   line-height: 1;
 }
 
 .input-with-prefix .form-input {
-  padding-left: 36px;
+  padding-inline-start: 36px;
 }
 
 /* ==================== Read-only fields ====================
@@ -178,20 +181,12 @@ textarea:read-only {
     padding-right: 44px;
 }
 
-/* ==================== Server Input Wrapper ==================== */
-.server-input-wrapper {
-    display: flex;
-    gap: var(--space-sm);
-    align-items: stretch;
-}
-
 /* ==================== Invite Link Copy Group ====================
    The Create Invite modal pairs its readonly link field with the Copy button
    in `.copy-input-group`. That class had no rule, so the generic
    `.form-group input { width: 100% }` forced the button onto its own line.
-   Mirror `.server-input-wrapper`: one stretched row where the field shrinks
-   and the button keeps its place when feedback changes its label from
-   "Copy" to "Copied!". */
+   One stretched row where the field shrinks and the button keeps its place
+   when feedback changes its label from "Copy" to "Copied!". */
 .copy-input-group {
     display: flex;
     gap: var(--space-sm);
@@ -320,10 +315,6 @@ textarea:read-only {
 }
 
 
-.server-input-wrapper input {
-    flex: 1;
-}
-
 /* ==================== Toggle Switch ==================== */
 .toggle {
     position: relative;
@@ -372,7 +363,12 @@ textarea:read-only {
     background: white;
     border-radius: 50%;
     top: 2px;
-    left: 3px;
+
+    /* Inline-start, not left: under dir=rtl the thumb must rest on the
+       right edge of the track and slide left when checked (see the RTL
+       override after the checked rule), so it always travels toward the
+       inline end instead of overflowing the trailing side. */
+    inset-inline-start: 3px;
 
     /* WCAG 1.4.11: the thumb is the switch's only on/off cue, but white sits
        at ~1.23:1 on the light unchecked track (--bg-tertiary) and 1.8-2.5:1
@@ -406,6 +402,14 @@ textarea:read-only {
 
 .toggle input:checked + .toggle-slider::after {
     transform: translateX(18px);
+}
+
+/* Mirror the knob's slide when the writing direction flips: the thumb rests
+   at the inline-start edge (the right one under RTL), so the checked position
+   is 18px toward the inline end - a negative translateX - instead of the
+   rightward LTR slide. LTR keeps the rule above unchanged. */
+[dir="rtl"] .toggle input:checked + .toggle-slider::after {
+    transform: translateX(-18px);
 }
 
 .toggle input:focus-visible + .toggle-slider {
@@ -643,26 +647,6 @@ input[type="range"]:disabled::-moz-range-thumb {
     font-size: var(--text-2xs);
     color: var(--text-muted);
     margin-top: 4px;
-}
-
-/* ==================== Notification Options ==================== */
-.notification-options {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-}
-
-.notification-options label {
-    display: flex;
-    align-items: center;
-    gap: var(--space-sm);
-    cursor: pointer;
-}
-
-.notification-options input[type="checkbox"],
-.notification-options input[type="radio"] {
-    width: auto;
-    margin: 0;
 }
 
 /* ==================== Form Help ==================== */
@@ -964,14 +948,53 @@ input[type="range"]:disabled::-moz-range-thumb {
     color: var(--error);
 }
 
-/* Windows High Contrast / `forced-colors: active`: the switch thumb is drawn
-   only by `background: white`, an author colour. forced-colors replaces author
-   backgrounds with the system Canvas colour - the same colour the slider track
-   collapses to - so the thumb vanished and the switch had no visible position
-   cue. Repaint the thumb with the CanvasText system colour, which contrasts with
-   Canvas; normal themes keep the white fill. */
+/* Windows High Contrast / `forced-colors: active`: the switch is drawn
+   entirely by author colours. The thumb is `background: white`; the track is
+   --bg-tertiary when off and --accent when on. forced-colors collapses every
+   one of those fills to the system Canvas colour, and the checked rule's
+   `border-color: transparent` leaves the on state with no edge at all, so the
+   thumb vanished into the track and on/off differed only by its 18px offset.
+   Pair the on state with the system Highlight / HighlightText colours (the
+   same selected-state pairing as active header actions and mention rows),
+   keep a CanvasText edge on it, and repaint the off thumb with CanvasText;
+   normal themes keep the white thumb and the accent track. */
 @media (forced-colors: active) {
     .toggle-slider::after {
         background: CanvasText;
+    }
+
+    .toggle input:checked + .toggle-slider {
+        background: Highlight;
+        border-color: CanvasText;
+    }
+
+    .toggle input:checked + .toggle-slider::after {
+        background: HighlightText;
+    }
+}
+
+/* Windows High Contrast / `forced-colors: active`: the range track and both
+   thumbs are painted only by author backgrounds (`--bg-tertiary` /
+   `--accent`, `--text-muted` when disabled). forced-colors collapses every
+   author background to the system Canvas colour, so the 16px thumb vanished
+   into the 6px track and the slider showed neither its value nor that it was
+   interactive. Redraw with system colours: a CanvasText edge keeps the groove
+   visible and a solid CanvasText thumb reads against Canvas; the disabled
+   thumb switches to GrayText so it stays distinct from the enabled one beside
+   the dashed disabled outline. Normal theming is untouched. */
+@media (forced-colors: active) {
+    input[type="range"] {
+        background: Canvas;
+        border: 1px solid CanvasText;
+    }
+
+    input[type="range"]::-webkit-slider-thumb,
+    input[type="range"]::-moz-range-thumb {
+        background: CanvasText;
+    }
+
+    input[type="range"]:disabled::-webkit-slider-thumb,
+    input[type="range"]:disabled::-moz-range-thumb {
+        background: GrayText;
     }
 }

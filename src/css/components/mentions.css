@@ -178,7 +178,7 @@
 /* Message containing a mention of current user */
 .message.has-mention {
     background: rgb(var(--accent-rgb), 0.08);
-    border-left: 3px solid var(--accent);
+    border-inline-start: 3px solid var(--accent);
 }
 
 /* @role pings are emitted as `<span class="mention role-mention">`; that

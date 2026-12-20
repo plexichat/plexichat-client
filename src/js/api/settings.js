@@ -176,6 +176,61 @@ let _settingQueue = Object.create(null);
 let _settingTimeout = null;
 let _settingWaiters = [];
 let _settingFirstQueuedAt = 0;
+// Who queued each coalesced key. These maps are module-level and survive a
+// same-tab account switch while the API client is re-pointed at the new
+// session, so a write queued by user A must not fire under user B.
+let _settingQueueOwners = Object.create(null);
+
+// A write queued before the session resolves belongs to nobody in particular:
+// the first account that appears adopts it. A write owned by a different
+// concrete account is a real switch and is dropped.
+const ANONYMOUS_SETTING_OWNER = 'anonymous';
+
+function _currentSettingOwner() {
+  try {
+    const appState = globalThis.AppState || (globalThis.window && globalThis.window.AppState);
+    const user = appState && appState.currentUser;
+    const id = user ? (user.id ?? user.user_id) : null;
+    return id == null || id === '' ? ANONYMOUS_SETTING_OWNER : String(id);
+  } catch {
+    return ANONYMOUS_SETTING_OWNER;
+  }
+}
+
+function _accountSwitchError() {
+  return new Error('Setting write cancelled: signed-in account changed');
+}
+
+/**
+ * Detach the queued batch and its waiters, keeping only writes owned by the
+ * current account. Waiters for dropped keys reject so callers never treat a
+ * discarded write as persisted (and can revert an optimistic UI change).
+ * @returns {{batch: Object, waiters: Array<{key: string, resolve: Function, reject: Function}>}}
+ */
+function _takeOwnedSettingQueue() {
+  const owner = _currentSettingOwner();
+  const batch = Object.create(null);
+  for (const key of Object.keys(_settingQueue)) {
+    const queuedOwner = _settingQueueOwners[key];
+    if (queuedOwner === owner || queuedOwner === ANONYMOUS_SETTING_OWNER) {
+      batch[key] = _settingQueue[key];
+    }
+  }
+  _settingQueue = Object.create(null);
+  _settingQueueOwners = Object.create(null);
+  const batchKeys = new Set(Object.keys(batch));
+  const kept = [];
+  for (const waiter of _settingWaiters) {
+    if (batchKeys.has(waiter.key)
+        && (waiter.owner === owner || waiter.owner === ANONYMOUS_SETTING_OWNER)) {
+      kept.push(waiter);
+    } else {
+      waiter.reject(_accountSwitchError());
+    }
+  }
+  _settingWaiters = [];
+  return { batch, waiters: kept };
+}
 
 function _flushSettingQueue() {
   if (!_settingTimeout && Object.keys(_settingQueue).length === 0) return;
@@ -183,11 +238,9 @@ function _flushSettingQueue() {
     clearTimeout(_settingTimeout);
     _settingTimeout = null;
   }
-  const batch = { ..._settingQueue };
-  _settingQueue = Object.create(null);
   _settingFirstQueuedAt = 0;
-  const waiters = _settingWaiters;
-  _settingWaiters = [];
+  const { batch, waiters } = _takeOwnedSettingQueue();
+  if (Object.keys(batch).length === 0) return;
   // Fire without blocking the caller's stack; each waiter's promise
   // settles via resolve/reject below.
   (async () => {
@@ -247,25 +300,24 @@ async function setSetting(key, value, coalesce = true) {
     // Ordering fix: flush any pending coalesced batch first so its older
     // values do not overwrite this direct write after it lands.
     if (Object.keys(_settingQueue).length > 0) {
-      const pendingBatch = { ..._settingQueue };
-      _settingQueue = Object.create(null);
-      const pendingWaiters = _settingWaiters;
-      _settingWaiters = [];
       if (_settingTimeout) {
         clearTimeout(_settingTimeout);
         _settingTimeout = null;
       }
       _settingFirstQueuedAt = 0;
+      const { batch: pendingBatch, waiters: pendingWaiters } = _takeOwnedSettingQueue();
       try {
-        const res = await request("PUT", "/users/@me/settings/bulk", pendingBatch);
-        if (res && res.error) {
-          pendingWaiters.forEach(({ reject: r }) => r(new Error(String(res.error.message || res.error.code || "Bulk save failed"))));
-        } else {
-          const failures = (res && res.failures) || {};
-          pendingWaiters.forEach(({ key: wk, resolve: rs, reject: rj }) => {
-            if (failures[wk]) rj(new Error(failures[wk] || "Failed to set setting"));
-            else rs(res);
-          });
+        if (Object.keys(pendingBatch).length > 0) {
+          const res = await request("PUT", "/users/@me/settings/bulk", pendingBatch);
+          if (res && res.error) {
+            pendingWaiters.forEach(({ reject: r }) => r(new Error(String(res.error.message || res.error.code || "Bulk save failed"))));
+          } else {
+            const failures = (res && res.failures) || {};
+            pendingWaiters.forEach(({ key: wk, resolve: rs, reject: rj }) => {
+              if (failures[wk]) rj(new Error(failures[wk] || "Failed to set setting"));
+              else rs(res);
+            });
+          }
         }
       } catch (err) {
         pendingWaiters.forEach(({ reject: r }) => r(err));
@@ -273,9 +325,11 @@ async function setSetting(key, value, coalesce = true) {
     }
     return request("PUT", `/users/@me/settings/${encodeURIComponent(key)}`, { value });
   }
+  const owner = _currentSettingOwner();
   return new Promise((resolve, reject) => {
-    _settingWaiters.push({ key, resolve, reject });
+    _settingWaiters.push({ key, owner, resolve, reject });
     _settingQueue[key] = value;
+    _settingQueueOwners[key] = owner;
     if (!_settingFirstQueuedAt) _settingFirstQueuedAt = Date.now();
     _scheduleSettingFlush();
   });
@@ -350,6 +404,7 @@ function clearSettingQueue() {
   if (_settingTimeout) clearTimeout(_settingTimeout);
   _settingTimeout = null;
   _settingQueue = Object.create(null);
+  _settingQueueOwners = Object.create(null);
   _settingFirstQueuedAt = 0;
   const waiters = _settingWaiters;
   _settingWaiters = [];

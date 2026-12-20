@@ -60,12 +60,20 @@ export function installGrid(ctx) {
         const statusRenderKey = JSON.stringify([String(message ?? ''), String(tone ?? '')]);
         if (statusEl._statusRenderKey === statusRenderKey && statusEl.childElementCount > 0) return;
         statusEl._statusRenderKey = statusRenderKey;
-        statusEl.innerHTML = '';
         statusEl.classList.remove('is-error', 'is-warning', 'is-success');
         if (tone) statusEl.classList.add(`is-${tone}`);
-        const text = document.createElement('span');
-        text.textContent = message;
-        statusEl.appendChild(text);
+        // The strip is a polite live region. Clearing it and appending a fresh
+        // span on every message emitted two mutations (remove + add) for one
+        // status, which screen readers may announce twice or drop entirely.
+        // Keep one retained text node and only rewrite its copy on a change.
+        let text = statusEl.firstElementChild;
+        if (!text || statusEl.childElementCount !== 1 || text.tagName !== 'SPAN') {
+            statusEl.innerHTML = '';
+            text = document.createElement('span');
+            statusEl.appendChild(text);
+        }
+        const copy = String(message ?? '');
+        if (text.textContent !== copy) text.textContent = copy;
     }
 
     function updateRevisionLabel() {

@@ -13,8 +13,31 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
+
+/** Remove every `@media (forced-colors: active)` block (brace-balanced). */
+function withoutForcedColors(source) {
+  let out = source;
+  const marker = '@media (forced-colors: active)';
+  let at;
+  while ((at = out.indexOf(marker)) !== -1) {
+    const open = out.indexOf('{', at);
+    let depth = 0;
+    let close = -1;
+    for (let i = open; i < out.length; i += 1) {
+      if (out[i] === '{') depth += 1;
+      else if (out[i] === '}') {
+        depth -= 1;
+        if (depth === 0) { close = i; break; }
+      }
+    }
+    assert.notEqual(close, -1, 'unbalanced forced-colors media block');
+    out = out.slice(0, at) + out.slice(close + 1);
+  }
+  return out;
+}
+
 const cssRaw = read('../../src/css/features/artifact-editor.css');
-const css = cssRaw.replace(/\/\*[\s\S]*?\*\//g, '');
+const css = withoutForcedColors(cssRaw.replace(/\/\*[\s\S]*?\*\//g, ''));
 const js = read('../../src/js/artifact-editor.js');
 const vars = read('../../src/css/base/variables.css');
 

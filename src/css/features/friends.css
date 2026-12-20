@@ -152,16 +152,6 @@
     filter: brightness(1.1);
 }
 
-/* ==================== Personal Notes Button ==================== */
-.personal-notes-btn {
-    background: linear-gradient(135deg, var(--bg-tertiary), var(--bg-secondary));
-    border-left: 3px solid var(--accent);
-}
-
-.personal-notes-btn:hover {
-    background: var(--bg-hover);
-}
-
 /* ==================== Self Item (Personal Notes) ==================== */
 .self-item {
     background: linear-gradient(135deg, var(--bg-tertiary), var(--bg-secondary));

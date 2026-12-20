@@ -653,6 +653,16 @@ export function setupComposerListeners() {
     return AppState.currentChannel?.id;
   }
 
+  // Identity of the account that owns this tab's composer. Captured before an
+  // await and compared when it settles: a same-tab account switch reuses this
+  // module, so a continuation from the previous account must not act in the
+  // new one. Returns '' when no identity is known, so anonymous callers still
+  // settle normally.
+  function currentAccountId() {
+    const id = AppState.currentUser?.id ?? AppState.currentUser?.user_id;
+    return id == null ? '' : String(id);
+  }
+
   function persistCurrentDraft() {
     // Some harnesses evaluate this file with imports stripped. Keep the draft
     // store optional so they still exercise the rest of the composer.
@@ -690,6 +700,11 @@ export function setupComposerListeners() {
     // the user navigated must clear the channel it was typed in, not whatever
     // channel is current at resolution time.
     const sendDraftChannelId = currentDraftChannelId();
+    // Pin the account too: the attachment uploads below await the network, and
+    // a same-tab account switch during that await reuses this composer. The
+    // continuation must not send the previous account's text/files under the
+    // new account's credentials.
+    const sendAccountId = currentAccountId();
     // Snapshot the submitted text for the same reason: only this text may be
     // cleared from the box once the send succeeds.
     const submittedValue = messageInput.value;
@@ -765,9 +780,40 @@ export function setupComposerListeners() {
           return el;
         })();
         if (uploadStatus) uploadStatus.innerHTML = window.renderInlineLoading(`Uploading ${AppState.pendingAttachments.length} file(s)...`);
-        const results = (await Promise.all(uploadPromises)).filter(
-          (r) => r !== null,
+        const uploadResults = await Promise.all(uploadPromises);
+        // A queued file can be removed while its upload is in flight: the
+        // preview chips stay interactive during a send. The upload list was
+        // snapshotted before the await, so a removed file would otherwise
+        // ride along with the message even though the user cancelled it.
+        // Reconcile with the live queue and keep only files the composer
+        // still holds. A file pasted mid-flight was never in the upload list
+        // and stays queued for the next message either way.
+        const stillQueued = new Set(AppState.pendingAttachments || []);
+        const results = uploadResults.filter(
+          (r) => r !== null && stillQueued.has(r.file),
         );
+
+        // The account changed while the uploads were in flight. Sending now
+        // would post the previous account's message and files as the new
+        // account into whatever channel is current; the switch reconciliation
+        // already cleared this composer's queue for the new account. Drop the
+        // continuation and leave the composer idle.
+        if (sendAccountId !== currentAccountId()) {
+          uploadStatus?.remove();
+          return;
+        }
+
+        // The channel changed while the uploads were in flight. The files
+        // above were uploaded under the channel that owned this draft, and
+        // sendMessage below routes to AppState.currentChannel at call time:
+        // continuing would post this channel's text and files into the new
+        // channel. Drop the continuation and keep the queue (and the saved
+        // draft) so nothing the user picked is lost; they can send it from
+        // wherever they are now.
+        if (String(currentDraftChannelId() ?? "") !== String(sendDraftChannelId ?? "")) {
+          uploadStatus?.remove();
+          return;
+        }
 
         if (results.length === 0) {
           // Every upload was refused. Keep the draft and the file queue so the

@@ -50,7 +50,7 @@ test('reply parent link uses spacing tokens instead of cramped 0 4px padding', (
         /padding:\s*0\s+4px\s*;/,
         '.message-reply-ref must not keep the cramped zero-vertical padding',
     );
-    assert.match(ref, /border-left:\s*2px solid var\(--accent\)\s*;/, 'parent-link accent bar still present');
+    assert.match(ref, /border-inline-start:\s*2px solid var\(--accent\)\s*;/, 'parent-link accent bar still present on the leading edge');
 });
 
 test('the padding tokens are existing design tokens', () => {

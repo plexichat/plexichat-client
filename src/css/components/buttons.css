@@ -61,6 +61,15 @@
     box-shadow: none;
 }
 
+/* The send glyph is directional: the paper plane points toward the inline
+   end of the composer. The composer toolbar reorders with flex, so under RTL
+   the button moves to the left edge while the glyph still points right - away
+   from the edge it sends toward. Mirror the glyph once a direction is set;
+   LTR keeps the original icon. */
+[dir="rtl"] .composer .send-btn .ph-paper-plane-right {
+    transform: scaleX(-1);
+}
+
 /* ==================== Button Variants ==================== */
 .btn-primary {
     background: var(--color-primary);
@@ -648,53 +657,6 @@ body.theme-next .modal-header.modal-header-has-close {
 .mobile-members-btn svg {
     width: 20px;
     height: 20px;
-}
-
-/* ==================== Test Server Button ==================== */
-.test-server-btn {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    padding: 8px 12px;
-    background: var(--bg-tertiary);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    color: var(--text-secondary);
-    cursor: pointer;
-    transition: var(--transition);
-    font-size: var(--text-xs);
-    white-space: nowrap;
-}
-
-.test-server-btn:hover {
-    background: var(--bg-hover);
-    color: var(--text-primary);
-}
-
-.test-server-btn:disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
-}
-
-.test-server-btn.success {
-    border-color: var(--success);
-    color: var(--success);
-}
-
-.test-server-btn.error {
-    border-color: var(--error);
-    color: var(--error);
-}
-
-.test-server-btn .test-icon {
-    font-size: var(--text-sm);
-}
-
-.test-server-btn .test-status {
-    font-size: var(--text-2xs);
-    max-width: 60px;
-    overflow: hidden;
-    text-overflow: ellipsis;
 }
 
 /* ==================== Toggle Password Button ==================== */

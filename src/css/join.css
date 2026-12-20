@@ -435,34 +435,6 @@
     gap: 8px;
 }
 
-/* Remote Message Styling */
-.message.remote-message {
-    position: relative;
-}
-
-.message.remote-message .message-header {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
-
-.message.remote-message .remote-indicator {
-    display: inline-flex;
-    align-items: center;
-    padding: 2px 6px;
-    background: rgb(0, 184, 148, 0.1);
-    border: 1px solid rgb(0, 184, 148, 0.3);
-    border-radius: 4px;
-    font-size: var(--text-2xs);
-    color: #00b894;
-    font-weight: 600;
-}
-
-.message.remote-message .remote-indicator::before {
-    content: '∞';
-    margin-right: 4px;
-}
-
 /* Animations */
 @keyframes slideIn {
     from {

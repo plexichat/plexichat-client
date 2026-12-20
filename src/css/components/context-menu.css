@@ -137,6 +137,20 @@
         background: CanvasText;
     }
 
+    /* Pointer hover and press are drawn only as author backgrounds
+       (`--bg-hover` / `--bg-tertiary` above). forced-colors repaints every
+       author background to Canvas, so a hovered row looks identical to an
+       idle one even though hover also moves real focus onto it
+       (context-menu.js syncs the roving index on mouseenter). Draw an inset
+       system-colour outline instead - a shape cue that survives the palette
+       override. Declared before the focus-visible ring so keyboard focus
+       keeps its wider 2px offset when both states apply. */
+    .context-menu-item:hover,
+    .context-menu-item:active {
+        outline: 1px solid CanvasText;
+        outline-offset: -1px;
+    }
+
     .context-menu-item:focus-visible {
         outline: 2px solid CanvasText;
         outline-offset: 2px;

@@ -266,8 +266,16 @@ export function addQueueRow(filename, size) {
     stateValue.setAttribute('aria-live', 'off');
     state.append(stateMessage, stateValue);
     function setUploadState(text, ticking = false) {
-        stateMessage.textContent = ticking ? '' : text;
-        stateValue.textContent = ticking ? text : '';
+        // The message child sits in the queue panel's polite live region and
+        // progress ticks repaint this row continuously. XHR percent is rounded
+        // (and clamped), so many ticks carry the same copy -- notably every
+        // event past 99.5% paints the terminal "Processing…" label. Assigning
+        // identical text still replaces the region's text node and makes
+        // assistive tech re-announce it, so only a real change may be written.
+        const message = ticking ? '' : text;
+        const value = ticking ? text : '';
+        if (stateMessage.textContent !== message) stateMessage.textContent = message;
+        if (stateValue.textContent !== value) stateValue.textContent = value;
     }
     setUploadState('Uploading…');
 

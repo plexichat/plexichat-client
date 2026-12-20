@@ -289,6 +289,11 @@ export function installMessageSearchUi(api) {
                 // embeds may provide only part of it, hence the guards.
                 let savedSearchItems = [];
                 let savedSearchLoadToken = 0;
+                // Account whose rows the tray currently shows. The modal (and
+                // this closure) is reused across same-tab account switches, so
+                // a load for a different account must drop the previous
+                // account's entries before it awaits.
+                let savedSearchOwner = null;
                 const savedSearchListEl = modal.querySelector('#saved-searches-list');
                 const savedSearchStatusEl = modal.querySelector('#saved-searches-status');
                 const saveSearchBtn = modal.querySelector('#search-save');
@@ -365,13 +370,26 @@ export function installMessageSearchUi(api) {
                 };
                 const loadSavedSearches = async () => {
                     const api = savedSearchApi();
+                    const account = searchAccount();
                     if (!api || typeof api.listSavedSearches !== 'function') {
                         savedSearchItems = [];
+                        savedSearchOwner = account;
                         renderSavedSearches();
                         return;
                     }
                     const token = ++savedSearchLoadToken;
-                    const account = searchAccount();
+                    // Same-tab account switch: the tray still holds the
+                    // previous account's rows until the new list lands, so
+                    // they stay visible, runnable and deletable in the
+                    // meantime -- and forever if the request rejects. Drop
+                    // them as soon as the load starts. Same-account reloads
+                    // keep their rows so renderSavedSearches() can restore
+                    // focus when the response replaces the tray.
+                    if (savedSearchOwner !== null && savedSearchOwner !== account) {
+                        savedSearchItems = [];
+                        savedSearchOwner = null;
+                        renderSavedSearches();
+                    }
                     try {
                         const result = await api.listSavedSearches();
                         // A newer load, or a same-tab account switch, must
@@ -383,6 +401,7 @@ export function installMessageSearchUi(api) {
                         }
                         const rows = result?.saved_searches;
                         savedSearchItems = Array.isArray(rows) ? rows : [];
+                        savedSearchOwner = account;
                         renderSavedSearches();
                     } catch {
                         if (token === savedSearchLoadToken) {
@@ -405,9 +424,15 @@ export function installMessageSearchUi(api) {
                     // backend field). Saving the same name again refreshes
                     // that entry's query and scope instead of duplicating it.
                     const name = query.slice(0, 100);
+                    // The modal is reused across same-tab account switches, so
+                    // a save response that lands after one belongs to the
+                    // previous account: it must not insert its row into (or
+                    // announce into) the new account's tray.
+                    const account = searchAccount();
                     if (saveSearchBtn) saveSearchBtn.disabled = true;
                     try {
                         const result = await api.createSavedSearch(name, query, searchActiveScope);
+                        if (account !== searchAccount()) return;
                         if (result?.error) {
                             setSavedSearchStatus(result.error.message || SAVED_SEARCH_COPY.saveError);
                             return;
@@ -423,10 +448,13 @@ export function installMessageSearchUi(api) {
                             renderSavedSearches();
                         } else {
                             await loadSavedSearches();
+                            if (account !== searchAccount()) return;
                         }
                         setSavedSearchStatus(SAVED_SEARCH_COPY.saved);
                     } catch {
-                        setSavedSearchStatus(SAVED_SEARCH_COPY.saveError);
+                        if (account === searchAccount()) {
+                            setSavedSearchStatus(SAVED_SEARCH_COPY.saveError);
+                        }
                     } finally {
                         if (saveSearchBtn) saveSearchBtn.disabled = false;
                     }
@@ -490,8 +518,13 @@ export function installMessageSearchUi(api) {
                     const removedIndex = savedSearchItems.findIndex(
                         (item) => String(item.id) === String(savedId),
                     );
+                    // Same reuse rule as save: a delete response for the
+                    // previous account must not edit, refocus or announce in
+                    // the new account's tray.
+                    const account = searchAccount();
                     try {
                         const result = await api.deleteSavedSearch(savedId);
+                        if (account !== searchAccount()) return;
                         if (result?.error) {
                             setSavedSearchStatus(result.error.message || SAVED_SEARCH_COPY.deleteError);
                             return;
@@ -505,7 +538,9 @@ export function installMessageSearchUi(api) {
                         if (hadFocus) restoreSavedSearchFocus(Math.max(0, removedIndex));
                         setSavedSearchStatus(SAVED_SEARCH_COPY.deleted);
                     } catch {
-                        setSavedSearchStatus(SAVED_SEARCH_COPY.deleteError);
+                        if (account === searchAccount()) {
+                            setSavedSearchStatus(SAVED_SEARCH_COPY.deleteError);
+                        }
                     }
                 };
                 if (saveSearchBtn) {

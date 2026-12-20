@@ -7,6 +7,7 @@
 // (scalars only) and never deep-diffs happy-dom objects (512 MB OOM here).
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { Window } from 'happy-dom';
 
 const window = new Window();
@@ -64,22 +65,41 @@ test('an unchanged status message does not rebuild the strip', () => {
     assert.equal(h.statusEl.childElementCount, 1, 'strip still has one node');
 });
 
-test('a changed message rebuilds the strip exactly once', () => {
+test('a changed message reuses the retained live text node', () => {
     const h = harness();
     h.api.setStatus('Loaded 5 cells at revision 7');
+    const painted = h.statusEl.firstElementChild;
+    const appends = h.appends;
     h.api.setStatus('Loaded 6 cells at revision 8');
-    assert.equal(h.appends, 2, 'a different message appends a fresh node');
+    assert.equal(h.appends, appends, 'a different message must not append another node');
+    assert.ok(h.statusEl.firstElementChild === painted, 'the live text node is retained');
     assert.equal(h.statusEl.textContent, 'Loaded 6 cells at revision 8');
 });
 
-test('a changed tone rebuilds the strip and updates the class', () => {
+test('a changed tone updates the class without replacing the live text node', () => {
     const h = harness();
     h.api.setStatus('Saved', 'success');
+    const painted = h.statusEl.firstElementChild;
+    const appends = h.appends;
     assert.ok(h.statusEl.classList.contains('is-success'));
     h.api.setStatus('Saved', 'error');
-    assert.equal(h.appends, 2, 'tone change rebuilds the strip');
+    assert.equal(h.appends, appends, 'tone change must not append another node');
+    assert.ok(h.statusEl.firstElementChild === painted, 'the live text node is retained');
     assert.ok(h.statusEl.classList.contains('is-error'));
     assert.ok(!h.statusEl.classList.contains('is-success'));
+});
+
+test('the status strip declares a named atomic polite region', () => {
+    const source = readFileSync(
+        new URL('../../src/js/suite/apps/plexisum/workspace/surface.js', import.meta.url),
+        'utf8',
+    );
+    assert.match(source, /statusBar\.setAttribute\('role', 'status'\)/,
+        'the autosave strip is a status region');
+    assert.match(source, /statusBar\.setAttribute\('aria-live', 'polite'\)/,
+        'autosave copy is announced politely');
+    assert.match(source, /statusBar\.setAttribute\('aria-atomic', 'true'\)/,
+        'the whole message is announced as one unit');
 });
 
 test('an externally cleared strip is rebuilt', () => {

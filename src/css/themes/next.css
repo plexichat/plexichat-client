@@ -210,15 +210,6 @@ body.theme-next .user-avatar:hover {
     border-radius: var(--radius-full);
 }
 
-body.theme-next .user-name {
-    font-weight: 600;
-}
-
-body.theme-next .user-status-text {
-    color: var(--text-muted);
-    font-size: var(--text-xs);
-}
-
 /* ==================== Content Header ==================== */
 body.theme-next .content-header {
     padding: var(--space-3) var(--message-padding-left);
@@ -353,12 +344,6 @@ body.theme-next .message.show-actions .message-actions {
 body.theme-next .message .message-timestamp {
     color: var(--text-muted);
     font-size: var(--text-2xs);
-}
-
-body.theme-next .message .edited-indicator {
-    color: var(--text-muted);
-    font-size: var(--text-2xs);
-    font-style: italic;
 }
 
 /* ==================== Members Sidebar ==================== */
@@ -577,47 +562,6 @@ body.theme-next .welcome-screen p {
     color: var(--text-muted);
     font-size: 0.9375rem;
     line-height: 1.6;
-}
-
-/* ==================== Voice Indicator in Top Bar ==================== */
-body.theme-next .voice-indicator-topbar {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 6px 12px;
-    background: color-mix(in oklch, var(--accent) 10%, transparent);
-    border: 1px solid color-mix(in oklch, var(--accent) 25%, transparent);
-    border-radius: var(--radius);
-    margin-left: auto;
-    margin-right: 12px;
-    cursor: pointer;
-    transition: background-color, border-color, color, box-shadow, transform, opacity 0.2s ease;
-}
-
-body.theme-next .voice-indicator-topbar:hover {
-    background: color-mix(in oklch, var(--accent) 18%, transparent);
-}
-
-body.theme-next .voice-indicator-topbar .voice-indicator-icon {
-    width: 16px;
-    height: 16px;
-    color: var(--accent);
-    animation: pulse-voice 2s ease-in-out infinite;
-}
-
-body.theme-next .voice-indicator-topbar .voice-indicator-text {
-    font-size: var(--text-xs);
-    font-weight: 500;
-    color: var(--accent);
-}
-
-body.theme-next .voice-indicator-topbar.hidden {
-    display: none;
-}
-
-@keyframes pulse-voice {
-    0%, 100% { opacity: 1; }
-    50% { opacity: 0.6; }
 }
 
 /* ==================== Settings ==================== */

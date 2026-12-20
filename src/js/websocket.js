@@ -1350,6 +1350,28 @@ var WebSocketManager = window.WebSocketManager || {
         this.connect();
     },
 
+    /**
+     * Account-switch seam (app/lifecycle.js#clearInMemoryUserState). The
+     * reconnect bookkeeping below belongs to the identity that opened the
+     * connection: a retry queued and a backoff counter accrued for the
+     * previous account must not carry into the next one. Left in place, the
+     * queued retry fires under the new credentials while still advertising the
+     * old resumable session (HELLO -> RESUME for a session that is not ours),
+     * and the new account's first retry inherits the old exponential backoff
+     * (up to 30s). Drop them so the next connection starts from a clean
+     * IDENTIFY with a fresh backoff. The live socket is intentionally left
+     * alone: this governs the next connection, not the current one.
+     */
+    resetForAccountSwitch() {
+        if (this.reconnectTimeout) {
+            clearTimeout(this.reconnectTimeout);
+            this.reconnectTimeout = null;
+        }
+        AppState.wsReconnectAttempts = 0;
+        this.sessionId = null;
+        this.canResume = false;
+    },
+
     disconnect() {
         // Set BEFORE closing so the resulting close event is recognised as
         // intentional and does not schedule a reconnect.

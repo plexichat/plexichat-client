@@ -328,6 +328,44 @@ export function scrollToMessage(messageId) {
     }, 200);
 }
 
+const FENCE = "```";
+const FENCE_LANGUAGE_CHAR = /[a-zA-Z0-9_+-]/;
+
+/**
+ * Locate fenced code blocks in a single linear pass.
+ *
+ * This replaces /```(?:[a-zA-Z0-9_+-]+)?\n?([\s\S]*?)```/g, which was
+ * quadratic on an unterminated fence followed by a long alphanumeric run: the
+ * greedy language token consumed the run, the lazy body scanned the whole
+ * remainder looking for a closing fence, and the engine retried that scan for
+ * every length the token could backtrack to (128k chars took ~7.8s, freezing
+ * message rendering). Here the language token and the closing fence are each
+ * found with forward-only scans that resume after every match, so the whole
+ * pass is linear. When no closing fence follows an opening one the scan stops:
+ * a later opening's search start can only be equal or further right, so it
+ * cannot find one either.
+ *
+ * Returns the matched spans in order -- `start` at the opening fence,
+ * `contentStart`/`contentEnd` around group 1 (after the language token and
+ * optional newline, up to the closing fence), `end` just past the closing
+ * fence -- preserving the old pattern's exact matching semantics.
+ */
+export function findFencedCodeBlocks(src) {
+    const blocks = [];
+    let pos = 0;
+    for (;;) {
+        const open = src.indexOf(FENCE, pos);
+        if (open === -1) return blocks;
+        let i = open + 3;
+        while (i < src.length && FENCE_LANGUAGE_CHAR.test(src[i])) i++;
+        const contentStart = src[i] === "\n" ? i + 1 : i;
+        const close = src.indexOf(FENCE, contentStart);
+        if (close === -1) return blocks;
+        blocks.push({ start: open, contentStart, contentEnd: close, end: close + 3 });
+        pos = close + 3;
+    }
+}
+
 export function renderMarkdown(text, options) {
     if (!text) return "";
     // `options` is reserved for future renderer flags but already participates
@@ -390,10 +428,17 @@ function renderMarkdownUncached(text) {
     // inline code from the remaining text.
     const inlineCode = [];
     const codeBlocks = [];
-    src = src.replace(/```(?:[a-zA-Z0-9_+-]+)?\n?([\s\S]*?)```/g, (m, code) => {
-        const i = codeBlocks.push(code.replace(/\n$/, "")) - 1;
-        return `${NS}B${i}${NS}`;
-    });
+    const fenced = findFencedCodeBlocks(src);
+    if (fenced.length) {
+        let out = "";
+        let pos = 0;
+        for (const block of fenced) {
+            const i = codeBlocks.push(src.slice(block.contentStart, block.contentEnd).replace(/\n$/, "")) - 1;
+            out += src.slice(pos, block.start) + `${NS}B${i}${NS}`;
+            pos = block.end;
+        }
+        src = out + src.slice(pos);
+    }
     src = src.replace(/`([^`\n]+)`/g, (m, code) => {
         const i = inlineCode.push(code) - 1;
         return `${NS}I${i}${NS}`;

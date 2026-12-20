@@ -3,7 +3,7 @@
  *
  * `.channel-item.active` marks the current channel only with an author
  * background (`--surface-selected`) and a font-weight bump; the base rule has
- * `border-left: none` and no other border. forced-colors collapses author
+ * `border-inline-start: none` and no other border. forced-colors collapses author
  * backgrounds to the system Canvas colour, so the selected channel becomes
  * visually identical to every other channel and the selection disappears.
  * sidebar.css now redraws the selection with the Highlight / HighlightText
@@ -79,8 +79,8 @@ test('normal-theme active channel is background-only with no real border', () =>
         'the selected state relies on an author background token');
     assert.equal(/(^|[^-])border(-[a-z]+)?\s*:/.test(active), false,
         'there is no real border on the active rule to survive forced-colors');
-    assert.equal(/border-left:\s*none\s*;/.test(base), true,
-        'the base rule explicitly suppresses the left edge');
+    assert.equal(/border-inline-start:\s*none\s*;/.test(base), true,
+        'the base rule explicitly suppresses the inline-start edge');
 });
 
 test('forced-colors redraws the selected channel with system colours', () => {

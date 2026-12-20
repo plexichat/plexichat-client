@@ -1527,6 +1527,27 @@
     border-bottom: 1px solid var(--border);
 }
 
+/* WCAG 1.4.10 reflow at 200% zoom: openStashViewer() mounts the control
+   toolbar and the media stage as the two children of
+   .plexistash-viewer-body. That body is a flex *row*, so the toolbar's
+   width:100% basis filled it while the stage -- `flex: 1` (basis 0) and
+   `overflow: auto` (automatic minimum size 0) -- was left 0px wide: at a
+   640x360 CSS viewport (200% zoom on 1280x720) the image/video/audio stage
+   measured 0px and never painted. The body also pins min-height: 240px
+   inside the 90vh-capped, overflow:hidden .plexistash-viewer, so on short
+   viewports the floor kept it taller than the dialog and clipped the bottom
+   of the stage. Stack the two children, keep the toolbar at its natural
+   height, and let the body shrink below the old floor; the stage already
+   owns the remaining height with its own scrollport. */
+.plexistash-viewer .plexistash-viewer-body {
+    flex-direction: column;
+    min-height: 0;
+}
+
+.plexistash-viewer .plexistash-viewer-controls-wrap {
+    flex: 0 0 auto;
+}
+
 .plexistash-preview-controls {
     display: inline-flex;
     align-items: center;
@@ -2237,6 +2258,23 @@
 .plexistash-file-card[aria-selected='true'] {
     border-color: var(--accent-color, #4f8cff);
     background: var(--bg-hover, rgb(127 127 127 / 10%));
+}
+
+/* Windows High Contrast / `forced-colors: active`: the selected file card is
+   marked only by an author accent border plus an --accent-soft / --bg-hover
+   wash (`.is-selected` from the card renderer, `aria-selected` from the
+   listbox keyboard model). forced-colors collapses every author border and
+   background to the Canvas / CanvasText pair, so a selected card becomes
+   visually identical to its siblings and the listbox highlight disappears.
+   Redraw both hooks with a system-colour outline - layout-neutral, survives
+   forced-colors - and leave the normal theme untouched. The -2px offset keeps
+   the edge inside the card so the grid / list scrollport cannot clip it. */
+@media (forced-colors: active) {
+    .plexistash-file-card.is-selected,
+    .plexistash-file-card[aria-selected='true'] {
+        outline: 2px solid Highlight;
+        outline-offset: -2px;
+    }
 }
 
 /* ── PlexiStash empty states ────────────────────────────────────────────── */
