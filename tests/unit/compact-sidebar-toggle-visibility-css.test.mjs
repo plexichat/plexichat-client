@@ -52,7 +52,7 @@ test('a later override shows only the toggle again in compact mode', () => {
 
 test('the collapsed toggle keeps its compact-edge geometry and flipped caret', () => {
     const collapsed = ruleBody('.sidebar-toggle-btn.collapsed');
-    assert.match(collapsed, /left:\s*[^;]+;/, 'collapsed toggle sits on the compact rail edge');
+    assert.match(collapsed, /inset-inline-start:\s*[^;]+;/, 'collapsed toggle sits on the compact rail edge');
     assert.match(
         ruleBody('.sidebar-toggle-btn.collapsed svg'),
         /transform:\s*rotate\(180deg\)\s*;/,
