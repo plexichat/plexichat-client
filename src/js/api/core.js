@@ -57,12 +57,15 @@ export const MUTATING_METHODS = Object.freeze(["POST", "PUT", "PATCH", "DELETE"]
  * Diagnostic logs must never echo a request target that carries a one-time
  * credential. executeWebhook() sends the webhook token as the final path
  * segment of `/webhooks/{id}/{token}`, unregisterPushToken() puts a push
- * token at `/features/push/tokens/{token}`, and respondToInteraction() puts a
- * one-time bot interaction token at `/applications/interactions/{token}/callback`;
- * on a network error, 429 or auth refusal request() used to print that raw
- * target to the browser console, handing the secret to any script or extension
- * in the page (CWE-532). Strip query/fragment and mask every credential-bearing
- * segment first.
+ * token at `/features/push/tokens/{token}`, respondToInteraction() puts a
+ * one-time bot interaction token at `/applications/interactions/{token}/callback`,
+ * and an invite probe/redeem/revoke carries the invite capability code at
+ * `/channels/invites/{code}`; on a network error, 429 or auth refusal
+ * request() used to print that raw target to the browser console, handing
+ * the secret to any script or extension in the page (CWE-532). Strip
+ * query/fragment and mask every credential-bearing segment first. The invite
+ * code runs to the end of the path, so the whole remainder is masked (the
+ * field value is user input and may contain a slash).
  * @param {string} endpoint
  * @returns {string}
  */
@@ -73,7 +76,8 @@ function safeLogEndpoint(endpoint) {
   return path
     .replace(/^(\/webhooks\/[^/]+\/)[^/]+/, '$1[REDACTED]')
     .replace(/^(\/features\/push\/tokens\/)[^/]+/, '$1[REDACTED]')
-    .replace(/^(\/applications\/interactions\/)[^/]+/, '$1[REDACTED]');
+    .replace(/^(\/applications\/interactions\/)[^/]+/, '$1[REDACTED]')
+    .replace(/^(\/channels\/invites\/).*/, '$1[REDACTED]');
 }
 
 /**
