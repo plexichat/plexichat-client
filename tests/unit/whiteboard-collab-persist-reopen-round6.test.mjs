@@ -1,21 +1,19 @@
 // Round-6 cold quadrants adjacent to whiteboard-collab-persist-teardown-round5:
 // flush ordering across an interleaved save/close/reopen. Rounds 4 and 5 pinned
 // the in-flight continuations within one board's lifetime and never reopened the
-// board. openWhiteboard() resets the artifact and the board collections but
-// leaves `dirty` alone, and persistSnapshot() re-adjudicates nothing after the
-// await, so a flush started before the close still lands in the reopened board:
+// board. openWhiteboard() now starts a new board generation with a clean
+// `dirty` flag, and persistSnapshot() captures that generation and only commits
+// while it still matches, so a flush started before the close is rejected by
+// the reopened board:
 //
-//   - a pre-close flush resolving after the reopen assigns the OLD board's
-//     payload to the NEW artifact and clears its dirty flag (the stale write is
-//     not rejected);
-//   - an out-of-order completion lets the older pre-close flush overwrite the
-//     reopened board's newer payload after that newer upload already succeeded;
-//   - the reopen inherits `dirty` from the unsettled close flush, so the
-//     reopened board uploads once before any edit.
+//   - a pre-close flush resolving after the reopen cannot assign the OLD
+//     board's payload to the NEW artifact or clear its dirty flag;
+//   - an out-of-order completion cannot let the older pre-close flush overwrite
+//     the reopened board's newer payload;
+//   - the reopen starts clean instead of inheriting `dirty` from the unsettled
+//     close flush, so no unedited upload happens.
 //
-// These pins record what the code does today; a fix that re-adjudicates after
-// the await against an artifact identity/generation token (or resets dirty on
-// open) should intentionally flip these assertions. Scalar assertions only.
+// Scalar assertions only.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -133,7 +131,7 @@ function openBoard(openClose, id, from) {
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
-test('a pre-close flush resolving after a reopen writes the old payload into the new artifact and clears its dirty flag', async () => {
+test('a pre-close flush resolving after a reopen cannot write the old payload into the new artifact or clear its dirty flag', async () => {
   const { state, collab, openClose, uploads } = makeBoard(['BOARD-A-close']);
   try {
     openBoard(openClose, 7, 'A');
@@ -145,19 +143,20 @@ test('a pre-close flush resolving after a reopen writes the old payload into the
     openBoard(openClose, 9, 'B');
     assert.equal(state.artifactId, 9, 'the board is reopened under a new artifactId');
     assert.equal(state.closed, false, 'the reopened board is live again');
-    assert.equal(state.dirty, true, 'the reopen inherits the unsettled dirty flag');
+    assert.equal(state.dirty, false, 'the reopen starts clean instead of inheriting the unsettled flag');
+    state.dirty = true; // the user edits the reopened board
     uploads[0].pending.resolve({});
     await settle();
     assert.equal(state.artifact.id, 9, 'the reopened artifact object itself is kept');
-    assert.equal(state.artifact.payload.from, 'A', 'the old board payload is written into the reopened artifact');
-    assert.equal(state.artifact.payload.board, 'BOARD-A-close', 'no stale-write rejection after the reopen');
-    assert.equal(state.dirty, false, 'the stale continuation clears the reopened board dirty flag');
+    assert.equal(state.artifact.payload.from, 'B', 'the old board payload is rejected');
+    assert.equal(state.artifact.payload.board, undefined, 'no stale write after the reopen');
+    assert.equal(state.dirty, true, 'the stale continuation cannot clear the reopened edit flag');
   } finally {
     restoreWindow();
   }
 });
 
-test('an out-of-order completion lets the pre-close flushes overwrite the reopened board payload that already saved', async () => {
+test('an out-of-order completion cannot let the pre-close flushes overwrite the reopened board payload that already saved', async () => {
   const { state, collab, openClose, uploads } = makeBoard([
     'BOARD-A-autosave',
     'BOARD-A-close',
@@ -170,6 +169,7 @@ test('an out-of-order completion lets the pre-close flushes overwrite the reopen
     openClose.closeWhiteboard();
     assert.equal(uploads.length, 2, 'the close flush re-enters while dirty is still set');
     openBoard(openClose, 9, 'B');
+    state.dirty = true; // the user edits the reopened board
     const flushB = collab.persistSnapshot();
     assert.equal(uploads.length, 3, 'the reopened board uploads its own payload');
     assert.equal(uploads[2].artifactId, 9, 'the newer upload uses the reopened artifactId');
@@ -181,12 +181,12 @@ test('an out-of-order completion lets the pre-close flushes overwrite the reopen
 
     uploads[0].pending.resolve({});
     await assert.doesNotReject(() => autosave);
-    assert.equal(state.artifact.payload.board, 'BOARD-A-autosave', 'the older autosave then overwrites it');
+    assert.equal(state.artifact.payload.board, 'BOARD-B', 'the older autosave is rejected');
 
     uploads[1].pending.resolve({});
     await settle();
-    assert.equal(state.artifact.payload.board, 'BOARD-A-close', 'the older close flush overwrites it again');
-    assert.equal(state.dirty, false, 'every stale continuation leaves dirty cleared');
+    assert.equal(state.artifact.payload.board, 'BOARD-B', 'the older close flush is rejected too');
+    assert.equal(state.dirty, false, 'the landed reopened save keeps dirty cleared');
     assert.equal(state.artifactId, 9, 'no stale flush changes the reopened artifactId');
     assert.equal(state.artifact.id, 9, 'no stale flush swaps the reopened artifact back');
   } finally {
@@ -194,7 +194,7 @@ test('an out-of-order completion lets the pre-close flushes overwrite the reopen
   }
 });
 
-test('a reopen inherits dirty from the unsettled close flush, so the reopened board uploads before any edit', async () => {
+test('a reopen starts clean, so the reopened board does not upload before an edit', async () => {
   const { state, collab, openClose, uploads } = makeBoard(['BOARD-A-close', 'BOARD-B']);
   try {
     openBoard(openClose, 7, 'A');
@@ -202,17 +202,24 @@ test('a reopen inherits dirty from the unsettled close flush, so the reopened bo
     openClose.closeWhiteboard();
     assert.equal(uploads.length, 1, 'the close flush is in flight when the board is torn down');
     openBoard(openClose, 9, 'B');
-    assert.equal(state.dirty, true, 'the reopen inherits the unsettled dirty flag');
-    // No edit follows the reopen: dirty is the only reason this flush runs.
+    assert.equal(state.dirty, false, 'the reopen does not inherit the unsettled dirty flag');
+    // No edit follows the reopen: there is nothing for a flush to upload.
     const uneditedFlush = collab.persistSnapshot();
-    assert.equal(uploads.length, 2, 'the reopened board uploads without any edit');
-    assert.equal(uploads[1].artifactId, 9, 'the unedited upload uses the reopened artifactId');
-    assert.equal(uploads[1].body.payload.board, 'BOARD-B', 'and carries the reopened board, not the stale one');
-    uploads[1].pending.resolve({});
+    assert.equal(uploads.length, 1, 'the reopened board does not upload without an edit');
     await assert.doesNotReject(() => uneditedFlush);
-    assert.equal(state.dirty, false, 'the unedited upload clears the inherited dirty flag');
+    state.dirty = true; // the user edits the reopened board
+    const editedFlush = collab.persistSnapshot();
+    assert.equal(uploads.length, 2, 'the edited reopened board uploads');
+    assert.equal(uploads[1].artifactId, 9, 'under the reopened artifactId');
+    assert.equal(uploads[1].body.payload.board, 'BOARD-B', 'carrying the reopened board, not the stale one');
+    assert.equal(uploads[1].body.payload.from, 'B', 'and the reopened payload fields');
+    uploads[1].pending.resolve({});
+    await assert.doesNotReject(() => editedFlush);
+    assert.equal(state.dirty, false, 'the landed reopened upload clears dirty');
     uploads[0].pending.resolve({});
     await settle();
+    assert.equal(state.artifact.payload.board, 'BOARD-B', 'the stale close flush is rejected');
+    assert.equal(state.dirty, false, 'and cannot resurrect dirty');
   } finally {
     restoreWindow();
   }

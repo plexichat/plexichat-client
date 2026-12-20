@@ -81,6 +81,10 @@ var WhiteboardManager = (function () {
     // Set on every local mutation and cleared after a successful snapshot
     // flush, so idle boards never re-serialize/re-upload an identical PNG.
     dirty: false,
+    // Bumped on every open. A flush captures it before awaiting the upload and
+    // only commits its payload/dirty clear while it still matches, so a
+    // continuation from a closed board cannot land in a reopened one.
+    boardGeneration: 0,
     strokes: [],
     undoStack: [],
     redoStack: [],

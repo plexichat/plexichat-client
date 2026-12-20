@@ -82,6 +82,11 @@ export function createOpenClose(ctx) {
     state.artifactId = artifact.id;
     state.readOnly = !canEdit(artifact);
     state.closed = false;
+    // A reopen is a new board generation: a snapshot flush still in flight for
+    // the previous board must not commit its payload here or clear this
+    // board's dirty flag. The reopened board also has nothing unsaved yet.
+    state.boardGeneration = (state.boardGeneration || 0) + 1;
+    state.dirty = false;
     state.color = artifact.payload && artifact.payload.color ? artifact.payload.color : "#e6e6e6";
     state.lineWidth = 3;
     state.peers = new Map();

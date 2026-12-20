@@ -150,6 +150,11 @@ export function createCollab(ctx) {
     // to a full PNG data URL and uploading it is expensive, so idle boards
     // must not re-upload an identical snapshot every interval.
     if (!state.dirty) return;
+    // A flush can outlive the board that started it: closeWhiteboard() fires
+    // one and returns, and the board can be reopened while the upload is still
+    // in flight. Capture the generation so the continuation only commits to
+    // the board it serialized instead of the reopened one.
+    const generation = state.boardGeneration;
     // Serializing and copying the prior payload can throw (a board
     // encode failure, a hostile payload getter during the copy), and
     // the PlexiAPI capability check itself can throw (a throwing
@@ -182,7 +187,9 @@ export function createCollab(ctx) {
           announceSaveFailure(res.error.message || "error");
           return;
         }
-        if (state.artifact) state.artifact.payload = payload;
+        if (generation === state.boardGeneration && state.artifact) {
+          state.artifact.payload = payload;
+        }
       }
     } catch (err) {
       // Reading err.message can itself throw (a hostile error shape from
@@ -195,7 +202,9 @@ export function createCollab(ctx) {
       announceSaveFailure(detail);
       return;
     }
-    state.dirty = false;
+    // Only the board that adjudicated this flush may clear its flag; a reopen
+    // during the await leaves the new board's dirty (edit) state alone.
+    if (generation === state.boardGeneration) state.dirty = false;
   }
 
   function startSnapshotTimer() {
