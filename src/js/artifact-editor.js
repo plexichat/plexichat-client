@@ -73,6 +73,12 @@ var ArtifactEditor = (function () {
         subscribed: false,
         applyingRemote: false,
         closed: true,
+        // Bumped on every open. An autosave captures it before awaiting the
+        // REST write and only commits its broadcast/markSaved while it still
+        // matches, so a save from a closed artifact cannot land in a reopened
+        // editor (broadcasting the old payload under the new artifact id and
+        // clearing the reopened artifact's dirty flag).
+        openGeneration: 0,
         // Unsaved editor text stashed when a 409 conflict discards it, so the
         // user can recover their version via the "Copy my version" action
         // instead of losing it silently to last-write-wins.
@@ -335,6 +341,12 @@ var ArtifactEditor = (function () {
 
     async function autosave() {
         if (state.readOnly || !state.artifactId) return;
+        // A save can outlive the artifact that started it: closeEditor()
+        // flushes it without awaiting, and another artifact can be opened
+        // before the REST write returns. Capture the open generation so the
+        // continuation only commits to the editor instance it serialized
+        // instead of the reopened one.
+        const openGeneration = state.openGeneration;
         const content = currentContent();
         const nextRev = state.rev + 1;
         const payload = {
@@ -364,6 +376,11 @@ var ArtifactEditor = (function () {
                 // with 409 instead of silently clobbering it.
                 rev: state.rev,
             });
+            // The editor was reopened while the write was in flight: the
+            // response belongs to the artifact that started the save, not to
+            // the one now on screen. Drop the continuation (the write itself
+            // already persisted the old artifact's text).
+            if (openGeneration !== state.openGeneration) return;
             if (res && res.error) {
                 if (Number(res.error.code) === 409) {
                     // Rev guard: a newer revision is already persisted, so our
@@ -371,6 +388,10 @@ var ArtifactEditor = (function () {
                     // of retrying a stale rev forever.
                     try {
                         const fresh = await window.PlexiAPI.getArtifact(state.artifactId);
+                        // A reopen during the refetch makes the fetched
+                        // revision belong to the old artifact; applying it
+                        // would overwrite the reopened editor's content/rev.
+                        if (openGeneration !== state.openGeneration) return;
                         const freshArtifact = fresh && (fresh.artifact || fresh);
                         const freshRev = freshArtifact ? artifactRev(freshArtifact) : 0;
                         if (freshArtifact && freshRev >= nextRev) {
@@ -520,8 +541,13 @@ var ArtifactEditor = (function () {
         // If a later autosave already committed past the rejected op, our
         // local state is ahead of it - nothing to re-base.
         if (rejectedRev < state.rev) return;
+        // The refetch below can outlive this editor instance: reopening
+        // another artifact while it is in flight must not let the old
+        // artifact's committed revision overwrite the reopened one.
+        const openGeneration = state.openGeneration;
         try {
             const fresh = await window.PlexiAPI.getArtifact(state.artifactId);
+            if (openGeneration !== state.openGeneration) return;
             const freshArtifact = fresh && (fresh.artifact || fresh);
             if (!freshArtifact) return;
             const freshRev = artifactRev(freshArtifact);
@@ -671,6 +697,11 @@ var ArtifactEditor = (function () {
         state.readOnly = !canEdit(artifact);
         state.language = detectLanguage(artifact);
         state.closed = false;
+        // A reopen is a new editor generation: a save still in flight for the
+        // previous artifact must not broadcast its payload here or clear this
+        // artifact's dirty flag. The reopened artifact also has nothing
+        // unsaved yet.
+        state.openGeneration = (state.openGeneration || 0) + 1;
         state.dirty = false;
         state.saveTimer = null;
         state.conflictCopy = null;

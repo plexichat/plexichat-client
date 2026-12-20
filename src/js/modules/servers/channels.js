@@ -36,6 +36,13 @@ function escapeCssSelector(value) {
 // stays clean across same-tab account switches.
 let channelsLoadGeneration = 0;
 
+// Monotonic token for the newest selectChannel() call. A channel that is not
+// in AppState.channels is fetched with an await before the switch commits;
+// rapid switching starts several of those concurrently, and without this the
+// slowest response would repaint the outgoing channel (draft, title, URL)
+// over the channel the user actually selected last.
+let channelSelectionGeneration = 0;
+
 // A failed fetch is not an empty server. Failures are kept per server id so a
 // switch can never paint another server's error panel or reuse its Retry.
 const channelLoadFailed = new Set();
@@ -289,6 +296,9 @@ function createChannelItem(channel) {
 }
 
 async function selectChannel(channelId) {
+    // Claim the newest selection. A slower getChannel() for an earlier click
+    // must not commit after a later switch already painted its channel.
+    const selectionGeneration = ++channelSelectionGeneration;
     console.log('[selectChannel] Selecting channel:', channelId);
     document.querySelectorAll('.channel-item').forEach(el => el.classList.remove('active'));
     document.querySelector(`[data-channel-id="${escapeCssSelector(channelId)}"]`)?.classList.add('active');
@@ -313,6 +323,10 @@ async function selectChannel(channelId) {
 
     if (!channel) {
         const result = await PlexiAPI.getChannel(channelId);
+        // A newer selectChannel() landed while this fetch was in flight: it
+        // already repainted the composer/title/URL for its channel, so this
+        // continuation must not overwrite them with the abandoned one.
+        if (selectionGeneration !== channelSelectionGeneration) return;
         if (result.error) {
             window.showToast('Failed to load channel', 'error');
             return;
