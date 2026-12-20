@@ -1146,6 +1146,33 @@
   }
 }
 
+/* Windows High Contrast / `forced-colors: active`: the CodeMirror
+   bracket matching in the PlexiScript editors (editor.js and
+   split-view-ui.js both enable bracketMatching()) is marked only with a
+   translucent background on `.cm-matchingBracket` / `.cm-nonmatchingBracket`
+   from CodeMirror's base theme. forced-colors collapses every author
+   background to Canvas, so the matched pair reads like ordinary
+   punctuation -- the same collapse the active-line and selection redraws
+   above fixed. Redraw both with an inset CanvasText outline (the
+   active-line edge treatment). Deliberately no Highlight fill: the
+   bracket glyph keeps its own syntax ink, which forced-colors maps to
+   CanvasText, so a Highlight fill would strand it on an illegible pair;
+   the outline marks the bracket by shape alone. The non-matching
+   (unbalanced) bracket keeps a thicker outline so the error state stays
+   distinguishable. Normal theming is untouched (CodeMirror still paints
+   its bracket fills). */
+@media (forced-colors: active) {
+  .plexiscript-editor .cm-matchingBracket {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+
+  .plexiscript-editor .cm-nonmatchingBracket {
+    outline: 2px solid CanvasText;
+    outline-offset: -2px;
+  }
+}
+
 
 /* The debug workbench watch strip (debug-workbench.js renderWatchStrip)
    marks a failed evaluation with the .has-error state on .ps-wb-watch-row,
