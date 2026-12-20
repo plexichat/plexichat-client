@@ -60,6 +60,10 @@ const PAYLOADS = [
     // capture stops at the space with the comma attached, so the trailing
     // edge strip must run on the whitespace-delimited segment.
     [`https://chat.example/invite/${URLSAFE_CODE}, and join us`, URLSAFE_CODE],
+    // ...and prose before the code: the capture takes the first /invite/,
+    // so normalizeInviteCode must not prefer a /invite/ target the query
+    // carries.
+    [`https://chat.example/invite/${URLSAFE_CODE}?next=/invite/OTHERcode`, URLSAFE_CODE],
 ];
 
 function tick(ms = 25) {

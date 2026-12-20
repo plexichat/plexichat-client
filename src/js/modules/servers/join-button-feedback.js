@@ -73,6 +73,15 @@ export function normalizeInviteCode(value) {
   // (not just the edges) before matching the prefix.
   return String(value ?? '')
     .replace(/\p{Cf}/gu, '')
+    // A query/fragment is prose, never part of the invite path: cut it at
+    // the first [?#] that follows an /invite/ run *before* the prefix match
+    // below. That match is greedy (it keeps the LAST /invite/), so
+    // ".../invite/CODE1?next=/invite/CODE2" normalized to CODE2 -- a code
+    // that only exists in the query -- while the QR capture, which takes
+    // the first /invite/, scanned CODE1. A value whose only /invite/ sits
+    // inside the query (no [?#] after it) is left alone, so a
+    // "?invite=..."-style payload still reads from its query.
+    .replace(/(\/invite\/[^\s?#]*)[?#][\s\S]*$/, '$1')
     .replace(/.*\/invite\//, '')
     .trim()
     .split(/[?#]/)[0]
