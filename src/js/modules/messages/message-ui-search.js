@@ -424,9 +424,15 @@ export function installMessageSearchUi(api) {
                     // backend field). Saving the same name again refreshes
                     // that entry's query and scope instead of duplicating it.
                     const name = query.slice(0, 100);
+                    // The modal is reused across same-tab account switches, so
+                    // a save response that lands after one belongs to the
+                    // previous account: it must not insert its row into (or
+                    // announce into) the new account's tray.
+                    const account = searchAccount();
                     if (saveSearchBtn) saveSearchBtn.disabled = true;
                     try {
                         const result = await api.createSavedSearch(name, query, searchActiveScope);
+                        if (account !== searchAccount()) return;
                         if (result?.error) {
                             setSavedSearchStatus(result.error.message || SAVED_SEARCH_COPY.saveError);
                             return;
@@ -442,10 +448,13 @@ export function installMessageSearchUi(api) {
                             renderSavedSearches();
                         } else {
                             await loadSavedSearches();
+                            if (account !== searchAccount()) return;
                         }
                         setSavedSearchStatus(SAVED_SEARCH_COPY.saved);
                     } catch {
-                        setSavedSearchStatus(SAVED_SEARCH_COPY.saveError);
+                        if (account === searchAccount()) {
+                            setSavedSearchStatus(SAVED_SEARCH_COPY.saveError);
+                        }
                     } finally {
                         if (saveSearchBtn) saveSearchBtn.disabled = false;
                     }
@@ -509,8 +518,13 @@ export function installMessageSearchUi(api) {
                     const removedIndex = savedSearchItems.findIndex(
                         (item) => String(item.id) === String(savedId),
                     );
+                    // Same reuse rule as save: a delete response for the
+                    // previous account must not edit, refocus or announce in
+                    // the new account's tray.
+                    const account = searchAccount();
                     try {
                         const result = await api.deleteSavedSearch(savedId);
+                        if (account !== searchAccount()) return;
                         if (result?.error) {
                             setSavedSearchStatus(result.error.message || SAVED_SEARCH_COPY.deleteError);
                             return;
@@ -524,7 +538,9 @@ export function installMessageSearchUi(api) {
                         if (hadFocus) restoreSavedSearchFocus(Math.max(0, removedIndex));
                         setSavedSearchStatus(SAVED_SEARCH_COPY.deleted);
                     } catch {
-                        setSavedSearchStatus(SAVED_SEARCH_COPY.deleteError);
+                        if (account === searchAccount()) {
+                            setSavedSearchStatus(SAVED_SEARCH_COPY.deleteError);
+                        }
                     }
                 };
                 if (saveSearchBtn) {
