@@ -66,6 +66,19 @@
     border-radius: 6px;
 }
 
+/* Windows High Contrast / `forced-colors: active`: every skeleton bar is
+   painted only by the shimmer gradient above. forced-colors drops background
+   images and collapses the gradient's author stops onto the system Canvas
+   colour, so the placeholder vanished and a loading list read exactly like an
+   empty one. Repaint the fill with the GrayText system colour, which stays
+   distinguishable from Canvas without opting out of forced colors; normal
+   themes keep the shimmer untouched. */
+@media (forced-colors: active) {
+    .skeleton {
+        background: GrayText;
+    }
+}
+
 /* ==================== Plexichat Loading System ==================== */
 :root {
     --pcx-loader-teal: #00ffc6;
