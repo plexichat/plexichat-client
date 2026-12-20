@@ -240,3 +240,26 @@
         outline-offset: -2px;
     }
 }
+
+/* ==================== Selection state (forced-colors) ==================== */
+
+/* buildExtensions() in src/js/artifact-editor.js enables drawSelection().
+   CodeMirror paints the selected ranges as `.cm-selectionBackground`
+   rectangles with an author background (the base theme's #d7d4f0 / #233
+   washes, repainted by the oneDark theme). forced-colors collapses every
+   author background to the system Canvas colour, so a selected range
+   becomes indistinguishable from unselected text. Redraw the rectangles
+   with an inset CanvasText outline (the bracket-match and active-line
+   treatment). Deliberately no Highlight fill: the selected text keeps its
+   own syntax ink, which forced-colors maps to CanvasText, so a Highlight
+   fill would strand it on an illegible pair; the outline is layout-neutral
+   and marks the range by shape alone. The caret needs no rule: it is drawn
+   as a `.cm-cursor` border, and forced-colors maps that border to
+   CanvasText. Normal theming is untouched (CodeMirror and oneDark keep
+   their fills). */
+@media (forced-colors: active) {
+    .artifact-editor-body .cm-selectionBackground {
+        outline: 1px solid CanvasText;
+        outline-offset: -1px;
+    }
+}

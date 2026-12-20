@@ -1125,6 +1125,27 @@
   }
 }
 
+/* Windows High Contrast / `forced-colors: active`: the CodeMirror
+   selection in the PlexiScript editors (editor.js and split-view-ui.js both
+   enable drawSelection()) is painted as `.cm-selectionBackground`
+   rectangles with an author background from CodeMirror's base theme.
+   forced-colors collapses every author background to Canvas, so a selected
+   range becomes indistinguishable from unselected text -- the same
+   collapse the active-line redraw above fixed for the cursor line. Redraw
+   the rectangles with an inset 1px CanvasText outline (the active-line
+   edge treatment). Deliberately no Highlight fill: the selected text keeps
+   its own syntax ink, which forced-colors maps to CanvasText, so a
+   Highlight fill would strand it on an illegible pair; the outline marks
+   the range by shape alone. The caret needs no rule: `.cm-cursor` is a
+   border, and forced-colors maps that border to CanvasText. Normal theming
+   is untouched (CodeMirror still paints its selection wash). */
+@media (forced-colors: active) {
+  .plexiscript-editor .cm-selectionBackground {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+}
+
 
 /* The debug workbench watch strip (debug-workbench.js renderWatchStrip)
    marks a failed evaluation with the .has-error state on .ps-wb-watch-row,
@@ -1301,6 +1322,24 @@
   display: flex;
   align-items: center;
   gap: 4px;
+}
+
+/* The head row is a flex line now, but its two children are still
+   unconstrained: the label span holds a file name (one unbreakable word), so
+   its min-content width is the whole name and it cannot shrink -- a long name
+   pushes the close button past the pane edge instead of truncating -- while
+   the close button itself is a shrinkable flex item. Mirror the quick-open
+   row treatment above: let the label truncate with an ellipsis and keep the
+   close control at its intrinsic size. */
+.plexiscript-split-pane-label {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.plexiscript-split-pane-close {
+  flex: 0 0 auto;
 }
 
 .plexiscript-split .plexiscript-editor-main {
