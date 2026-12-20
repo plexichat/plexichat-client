@@ -179,8 +179,7 @@
     background: var(--pcx-loader-purple);
 }
 
-.pcx-dots--sm span,
-.pcx-spinner-dots span {
+.pcx-dots--sm span {
     width: 5px;
     height: 5px;
 }

@@ -163,42 +163,6 @@
   font-family: 'JetBrains Mono', 'Fira Code', ui-monospace, monospace;
 }
 
-/* ==================== Editor Wrap ==================== */
-.plexiscript-editor-wrap {
-  display: flex;
-  flex-direction: row;
-  flex: 1;
-  overflow: hidden;
-  min-height: 0;
-}
-
-/* ==================== Gutter (Line Numbers) ==================== */
-.plexiscript-gutter {
-  width: 44px;
-  min-width: 44px;
-  background: #0f172a;
-
-  /* Fixed #0f172a fill in every theme, so the ink must be fixed too:
-     --text-muted is oklch(45%) in the light theme (~2.4:1 here), while
-     oklch(78%) clears AA (~8.9:1). Same pattern as the commit/debug/
-     stash rows on the #0f172a fills below. */
-  color: oklch(78% 0 0deg);
-  text-align: right;
-  padding: 8px 8px 8px 0;
-  user-select: none;
-  overflow: hidden;
-  border-right: 1px solid var(--bg-tertiary);
-  flex-shrink: 0;
-}
-
-.plexiscript-line-num {
-  line-height: 1.5;
-  font-size: 0.8125rem;
-  font-family: 'JetBrains Mono', 'Fira Code', ui-monospace, monospace;
-  padding-right: 4px;
-  color: oklch(78% 0 0deg);
-}
-
 /* ==================== Editor ==================== */
 .plexiscript-editor {
   flex: 1;
@@ -301,24 +265,6 @@
   background: var(--border-strong);
 }
 
-/* ==================== Syntax Highlighting ==================== */
-.syn-keyword {
-  color: var(--accent);
-}
-
-.syn-string {
-  color: #10b981;
-}
-
-.syn-comment {
-  color: var(--text-muted);
-  font-style: italic;
-}
-
-.syn-number {
-  color: var(--warning);
-}
-
 /* ==================== Status Bar ==================== */
 .plexiscript-statusbar {
   display: flex;
@@ -387,10 +333,6 @@
   border-bottom: 1px solid var(--bg-tertiary);
   user-select: none;
 }
-
-.plexiscript-terminal-filters { display: flex; align-items: center; gap: 6px; flex: 1; justify-content: flex-end; }
-.plexiscript-terminal-filter { background: var(--bg-primary); color: var(--text-primary); border: 1px solid var(--bg-tertiary); border-radius: 3px; font-size: var(--text-2xs); padding: 2px 4px; }
-.plexiscript-terminal-filter[type="text"] { width: 160px; }
 
 .plexiscript-terminal-out {
   flex: 1;
@@ -864,8 +806,7 @@
   margin: 0 0 6px;
   font-size: var(--text-2xs);
 
-  /* Fixed #0f172a column fill (see .plexiscript-gutter): light-theme
-     --text-muted was ~2.4:1 here. */
+  /* Fixed #0f172a column fill: light-theme --text-muted was ~2.4:1 here. */
   color: oklch(78% 0 0deg);
 }
 
@@ -1235,11 +1176,6 @@
   .plexiscript-tb-select {
     max-width: 80px;
     font-size: var(--text-2xs);
-  }
-
-  .plexiscript-gutter {
-    width: 32px;
-    min-width: 32px;
   }
 
   .plexiscript-statusbar {

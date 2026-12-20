@@ -659,53 +659,6 @@ body.theme-next .modal-header.modal-header-has-close {
     height: 20px;
 }
 
-/* ==================== Test Server Button ==================== */
-.test-server-btn {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    padding: 8px 12px;
-    background: var(--bg-tertiary);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    color: var(--text-secondary);
-    cursor: pointer;
-    transition: var(--transition);
-    font-size: var(--text-xs);
-    white-space: nowrap;
-}
-
-.test-server-btn:hover {
-    background: var(--bg-hover);
-    color: var(--text-primary);
-}
-
-.test-server-btn:disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
-}
-
-.test-server-btn.success {
-    border-color: var(--success);
-    color: var(--success);
-}
-
-.test-server-btn.error {
-    border-color: var(--error);
-    color: var(--error);
-}
-
-.test-server-btn .test-icon {
-    font-size: var(--text-sm);
-}
-
-.test-server-btn .test-status {
-    font-size: var(--text-2xs);
-    max-width: 60px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
 /* ==================== Toggle Password Button ==================== */
 .toggle-password {
     position: absolute;

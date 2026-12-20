@@ -251,28 +251,6 @@
     background: rgb(0, 0, 0, 0.9);
 }
 
-.pdf-preview-modal .pdf-modal-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 12px 16px;
-    background: var(--bg-secondary);
-    border-bottom: 1px solid var(--border);
-}
-
-.pdf-preview-modal .pdf-modal-title {
-    font-size: var(--text-sm);
-    font-weight: 500;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.pdf-preview-modal .pdf-modal-actions {
-    display: flex;
-    gap: var(--space-sm);
-}
-
 .pdf-preview-modal .pdf-modal-body {
     flex: 1;
     display: flex;
