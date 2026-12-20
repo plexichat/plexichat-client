@@ -65,6 +65,34 @@ test('sync paints text, name and live semantics together', () => {
   assert.equal(syncUploadQueueCount(null, 1, 2), false);
 });
 
+test('an unchanged count is not rewritten into the live region', () => {
+  // The count node is a polite live region: a textContent write replaces its
+  // text node even when the string is identical, so AT re-announces the same
+  // count on every queue transition (add + start, retry, ...). Record writes
+  // through an accessor so a duplicate paint is observable.
+  const attrs = Object.create(null);
+  const writes = [];
+  let text = '';
+  const node = {
+    get textContent() { return text; },
+    set textContent(value) { text = value; writes.push(value); },
+    setAttribute(name, value) { attrs[name] = String(value); },
+    getAttribute(name) {
+      return Object.prototype.hasOwnProperty.call(attrs, name) ? attrs[name] : null;
+    },
+  };
+
+  assert.equal(syncUploadQueueCount(node, 0, 1), true, 'the first paint writes');
+  assert.equal(writes.length, 1);
+  assert.equal(syncUploadQueueCount(node, 0, 1), false, 'the same counts are a no-op');
+  assert.equal(writes.length, 1, 'identical text is never re-announced');
+  assert.equal(node.getAttribute('aria-label'), '0 of 1 uploads complete');
+
+  assert.equal(syncUploadQueueCount(node, 1, 1), true);
+  assert.equal(writes.length, 2, 'a real count change still paints');
+  assert.equal(node.textContent, '1 of 1');
+});
+
 test('every upload count write routes through the sync helper', () => {
   assert.match(UPLOAD_SRC, /import \{ syncUploadQueueCount \} from '\.\/upload-count-aria\.js';/);
   assert.match(UPLOAD_SRC, /syncUploadQueueCount\(queueCountEl, done, rows\.length\);/);
