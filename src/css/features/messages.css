@@ -2108,6 +2108,20 @@ body.compact-mode .message-avatar {
   box-shadow: inset 3px 0 0 var(--accent);
 }
 
+/* Windows High Contrast / `forced-colors: active`: the keyboard-selected row
+   is marked only by the author background wash and the inset box-shadow bar
+   above. forced-colors collapses the wash to Canvas and strips the shadow, so
+   the row the arrow keys landed on looks identical to every sibling while
+   Enter still runs the invisible command. Draw a system-colour outline as the
+   shape cue; the -2px offset keeps it inside the row, so the menu's
+   overflow-y scrollport cannot clip it. Normal themes are untouched. */
+@media (forced-colors: active) {
+  .slash-command-menu .autocomplete-item.selected {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
 .slash-command-menu .slash-command-empty {
   padding: var(--space-2) var(--space-3);
   color: var(--text-muted);
