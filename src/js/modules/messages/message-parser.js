@@ -5,7 +5,7 @@
  */
 
 import { escapeHtml, sanitizeCssColor, setSafeInnerHtml, stripDangerousMarkup, sanitizeMessageHtml } from './message-sanitize.js';
-import { JOIN_BUTTON_LABELS, runJoinRequest, applyDeadInviteParking, getSharedInviteProbe, isDeadInviteParked, normalizeInviteCode, parkDeadInvite } from '../servers/join-button-feedback.js';
+import { JOIN_BUTTON_LABELS, decodeInviteText, runJoinRequest, applyDeadInviteParking, getSharedInviteProbe, isDeadInviteParked, normalizeInviteCode, parkDeadInvite } from '../servers/join-button-feedback.js';
 import { describeInviteError, isDefinitiveInviteRefusal } from '../servers/invite-error.js';
 import { bindOpenServerButtons } from './server-invite-actions.js';
 import { pollOptionTabStop } from './poll-roving-tabindex.js';
@@ -288,11 +288,16 @@ const MessageParser = {
             // Invisible format chars (bidi marks/controls, soft hyphen,
             // ZWSP inserted by a soft line break inside the "/invite/"
             // segment or the code itself) never occur in a token_urlsafe
-            // code; strip the Cf category before the gate/extraction or
-            // the probe looks up a code that never existed. Mirrors the
-            // \p{Cf} strip in normalizeInviteCode.
-            const urlWithoutFormat = url.replace(/\p{Cf}/gu, '');
-            if (urlWithoutFormat.includes('/invite/')) {
+            // code: decodeInviteText strips the Cf category before the
+            // gate/extraction or the probe looks up a code that never
+            // existed. It also decodes the HTML entities renderMarkdown()
+            // leaves in the URL token, so the "/invite/" slashes themselves
+            // can arrive encoded ("https://host/invite&#x2F;CODE"): gate on
+            // the same decoded view normalizeInviteCode matches instead of a
+            // raw substring, or the message never reaches the normalizer
+            // while every other surface reads the same link as CODE.
+            const inviteText = decodeInviteText(url);
+            if (inviteText.includes('/invite/')) {
                 // The URL token is a greedy [^\s<"']+ match, so sentence
                 // punctuation and wrappers ride along: ".../invite/CODE1.",
                 // "(.../invite/CODE1)", ".../invite/CODE1/" and markdown
@@ -305,7 +310,7 @@ const MessageParser = {
                 // "/invite/" target (".../invite/CODE1?next=/invite/CODE2")
                 // used to split to the query's CODE2 here while the QR
                 // capture took CODE1.
-                const inviteCode = normalizeInviteCode(urlWithoutFormat);
+                const inviteCode = normalizeInviteCode(inviteText);
                 if (inviteCode && inviteCode.length >= 4) {
                     const placeholderId = `invite-embed-${Math.random().toString(36).substr(2, 9)}`;
                     setTimeout(() => this.autoRenderInviteEmbed(placeholderId, inviteCode), 0);

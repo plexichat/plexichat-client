@@ -40,21 +40,30 @@ const INVITE_HTML_ENTITIES = Object.freeze({
   apos: "'",
 });
 
+// A decoded '&' can start another entity, so entity decoding is iterated to
+// a fixed point. The bound keeps a hostile "&amp;amp;..." run linear: each
+// pass is O(n) and only a chain of '&' entities can feed the next one, so
+// four passes cover every realistic source (a message token already carries
+// one escape layer from renderMarkdown() on top of a doubly-encoded paste)
+// without letting one long chain cost quadratic time.
+const INVITE_ENTITY_DECODE_PASSES = 4;
+
 /**
  * Decode the HTML entities an invite value picks up on its way to the
  * normalizer: named (&amp; &lt; &gt; &quot; &apos;) and numeric decimal /
- * hex (&#x2F; &#47; &#x3E; &#96; &#x27; ...). Two passes unwind the
- * double-escaped form the in-message URL token carries -- renderMarkdown()
- * escapes raw text, so a literal entity in a message arrives as
- * "&amp;#x2F;" -- while a plain paste decodes in one. Unknown entities and
- * code points outside the Unicode range are left verbatim.
+ * hex (&#x2F; &#47; &#x3E; &#96; &#x27; ...), case-insensitively. Iterated
+ * to a fixed point (bounded, see INVITE_ENTITY_DECODE_PASSES): renderMarkdown()
+ * escapes raw text, so an entity typed in a message arrives nested one level
+ * deeper than the same paste, and a source that was already double-encoded
+ * nests again. Unknown entities and code points outside the Unicode range
+ * are left verbatim.
  *
  * @param {string} value
  * @returns {string}
  */
 function decodeInviteHtmlEntities(value) {
   let decoded = value;
-  for (let pass = 0; pass < 2; pass += 1) {
+  for (let pass = 0; pass < INVITE_ENTITY_DECODE_PASSES; pass += 1) {
     const next = decoded.replace(
       /&(?:#(\d+)|#x([0-9a-f]+)|(amp|lt|gt|quot|apos));/gi,
       (match, decimal, hex, name) => {
@@ -82,6 +91,31 @@ function decodeInviteHtmlEntities(value) {
  */
 function unescapeInviteMarkdown(value) {
   return value.replace(/\\([!-/:-@[-`{-~])/g, '$1');
+}
+
+/**
+ * The fully decoded view of an invite value: format characters stripped,
+ * markdown backslash escapes dropped, HTML entities decoded -- then the two
+ * strips applied again, because decoding can spell what they remove
+ * ("&#8203;" is a zero-width space, "&#92;/" is an escaped slash). No
+ * token_urlsafe code contains a format character or a backslash, so this
+ * only ever restores the intended code or URL.
+ *
+ * normalizeInviteCode() matches against this view, and the message parser
+ * gates on it too. The parser used to test the still-escaped URL token for a
+ * literal "/invite/" before delegating, so a token whose slashes were
+ * entity-encoded ("https://host/invite&#x2F;CODE") never reached the
+ * normalizer even though every other surface read the same link as CODE.
+ *
+ * @param {unknown} value
+ * @returns {string}
+ */
+export function decodeInviteText(value) {
+  let text = String(value ?? '').replace(/\p{Cf}/gu, '');
+  text = unescapeInviteMarkdown(text);
+  text = decodeInviteHtmlEntities(text);
+  text = text.replace(/\p{Cf}/gu, '');
+  return unescapeInviteMarkdown(text);
 }
 
 /**
@@ -127,7 +161,7 @@ export function normalizeInviteCode(value) {
   // by a soft line break on the source page. No token_urlsafe code
   // contains a Cf character anywhere, so strip the whole category
   // (not just the edges) before matching the prefix.
-  return decodeInviteHtmlEntities(unescapeInviteMarkdown(String(value ?? '').replace(/\p{Cf}/gu, '')))
+  return decodeInviteText(value)
     // A query/fragment/parameter list is prose, never part of the invite
     // path: cut it at the first [?#&] that follows an /invite/ run *before*
     // the prefix match below, so ".../invite/CODE1?next=/invite/CODE2" is
