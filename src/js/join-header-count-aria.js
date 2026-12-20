@@ -36,7 +36,13 @@ export function syncJoinHeaderCount(icon, value) {
   const badge = typeof icon.querySelector === 'function'
     ? icon.querySelector('.Join-count') : null;
   if (badge) {
-    badge.textContent = String(count);
+    // The badge is a retained polite status region and addJoinIndicators()
+    // resyncs it on every roster change. Repainting identical text still
+    // replaces the region's text node, so an unchanged count would be
+    // re-announced on every presence/member update; gate the paint like the
+    // sibling Joined-members count does.
+    const text = String(count);
+    if (badge.textContent !== text) badge.textContent = text;
     badge.setAttribute('aria-label', joinHeaderLabel(count));
   }
   const glyph = typeof icon.querySelector === 'function'
