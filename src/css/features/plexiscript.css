@@ -608,6 +608,20 @@
   box-shadow: inset 3px 0 0 var(--accent);
 }
 
+/* Windows High Contrast / `forced-colors: active`: the drop target is marked
+   only by the inset accent box-shadow above, and forced-colors forces every
+   box-shadow to `none` - mid-drag the receiving tab then looked identical to
+   all its siblings. Redraw the edge as a dashed CanvasText outline (the same
+   shape cue the PlexiSuite launcher and PlexiSum sheet-tab drop targets
+   already use), which survives forced-colors; the normal-theme accent bar is
+   untouched. */
+@media (forced-colors: active) {
+  .plexiscript-file-tab.drop-target {
+    outline: 2px dashed CanvasText;
+    outline-offset: -2px;
+  }
+}
+
 .plexiscript-file-tab-close {
   appearance: none;
   border: 0;
