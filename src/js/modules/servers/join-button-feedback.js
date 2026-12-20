@@ -159,6 +159,33 @@ function cutInviteQueryAndFragment(text) {
   }
 }
 
+// Characters that can ride an invite code's edges: sentence punctuation,
+// slash, markdown emphasis / code-span / autolink wrappers, typographic
+// quotes and the invisible format family (normalizeInviteCode explains why
+// each rides along). One source for both edge strips.
+const INVITE_EDGE_CHARS = /[\s/.,!?;:'")\]}>*`~_<([{\u2018\u2019\u201c\u201d\u00ab\u00bb\u200b-\u200d\u2060\\]/;
+// The same set as a leading run, derived from the source above so the two
+// can never drift apart.
+const INVITE_EDGE_LEADING = new RegExp(`^${INVITE_EDGE_CHARS.source}+`);
+
+/**
+ * Strip the trailing edge run (INVITE_EDGE_CHARS) with one backward scan.
+ *
+ * The anchored /[edge]+$/ regex was quadratic: at every position inside a
+ * long run it consumed the rest of the run, failed the end anchor and
+ * backtracked one character at a time. A value of 'a' + '!' * 16k + 'b'
+ * took ~0.6 s (min of 5 runs after a forced GC) and the cost quadrupled
+ * per doubling; this scan is O(n) and strips exactly the same set.
+ *
+ * @param {string} text
+ * @returns {string}
+ */
+function stripTrailingInviteEdge(text) {
+  let end = text.length;
+  while (end > 0 && INVITE_EDGE_CHARS.test(text[end - 1])) end -= 1;
+  return end === text.length ? text : text.slice(0, end);
+}
+
 /**
  * The code joinServer() actually sends for a field value: it strips any
  * .../invite/ prefix and trims (see joinServer in server-membership.js /
@@ -213,7 +240,7 @@ export function normalizeInviteCode(value) {
   // ".../invite/CODE1&ref=x" probed "CODE1&ref=x". A value whose only
   // /invite/ sits inside the query (no [?#&] after it) is left alone, so
   // a query-carried /invite/ target still reads.
-  return cutInviteQueryAndFragment(decodeInviteText(value))
+  const segment = cutInviteQueryAndFragment(decodeInviteText(value))
     .trim()
     // Take the FIRST /invite/ run that carries a code, not the last one on
     // the line. A paste may hold several links (".../invite/CODE1
@@ -233,7 +260,7 @@ export function normalizeInviteCode(value) {
     // still strips to nothing instead of leaving a URL-shaped value.
     .replace(/^[\s\S]*?\/invite\/(?=[^\s?#]|$)/, '')
     .split(/[?#]/)[0]
-    .replace(/^[\s/.,!?;:'")\]}>*`~_<([{\u2018\u2019\u201c\u201d\u00ab\u00bb\u200b-\u200d\u2060\\]+/, '')
+    .replace(INVITE_EDGE_LEADING, '')
     // A code ends at whitespace: no token_urlsafe code contains any \s
     // character, and both other extractors already stop there -- the QR
     // twins' [^\s/?#]+ capture and the message parser's URL token
@@ -243,17 +270,20 @@ export function normalizeInviteCode(value) {
     // payload used 'CODE1'/'COD'. Whitespace is not joined out: a break
     // inside a code and prose after one are indistinguishable, and cutting
     // is the only choice that never turns a valid code into an invalid one.
-    .split(/\s+/)[0]
-    // ...and the trailing edge is stripped *after* that cut. Sentence
-    // punctuation glued to the code before the prose
-    // (".../invite/CODE1, and join us") is only at the segment's end once
-    // the sentence is gone: stripping before the cut left 'CODE1,' and the
-    // probe/redeem used it, while the QR capture and the in-message URL
-    // token -- both of which end at whitespace by construction -- used
-    // 'CODE1'. This is the same trailing-edge policy the bare form already
-    // applied at end-of-string (underscore included, as markdown emphasis),
-    // now applied uniformly to the segment that is actually redeemed.
-    .replace(/[\s/.,!?;:'")\]}>*`~_<([{\u2018\u2019\u201c\u201d\u00ab\u00bb\u200b-\u200d\u2060\\]+$/, '');
+    .split(/\s+/)[0];
+  // ...and the trailing edge is stripped *after* that cut. Sentence
+  // punctuation glued to the code before the prose
+  // (".../invite/CODE1, and join us") is only at the segment's end once
+  // the sentence is gone: stripping before the cut left 'CODE1,' and the
+  // probe/redeem used it, while the QR capture and the in-message URL
+  // token -- both of which end at whitespace by construction -- used
+  // 'CODE1'. This is the same trailing-edge policy the bare form already
+  // applied at end-of-string (underscore included, as markdown emphasis),
+  // now applied uniformly to the segment that is actually redeemed.
+  // The strip itself is a backward scan, not an anchored /[edge]+$/
+  // regex: the regex retried at every position of a long run and was
+  // quadratic (see stripTrailingInviteEdge).
+  return stripTrailingInviteEdge(segment);
 }
 
 /**
