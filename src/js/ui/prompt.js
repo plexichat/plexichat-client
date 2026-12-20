@@ -66,7 +66,9 @@ export function showPrompt(options = {}) {
     errorEl.className = 'pcx-prompt-error';
     errorEl.id = errorId;
     errorEl.setAttribute('role', 'alert');
-    errorEl.setAttribute('aria-live', 'polite');
+    // role=alert is implicitly assertive; an explicit polite aria-live would
+    // override that and downgrade a validation failure to a status message.
+    errorEl.setAttribute('aria-live', 'assertive');
 
     const cancelButton = document.createElement('button');
     cancelButton.type = 'button';
