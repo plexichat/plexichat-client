@@ -107,9 +107,14 @@ function updateUnreadUI() {
                 if (badge.getAttribute('aria-atomic') !== 'true') {
                     badge.setAttribute('aria-atomic', 'true');
                 }
-                badge.textContent = version > 99 ? '99+' : version;
-                badge.title = label;
-                badge.setAttribute('aria-label', label);
+                // Assigning identical text still replaces a live region's
+                // text node, so an unchanged count would be re-announced
+                // whenever any other channel's unread event repaints every
+                // badge. Only a real change may reach the polite region.
+                const text = version > 99 ? '99+' : String(version);
+                if (badge.textContent !== text) badge.textContent = version > 99 ? '99+' : version;
+                if (badge.title !== label) badge.title = label;
+                if (badge.getAttribute('aria-label') !== label) badge.setAttribute('aria-label', label);
             } else if (badge) {
                 badge.remove();
             }
