@@ -56,6 +56,10 @@ const PAYLOADS = [
     // A payload carrying the link in a sentence: the QR capture already
     // stopped at the space, and the join modal / deep link must agree.
     [`https://chat.example/invite/${URLSAFE_CODE} and join us`, URLSAFE_CODE],
+    // ...including punctuation glued to the code before the sentence: the
+    // capture stops at the space with the comma attached, so the trailing
+    // edge strip must run on the whitespace-delimited segment.
+    [`https://chat.example/invite/${URLSAFE_CODE}, and join us`, URLSAFE_CODE],
 ];
 
 function tick(ms = 25) {

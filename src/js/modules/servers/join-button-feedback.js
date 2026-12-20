@@ -77,7 +77,6 @@ export function normalizeInviteCode(value) {
     .trim()
     .split(/[?#]/)[0]
     .replace(/^[\s/.,!?;:'")\]}>*`~_<([{\u2018\u2019\u201c\u201d\u00ab\u00bb\u200b-\u200d\u2060]+/, '')
-    .replace(/[\s/.,!?;:'")\]}>*`~_<([{\u2018\u2019\u201c\u201d\u00ab\u00bb\u200b-\u200d\u2060]+$/, '')
     // A code ends at whitespace: no token_urlsafe code contains any \s
     // character, and both other extractors already stop there -- the QR
     // twins' [^\s/?#]+ capture and the message parser's URL token
@@ -87,7 +86,17 @@ export function normalizeInviteCode(value) {
     // payload used 'CODE1'/'COD'. Whitespace is not joined out: a break
     // inside a code and prose after one are indistinguishable, and cutting
     // is the only choice that never turns a valid code into an invalid one.
-    .split(/\s+/)[0];
+    .split(/\s+/)[0]
+    // ...and the trailing edge is stripped *after* that cut. Sentence
+    // punctuation glued to the code before the prose
+    // (".../invite/CODE1, and join us") is only at the segment's end once
+    // the sentence is gone: stripping before the cut left 'CODE1,' and the
+    // probe/redeem used it, while the QR capture and the in-message URL
+    // token -- both of which end at whitespace by construction -- used
+    // 'CODE1'. This is the same trailing-edge policy the bare form already
+    // applied at end-of-string (underscore included, as markdown emphasis),
+    // now applied uniformly to the segment that is actually redeemed.
+    .replace(/[\s/.,!?;:'")\]}>*`~_<([{\u2018\u2019\u201c\u201d\u00ab\u00bb\u200b-\u200d\u2060]+$/, '');
 }
 
 /**

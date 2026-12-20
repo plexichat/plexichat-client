@@ -51,6 +51,16 @@
 // code now ends at the first whitespace; whitespace is not joined out
 // because a break inside a code and prose after one are indistinguishable,
 // and cutting is the only choice that never turns a valid code invalid.
+//
+// Recheck5: the whitespace cut ran *after* the trailing edge strip, so
+// punctuation glued to the code before the prose survived the cut:
+// "https://.../invite/deadCode1, and join us" normalized to "deadCode1,"
+// (the comma was no longer at the string end once the sentence followed),
+// and the join modal / deep link probed and redeemed that punctuated
+// nonexistent code. The QR capture and the message URL token end at
+// whitespace by construction and then strip their own trailing edge, so
+// they already used "deadCode1" for the same payload. The trailing strip
+// now runs on the whitespace-delimited segment.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Window } from 'happy-dom';
@@ -139,6 +149,12 @@ test('normalizeInviteCode strips interleaved punctuation/slash and markdown wrap
         ['https://plexichat.app/invite/deadCode1\nnext line', 'deadCode1'],
         ['https://plexichat.app/invite/deadCode1\u00a0and more', 'deadCode1'],
         ['deadCode1\tmore', 'deadCode1'],
+        // Punctuation glued to the code before the prose is still only the
+        // segment's trailing edge once the sentence is gone.
+        ['https://plexichat.app/invite/deadCode1, and join us', 'deadCode1'],
+        ['https://plexichat.app/invite/deadCode1., and join us', 'deadCode1'],
+        ['https://plexichat.app/invite/deadCode1) and join us', 'deadCode1'],
+        ['deadCode1). and more', 'deadCode1'],
         ['deadCode1', 'deadCode1'],
     ];
     for (const [input, expected] of cases) {
@@ -174,6 +190,8 @@ test('interleaved and wrapped forms share the bare code dead-invite park', () =>
         }
         assert.equal(isDeadInviteParked('https://plexichat.app/invite/deadCode1 and join us'), true,
             'a prose suffix after the code still hits the bare park');
+        assert.equal(isDeadInviteParked('https://plexichat.app/invite/deadCode1, and join us'), true,
+            'punctuation glued before the prose suffix still hits the bare park');
         assert.equal(isDeadInviteParked('freshCode2./'), false, 'punctuation alone never parks a fresh code');
     } finally {
         resetDeadInviteParking();
@@ -202,6 +220,7 @@ test('a bare invite link with interleaved trailing punctuation still previews', 
             'join https://plexichat.app/invite/_CODE1234_ today',
             'join https://plexichat.app/invite/CODE1234\u201d today',
             'join https://plexichat.app/invite/\u201cCODE1234\u201d today',
+            'join https://plexichat.app/invite/CODE1234, today',
             'join https://plexichat.app/invite/CODE1234\u200b today',
             'join https://plexichat.app/invite/CODE1234\u200f today',
             'join https://plexichat.app/invite/CO\u200bDE1234 today',
@@ -250,6 +269,12 @@ for (const [label, handleInviteCode] of [
             await handleInviteCode('https://plexichat.example/invite/CODE9 and more text');
             assert.deepEqual(probes, ['CODE9', 'CODE9'], 'a prose suffix does not ride into the probe');
             assert.deepEqual(redeems, ['CODE9', 'CODE9'], 'a prose suffix does not ride into the redeem');
+            // Punctuation glued to the code before the prose must not ride
+            // in either: the QR capture and the message URL token strip
+            // their trailing edge after ending at the whitespace.
+            await handleInviteCode('https://plexichat.example/invite/CODE9, and more text');
+            assert.deepEqual(probes, ['CODE9', 'CODE9', 'CODE9'], 'a punctuated prose suffix does not ride into the probe');
+            assert.deepEqual(redeems, ['CODE9', 'CODE9', 'CODE9'], 'a punctuated prose suffix does not ride into the redeem');
         } finally {
             resetDeadInviteParking();
         }
