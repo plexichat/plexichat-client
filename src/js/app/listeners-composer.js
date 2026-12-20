@@ -653,6 +653,16 @@ export function setupComposerListeners() {
     return AppState.currentChannel?.id;
   }
 
+  // Identity of the account that owns this tab's composer. Captured before an
+  // await and compared when it settles: a same-tab account switch reuses this
+  // module, so a continuation from the previous account must not act in the
+  // new one. Returns '' when no identity is known, so anonymous callers still
+  // settle normally.
+  function currentAccountId() {
+    const id = AppState.currentUser?.id ?? AppState.currentUser?.user_id;
+    return id == null ? '' : String(id);
+  }
+
   function persistCurrentDraft() {
     // Some harnesses evaluate this file with imports stripped. Keep the draft
     // store optional so they still exercise the rest of the composer.
@@ -690,6 +700,11 @@ export function setupComposerListeners() {
     // the user navigated must clear the channel it was typed in, not whatever
     // channel is current at resolution time.
     const sendDraftChannelId = currentDraftChannelId();
+    // Pin the account too: the attachment uploads below await the network, and
+    // a same-tab account switch during that await reuses this composer. The
+    // continuation must not send the previous account's text/files under the
+    // new account's credentials.
+    const sendAccountId = currentAccountId();
     // Snapshot the submitted text for the same reason: only this text may be
     // cleared from the box once the send succeeds.
     const submittedValue = messageInput.value;
@@ -768,6 +783,16 @@ export function setupComposerListeners() {
         const results = (await Promise.all(uploadPromises)).filter(
           (r) => r !== null,
         );
+
+        // The account changed while the uploads were in flight. Sending now
+        // would post the previous account's message and files as the new
+        // account into whatever channel is current; the switch reconciliation
+        // already cleared this composer's queue for the new account. Drop the
+        // continuation and leave the composer idle.
+        if (sendAccountId !== currentAccountId()) {
+          uploadStatus?.remove();
+          return;
+        }
 
         if (results.length === 0) {
           // Every upload was refused. Keep the draft and the file queue so the

@@ -207,6 +207,14 @@ function clearInMemoryUserState() {
   try { globalThis.window?.ContextMenu?.hide?.(); } catch { /* context menu unavailable */ }
   try { globalThis.window?.MentionAutocomplete?.hide?.(); } catch { /* mention popup unavailable */ }
   try { globalThis.window?.SlashCommands?.hide?.(); } catch { /* slash popup unavailable */ }
+  // The composer's pending attachment queue (raw Files plus their preview
+  // object URLs) is private to the account that picked them and is not
+  // namespaced per user: it lives in AppState and survives a same-tab switch.
+  // Left in place, the new account would see the previous account's files in
+  // its composer and its next send would upload them under its credentials.
+  // clearAttachmentPreviews() empties the queue, revokes the URLs and removes
+  // the chips.
+  try { globalThis.window?.clearAttachmentPreviews?.(); } catch { /* attachments unavailable */ }
   try {
     const state = globalThis.AppState || (globalThis.window && globalThis.window.AppState);
     if (!state) return;
