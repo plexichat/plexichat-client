@@ -212,3 +212,31 @@
 .artifact-editor-body .cm-activeLine {
     background: var(--surface-selected);
 }
+
+/* ==================== Bracket-match state (forced-colors) ==================== */
+
+/* buildExtensions() in src/js/artifact-editor.js enables bracketMatching().
+   CodeMirror marks the matched pair only with a translucent background on
+   `.cm-matchingBracket` (teal) / `.cm-nonmatchingBracket` (red), and the
+   oneDark theme repaints both with another translucent fill. forced-colors
+   collapses every author background to the system Canvas colour, so the pair
+   marker vanishes and the brackets read like ordinary punctuation. Redraw
+   them with an inset CanvasText outline (the treatment the active-line and
+   PlexiScript debug-gutter states use). Deliberately no Highlight fill: the
+   bracket glyph keeps its own syntax ink, which forced-colors maps to
+   CanvasText, so a Highlight fill would strand it on an illegible pair; the
+   outline is layout-neutral and marks the bracket by shape alone. The
+   non-matching (unbalanced) bracket keeps a thicker outline so the error
+   state stays distinguishable. Normal theming is untouched (CodeMirror and
+   oneDark keep their fills). */
+@media (forced-colors: active) {
+    .artifact-editor-body .cm-matchingBracket {
+        outline: 1px solid CanvasText;
+        outline-offset: -1px;
+    }
+
+    .artifact-editor-body .cm-nonmatchingBracket {
+        outline: 2px solid CanvasText;
+        outline-offset: -2px;
+    }
+}
