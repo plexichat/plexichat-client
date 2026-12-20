@@ -79,7 +79,7 @@ test('computed timing and sidebar geometry are preserved', () => {
     assert.equal(m[2], 'ease', 'the ease timing function is unchanged');
     assert.match(sidebar, /width:\s*var\(--channel-sidebar-width\)\s*;/,
         'expanded width variable is untouched');
-    assert.match(sidebar, /border-right:\s*1px solid var\(--border\)\s*;/,
+    assert.match(sidebar, /border-(?:right|inline-end):\s*1px solid var\(--border\)\s*;/,
         'border/geometry untouched');
     assert.match(css, /\.channel-sidebar\.compact[\s\S]*?width:\s*var\(--channel-sidebar-compact-width\)\s*;/,
         'compact-mode geometry unchanged');

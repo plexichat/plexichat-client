@@ -71,7 +71,7 @@ test('the wrapper is a relative flex row and the glyph is overlaid', () => {
 
     const glyph = ruleBody(INPUTS_CSS, '.input-prefix');
     assert.match(glyph, /position:\s*absolute\s*;/);
-    assert.match(glyph, /left:\s*\d+px\s*;/);
+    assert.match(glyph, /(?:left|inset-inline-start):\s*\d+px\s*;/);
     assert.match(glyph, /pointer-events:\s*none\s*;/);
     assert.match(glyph, /color:\s*var\(--text-muted\)\s*;/);
     assert.doesNotMatch(
@@ -83,5 +83,5 @@ test('the wrapper is a relative flex row and the glyph is overlaid', () => {
 
 test('the input reserves leading room for the glyph', () => {
     const input = ruleBody(INPUTS_CSS, '.input-with-prefix .form-input');
-    assert.match(input, /padding-left:\s*\d+px\s*;/);
+    assert.match(input, /padding-(?:left|inline-start):\s*\d+px\s*;/);
 });
