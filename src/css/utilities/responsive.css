@@ -257,6 +257,22 @@ body.mobile-layout.keyboard-visible .toast-container {
     bottom: calc(var(--keyboard-height, 0px) + var(--space-5));
 }
 
+/* ==================== On-screen keyboard: emoji/sticker pickers ====================
+   .emoji-picker (the reaction picker too) is a fixed popover sized against the
+   layout viewport (components/emoji-picker.css: height min(350px, 100vh -
+   20px)) and placed by js/ui/pickers.js. The on-screen keyboard only shrinks
+   the visual viewport - mobile.js measures that overlap (--keyboard-height)
+   and flags it with body.keyboard-visible - so with the keyboard open the
+   panel could be both taller than the space left and parked behind it.
+   pickers.js now clamps the position into the visual viewport, and this rule
+   caps the panel to the same box so the assumed height stays true. The 0px
+   fallback keeps the rule harmless without a measured height, and the resting
+   cap in emoji-picker.css is untouched with the keyboard closed. */
+body.mobile-layout.keyboard-visible .emoji-picker {
+    height: min(350px, calc(100vh - var(--keyboard-height, 0px) - 20px));
+    height: min(350px, calc(100dvh - var(--keyboard-height, 0px) - 20px));
+}
+
 /* Smooth bottom nav hide/show transition */
 
 body.mobile-layout .content-header {

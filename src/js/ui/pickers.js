@@ -155,6 +155,65 @@ export function handlePickerGridKeydown(items, key) {
     }
 }
 
+/**
+ * Box of the part of the page the user can actually see.
+ *
+ * The on-screen keyboard shrinks only the visual viewport: mobile.js measures
+ * that overlap, publishes it as --keyboard-height and flags
+ * body.keyboard-visible, while window.innerHeight keeps the layout height. A
+ * fixed picker clamped against the layout viewport can therefore be parked
+ * behind the keyboard. Prefer the visual viewport when the engine exposes a
+ * usable size, and fall back to the layout viewport (the previous behaviour)
+ * otherwise.
+ * @returns {{width: number, height: number}}
+ */
+export function pickerViewport() {
+    const view = typeof window !== 'undefined' ? window : {};
+    const visual = view.visualViewport;
+    const width = Number(visual?.width) > 0 ? Number(visual.width) : Number(view.innerWidth) || 0;
+    const height = Number(visual?.height) > 0 ? Number(visual.height) : Number(view.innerHeight) || 0;
+    return { width, height };
+}
+
+/**
+ * Place one of the fixed emoji/sticker popovers next to its trigger at
+ * (x, y), clamped into the visible viewport.
+ *
+ * Both pickers share this so their geometry cannot drift: the panel opens
+ * above the trigger when it fits, flips below when it does not, and is then
+ * pulled back inside the box. With the on-screen keyboard open that box is the
+ * visual viewport above it (see pickerViewport), not the full layout viewport.
+ * @param {{style: Object}} element popover element
+ * @param {number} x trigger left in viewport coordinates
+ * @param {number} y trigger top in viewport coordinates
+ * @param {number} pickerWidth preferred popover width
+ * @param {number} pickerHeight preferred popover height
+ */
+export function positionPicker(element, x, y, pickerWidth, pickerHeight) {
+    const viewport = pickerViewport();
+    const width = Math.max(0, Math.min(pickerWidth, viewport.width - 20));
+    const height = Math.max(0, Math.min(pickerHeight, viewport.height - 20));
+
+    let left = x;
+    let top = y - height - 10; // Default: above the trigger
+
+    // If off-screen top, show below the trigger instead
+    if (top < 10) top = y + 20; // 20px offset for the trigger itself
+
+    // If off-screen right, shift left
+    if (left + width > viewport.width - 10) left = viewport.width - width - 10;
+
+    // If off-screen bottom (after shift), shift up
+    if (top + height > viewport.height - 10) top = viewport.height - height - 10;
+
+    // Ensure we don't go off the top/left edge at all
+    left = Math.max(10, left);
+    top = Math.max(10, top);
+
+    element.style.left = `${left}px`;
+    element.style.top = `${top}px`;
+}
+
 export const EmojiPicker = {
     element: null,
     callback: null,
@@ -503,31 +562,7 @@ export const EmojiPicker = {
             this._showFrame = null;
             const pickerWidth = 320;
             const pickerHeight = 350;
-
-            let left = x;
-            let top = y - pickerHeight - 10; // Default: above the button
-
-            // If off-screen top, show below the button instead
-            if (top < 10) {
-                top = y + 20; // 20px offset for the button itself
-            }
-
-            // If off-screen right, shift left
-            if (left + pickerWidth > window.innerWidth - 10) {
-                left = window.innerWidth - pickerWidth - 10;
-            }
-
-            // If off-screen bottom (after shift), shift up
-            if (top + pickerHeight > window.innerHeight - 10) {
-                top = window.innerHeight - pickerHeight - 10;
-            }
-
-            // Ensure we don't go off the top/left edge at all
-            left = Math.max(10, left);
-            top = Math.max(10, top);
-
-            this.element.style.left = `${left}px`;
-            this.element.style.top = `${top}px`;
+            positionPicker(this.element, x, y, pickerWidth, pickerHeight);
             this.element.classList.remove('hidden');
             // The picker sits at the end of <body>, far from its trigger in DOM
             // order: tabbing from the trigger used to skip the whole widget.
@@ -892,18 +927,7 @@ export const StickerPicker = {
             this._showFrame = null;
             const pickerWidth = 320;
             const pickerHeight = 350;
-            let left = x;
-            let top = y - pickerHeight - 10;
-
-            if (top < 10) top = y + 20;
-            if (left + pickerWidth > window.innerWidth - 10) left = window.innerWidth - pickerWidth - 10;
-            if (top + pickerHeight > window.innerHeight - 10) top = window.innerHeight - pickerHeight - 10;
-
-            left = Math.max(10, left);
-            top = Math.max(10, top);
-
-            this.element.style.left = `${left}px`;
-            this.element.style.top = `${top}px`;
+            positionPicker(this.element, x, y, pickerWidth, pickerHeight);
             this.element.classList.remove('hidden');
             this._focusActiveTab();
         });
