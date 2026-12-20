@@ -455,6 +455,22 @@
   border: 1px solid var(--bg-tertiary);
   border-radius: 12px;
   box-shadow: 0 12px 40px rgb(0 0 0 / 0.5);
+
+  /* WCAG 1.4.10 reflow: the picker is one fixed column of all 17 template
+     buttons (~660px tall) and toggleTemplates() only clamps its position
+     into the viewport (resolveTemplatePanelPosition). At 200% zoom the CSS
+     viewport is ~640x360, so the clamped panel starts at the 8px margin and
+     everything below the fold is painted off-screen with no way to scroll
+     to it. Mirror the shared context menu's viewport cap (components/
+     context-menu.css): bound both axes to the viewport minus the 8px
+     gutters and scroll the menu, so every template stays reachable while
+     the 208px desktop column is unchanged. The cap applies before
+     toggleTemplates() measures offsetHeight, so the position helper now
+     places a panel that actually fits. */
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
 }
 
 .whiteboard-template-btn {
