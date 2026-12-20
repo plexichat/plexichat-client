@@ -429,6 +429,33 @@
     padding: var(--space-xs);
 }
 
+/* WCAG 1.4.10 reflow at 200% zoom: the Manage Roles dialog is a plain
+   .modal-content (90vh cap, scrolls as one box) whose role picker is the
+   300px fixed-height scroll viewport above. At 200% browser zoom the CSS
+   viewport is ~640x360, so 90vh is only ~324px: the 300px picker plus the
+   modal's own 2x --space-lg padding already exceed that (348px), before the
+   header, member line and Done action row - so Done sat below the fold
+   behind a second, nested scrollport. Make the frame a column, keep the
+   chrome at its natural height and turn the picker's 300px cap into a
+   shrinkable flex basis (min-height: 0 lets it shrink; overflow-y stays so
+   every role row remains reachable). Desktop is unchanged: the frame is
+   content-sized unless 90vh binds, and the basis is the original 300px. */
+#member-roles-modal .modal-content {
+    display: flex;
+    flex-direction: column;
+}
+
+#member-roles-modal .modal-header,
+#member-roles-modal .member-info-brief,
+#member-roles-modal .modal-actions {
+    flex: 0 0 auto;
+}
+
+#member-roles-modal .roles-selection-list {
+    flex: 1 1 300px;
+    min-height: 0;
+}
+
 .role-selection-item {
     display: flex;
     align-items: center;
