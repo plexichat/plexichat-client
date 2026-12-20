@@ -6,45 +6,6 @@
 
 /* This file contains additional voice-specific styles */
 
-/* ==================== Video Layout Controls ==================== */
-.voice-video-container.grid-layout {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-    gap: 8px;
-}
-
-.voice-video-container.list-layout {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-}
-
-.voice-video-container .voice-video-controls {
-    position: absolute;
-    top: 4px;
-    right: 4px;
-    display: flex;
-    gap: 4px;
-    z-index: 10;
-}
-
-.voice-video-container .voice-video-controls button {
-    width: 28px;
-    height: 28px;
-    border: none;
-    border-radius: 4px;
-    background: rgb(0,0,0,0.5);
-    color: #fff;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-
-.voice-video-container .voice-video-controls button:hover {
-    background: rgb(0,0,0,0.8);
-}
-
 /* ==================== Search Modal ==================== */
 .search-container {
     min-height: 200px;

@@ -57,13 +57,6 @@
 }
 
 /* ==================== Settings Tabs ==================== */
-.settings-tabs {
-    display: flex;
-    gap: 4px;
-    margin-bottom: 20px;
-    border-bottom: 1px solid var(--border);
-    padding-bottom: 12px;
-}
 
 .settings-tab {
     padding: 8px 16px;
@@ -112,17 +105,6 @@
     border-bottom: none;
 }
 
-.audit-icon {
-    width: 32px;
-    height: 32px;
-    border-radius: 50%;
-    background: var(--bg-tertiary);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-}
-
 /* WCAG 1.4.10: an audit row is a flex row of `.audit-info` (server-controlled
    username / action / target name) beside a sibling `.audit-time`. The username
    and target name may arrive as one unbreakable token; with the default
@@ -146,11 +128,6 @@
 .audit-action,
 .audit-target {
     overflow-wrap: anywhere;
-}
-
-.audit-details {
-    font-size: 0.8125rem;
-    color: var(--text-secondary);
 }
 
 .audit-time {
@@ -198,15 +175,6 @@
 }
 
 /* ==================== Server Join Modal Tabs ==================== */
-.server-join-tabs {
-    display: flex;
-    gap: 4px;
-    margin-bottom: var(--space-md);
-    background: var(--bg-tertiary);
-    padding: 4px;
-    border-radius: var(--radius);
-}
-
 .server-join-tab {
     flex: 1;
     padding: 10px 16px;

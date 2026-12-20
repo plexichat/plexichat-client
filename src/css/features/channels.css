@@ -6,15 +6,6 @@
 
 /* This file contains channel-specific feature styles */
 
-/* ==================== Invite Tabs ==================== */
-.invite-tabs {
-    display: flex;
-    gap: 4px;
-    margin-bottom: var(--space-md);
-    border-bottom: 1px solid var(--border);
-    padding-bottom: var(--space-sm);
-}
-
 .invite-tab {
     background: transparent;
     border: none;
@@ -75,43 +66,7 @@
     letter-spacing: 2px;
 }
 
-/* ==================== Invite Link Container ==================== */
-.invite-link-container {
-    display: flex;
-    gap: var(--space-sm);
-    margin-bottom: var(--space-md);
-}
-
-.invite-link-container input {
-    flex: 1;
-    background: var(--bg-tertiary);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 12px;
-    color: var(--text-primary);
-    font-family: var(--font-mono);
-}
-
-.invite-link-container label {
-    display: block;
-    font-size: var(--text-xs);
-    color: var(--text-muted);
-    margin-bottom: 6px;
-}
-
 /* ==================== Invite QR Code ==================== */
-.invite-qr-container {
-    margin: var(--space-md) 0;
-    text-align: center;
-}
-
-.invite-qr-container label {
-    display: block;
-    font-size: var(--text-xs);
-    color: var(--text-muted);
-    margin-bottom: var(--space-sm);
-}
-
 .qr-code-display {
     display: flex;
     flex-direction: column;
@@ -133,21 +88,10 @@
     margin-top: var(--space-sm);
     font-size: var(--text-xs);
 
-    /* The sibling .invite-qr-container label already reads --text-muted,
-       but this literal #666 sat at 3.2-3.6:1 on the dark modal surfaces --
-       below AA for 12px text. Use the contrast token so the hint tracks
-       the theme like the rest of the form copy. */
+    /* The literal #666 this replaces sat at 3.2-3.6:1 on the dark modal
+       surfaces -- below AA for 12px text. Use the contrast token so the
+       hint tracks the theme like the rest of the form copy. */
     color: var(--text-muted);
-}
-
-.invite-options {
-    display: flex;
-    gap: var(--space-md);
-    margin-bottom: var(--space-md);
-}
-
-.invite-options .form-group {
-    flex: 1;
 }
 
 /* Create Invite expiry row: app.html pairs the "Expires After" and
