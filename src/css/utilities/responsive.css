@@ -185,6 +185,32 @@ body.mobile-layout.keyboard-visible .message-input-container {
     z-index: var(--z-sticky);
 }
 
+/* ==================== On-screen keyboard: composer growth ====================
+   In portrait the layout viewport does not shrink when the on-screen keyboard
+   opens, so the media query that caps the growing composer pieces for short
+   viewports (height <= 480px, layout/main-content.css) never matches on a
+   320x568 / 360x640 phone while typing. mobile.js does measure the visual
+   viewport and shrinks .app-container inline (publishing --keyboard-height),
+   but the auto-resized textarea (220px cap) and the attachment tray (200px
+   cap) could still grow past the space left under the 64px header and push the
+   send button behind the keyboard, where it cannot be tapped. Cap both to a
+   share of the visual viewport (dvh minus the measured keyboard height) while
+   the keyboard is open. Both pieces already scroll their own overflow, so
+   every line and attachment stays reachable; with the keyboard closed the
+   reviewed caps in components/inputs.css and features/messages.css are
+   untouched. Scoped through .message-input-container so the caps win over the
+   component rules regardless of import order. The 0px fallback keeps a sane
+   cap even if the class is ever present without the variable. */
+body.mobile-layout.keyboard-visible .message-input-container .composer-input {
+    max-height: min(220px, calc((100vh - var(--keyboard-height, 0px)) * 0.25));
+    max-height: min(220px, calc((100dvh - var(--keyboard-height, 0px)) * 0.25));
+}
+
+body.mobile-layout.keyboard-visible .message-input-container .attachment-preview-container {
+    max-height: min(200px, calc((100vh - var(--keyboard-height, 0px)) * 0.18));
+    max-height: min(200px, calc((100dvh - var(--keyboard-height, 0px)) * 0.18));
+}
+
 /* Smooth bottom nav hide/show transition */
 
 body.mobile-layout .content-header {
