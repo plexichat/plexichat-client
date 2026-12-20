@@ -75,15 +75,30 @@ export function normalizeInviteCode(value) {
     .replace(/\p{Cf}/gu, '')
     // A query/fragment is prose, never part of the invite path: cut it at
     // the first [?#] that follows an /invite/ run *before* the prefix match
-    // below. That match is greedy (it keeps the LAST /invite/), so
-    // ".../invite/CODE1?next=/invite/CODE2" normalized to CODE2 -- a code
-    // that only exists in the query -- while the QR capture, which takes
-    // the first /invite/, scanned CODE1. A value whose only /invite/ sits
-    // inside the query (no [?#] after it) is left alone, so a
-    // "?invite=..."-style payload still reads from its query.
+    // below, so ".../invite/CODE1?next=/invite/CODE2" is decided by the
+    // path's CODE1 -- not by a code that only exists in the query -- and
+    // the QR capture, which takes the first /invite/, scans the same code.
+    // A value whose only /invite/ sits inside the query (no [?#] after it)
+    // is left alone, so a query-carried /invite/ target still reads.
     .replace(/(\/invite\/[^\s?#]*)[?#][\s\S]*$/, '$1')
-    .replace(/.*\/invite\//, '')
     .trim()
+    // Take the FIRST /invite/ run that carries a code, not the last one on
+    // the line. A paste may hold several links (".../invite/CODE1
+    // .../invite/CODE2"), and every other surface treats the first link as
+    // its own invite -- the QR capture's /\/invite\/([^\s/?#]+)/ and the
+    // message parser's per-URL-token embed -- so the join modal and the
+    // deep link must agree on CODE1 instead of probing/redeeming the last
+    // link's code. Anchoring the lazy run at ^ and letting it cross
+    // newlines also keeps earlier prose out of the result: the old
+    // unanchored greedy /.*\/invite\// only ever matched inside the line
+    // holding the link, so "Join here:\nhttps://.../invite/CODE1"
+    // normalized to "Join" -- the first word of the prose, probed and
+    // redeemed as if it were a code -- while a QR scan of the same payload
+    // got CODE1. The lookahead skips an empty run (".../invite/
+    // .../invite/CODE1") exactly as the capture's + quantifier does, so
+    // the first run WITH a code wins, and a link ending at the run's slash
+    // still strips to nothing instead of leaving a URL-shaped value.
+    .replace(/^[\s\S]*?\/invite\/(?=[^\s?#]|$)/, '')
     .split(/[?#]/)[0]
     .replace(/^[\s/.,!?;:'")\]}>*`~_<([{\u2018\u2019\u201c\u201d\u00ab\u00bb\u200b-\u200d\u2060]+/, '')
     // A code ends at whitespace: no token_urlsafe code contains any \s
