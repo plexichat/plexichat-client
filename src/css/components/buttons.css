@@ -61,6 +61,15 @@
     box-shadow: none;
 }
 
+/* The send glyph is directional: the paper plane points toward the inline
+   end of the composer. The composer toolbar reorders with flex, so under RTL
+   the button moves to the left edge while the glyph still points right - away
+   from the edge it sends toward. Mirror the glyph once a direction is set;
+   LTR keeps the original icon. */
+[dir="rtl"] .composer .send-btn .ph-paper-plane-right {
+    transform: scaleX(-1);
+}
+
 /* ==================== Button Variants ==================== */
 .btn-primary {
     background: var(--color-primary);
