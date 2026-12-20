@@ -643,6 +643,13 @@
     letter-spacing: var(--tracking-caps);
     text-transform: uppercase;
     color: var(--text-muted);
+
+    /* Group headers carry server-supplied role names ("<role name> - N")
+       beside the static Online/Offline rows. A role name is one unbreakable
+       token by default, so a long one kept its full min-content width and ran
+       past the fixed-width members sidebar instead of staying inside it.
+       Give it a wrap opportunity that also shrinks min-content (WCAG 1.4.10). */
+    overflow-wrap: anywhere;
 }
 
 /* Group headers rendered inside the member list (Online / Offline / roles) */

@@ -143,8 +143,16 @@
   color: var(--text-muted);
 }
 
+/* The event text is server-supplied and can embed a user-created name
+   (e.g. `Group "<name>" created`) as one unbroken token. This span is a flex
+   item of the inline-flex .message-system-inner, so its automatic minimum
+   size pinned the row to the whole token and it painted past the message
+   column; `break-word` alone does not affect min-content. Give it a zero
+   floor plus a wrap opportunity that does shrink min-content, the same pair
+   .message-embed .embed-body uses. */
 .message-system-text {
-  overflow-wrap: break-word;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .message-system-time {
