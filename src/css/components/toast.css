@@ -119,6 +119,26 @@
     transform: rotate(45deg);
 }
 
+/* Windows High Contrast / `forced-colors: active`: the severity markers above
+   are painted with author colour tokens. forced-colors repaints every author
+   background to the system Canvas colour, so the success disc, error square
+   and info diamond vanish against the Canvas toast surface and the four
+   severities collapse back to identical bars - exactly the WCAG 1.4.1 failure
+   the shape markers were added to prevent. Repaint the fills with the system
+   CanvasText colour; the warning triangle is drawn with borders, so pin its
+   edge colour too. Normal theming is untouched. */
+@media (forced-colors: active) {
+    .toast.success::before,
+    .toast.error::before,
+    .toast.info::before {
+        background: CanvasText;
+    }
+
+    .toast.warning::before {
+        border-bottom-color: CanvasText;
+    }
+}
+
 @keyframes slideIn {
     from {
         transform: translateX(100%);
