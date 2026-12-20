@@ -73,6 +73,16 @@ export function normalizeInviteCode(value) {
   // (not just the edges) before matching the prefix.
   return String(value ?? '')
     .replace(/\p{Cf}/gu, '')
+    // Angle-bracket autolinks reach this normalizer HTML-escaped from the
+    // in-message URL token: markdown escapes "<...>" to "&lt;...&gt;" before
+    // the token is matched, so the character-class edge strip below -- which
+    // documents <autolinks> as wrapper forms it handles -- never saw the
+    // wrapper and an autolinked invite probed "CODE1&gt;". Decode the four
+    // wrapper entities escapeHtml() emits (none can occur in a token_urlsafe
+    // code), so the existing strip handles them like their literal forms.
+    .replace(/&(lt|gt|quot|#39);/g, (match, entity) => (
+      entity === 'lt' ? '<' : entity === 'gt' ? '>' : entity === 'quot' ? '"' : "'"
+    ))
     // A query/fragment is prose, never part of the invite path: cut it at
     // the first [?#] that follows an /invite/ run *before* the prefix match
     // below, so ".../invite/CODE1?next=/invite/CODE2" is decided by the
