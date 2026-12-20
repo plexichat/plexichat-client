@@ -38,6 +38,34 @@ const inputs = read('src/css/components/inputs.css');
 
 const stripComments = (source) => source.replace(/\/\*[\s\S]*?\*\//g, '');
 
+/**
+ * Remove every `@media (forced-colors: active)` block (brace-balanced).
+ * Forced-colors redraws are deliberate second rules for an existing selector
+ * (see artifact-editor-active-line-css and
+ * forced-colors-artifact-editor-active-line-css), so the duplicate-merge
+ * assertions below count base rules only.
+ */
+function withoutForcedColors(source) {
+  let out = source;
+  const marker = '@media (forced-colors: active)';
+  let at;
+  while ((at = out.indexOf(marker)) !== -1) {
+    const open = out.indexOf('{', at);
+    let depth = 0;
+    let close = -1;
+    for (let i = open; i < out.length; i += 1) {
+      if (out[i] === '{') depth += 1;
+      else if (out[i] === '}') {
+        depth -= 1;
+        if (depth === 0) { close = i; break; }
+      }
+    }
+    assert.notEqual(close, -1, 'unbalanced forced-colors media block');
+    out = out.slice(0, at) + out.slice(close + 1);
+  }
+  return out;
+}
+
 /** All brace-balanced declaration bodies for one exact selector prelude. */
 function bodiesFor(source, selector) {
   const plain = stripComments(source);
@@ -100,8 +128,8 @@ test('artifact-editor section headers and explanatory comments survive', () => {
   ]) {
     assert.ok(artifact.includes(fragment), `comment kept: ${fragment}`);
   }
-  assert.ok(bodiesFor(artifact, '.artifact-editor-body .cm-activeLine').length === 1,
-    'active-line rule intact');
+  assert.ok(bodiesFor(withoutForcedColors(artifact), '.artifact-editor-body .cm-activeLine').length === 1,
+    'active-line base rule intact');
   assert.ok(bodiesFor(artifact, '.artifact-editor-status.readonly').length === 1,
     'readonly rule intact');
 });
