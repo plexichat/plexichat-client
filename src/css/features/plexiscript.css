@@ -408,6 +408,21 @@
   color: var(--text-primary);
 }
 
+/* Windows High Contrast / `forced-colors: active`: the keyboard-active
+   completion row is marked only with the author `--accent-soft` fill and the
+   inset box-shadow bar above. forced-colors collapses the fill to Canvas and
+   forces box-shadow to none, so the suggestion the arrow keys landed on looks
+   identical to every sibling even though it is the one a click inserts.
+   Redraw it with a
+   Highlight outline; the -2px offset keeps the edge inside the row so the
+   popup's overflow-y scrollport cannot clip it. Normal themes are untouched. */
+@media (forced-colors: active) {
+  .plexiscript-completion-item.active {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
 /* ==================== Hover docs tooltip ==================== */
 
 /* runpanel.js renderHoverCard() appends a bare div carrying the
