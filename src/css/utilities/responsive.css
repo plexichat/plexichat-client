@@ -240,6 +240,23 @@ body.mobile-layout.keyboard-visible .pcx-dialog-panel {
     max-height: min(90dvh, calc(100dvh - var(--keyboard-height, 0px) - var(--safe-area-top) - var(--safe-area-bottom) - 2 * var(--space-md)));
 }
 
+/* ==================== On-screen keyboard: toast stack ====================
+   .toast-container is pinned to the layout viewport's bottom-right corner
+   (components/toast.css: position fixed, bottom 20px). The on-screen
+   keyboard only shrinks the visual viewport - mobile.js measures that
+   overlap (--keyboard-height) and flags it with body.keyboard-visible - so
+   a toast raised while a field is focused (a failed send, a validation or
+   upload error) slid in behind the keyboard: invisible, and unreadable
+   even though it is a live region. Lift the stack by the measured keyboard
+   height while it is open, keeping the resting 20px gutter above the
+   keyboard, exactly as it sits above the bottom edge at rest. The 0px
+   fallback keeps the rule harmless if the class is ever present without
+   the measured height, and the resting rule is untouched with the
+   keyboard closed. */
+body.mobile-layout.keyboard-visible .toast-container {
+    bottom: calc(var(--keyboard-height, 0px) + var(--space-5));
+}
+
 /* Smooth bottom nav hide/show transition */
 
 body.mobile-layout .content-header {
