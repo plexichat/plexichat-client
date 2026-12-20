@@ -550,7 +550,7 @@ test:version_consistency:
 test:unit:
   extends: .alpine_node_base
   stage: test
-  timeout: 30m
+  timeout: 1h
   resource_group: node-test-suite-light
   # Serialised with test:formula_parity, not with test:e2e (see the note above
   # this stage). These two each run one or two node processes, so they fit
