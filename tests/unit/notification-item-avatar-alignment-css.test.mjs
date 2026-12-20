@@ -71,7 +71,12 @@ test('fix is geometry-only: no literals, existing row/sibling styling preserved'
     );
     assert.match(item, /position:\s*relative\s*;/, 'dot anchor preserved');
     assert.match(item, /gap:\s*var\(--space-3\)\s*;/, 'token gap preserved');
-    assert.match(item, /padding:\s*10px var\(--space-5\) 10px var\(--space-3\)\s*;/, 'right gutter padding preserved');
+    assert.match(item, /padding-block:\s*10px\s*;/, 'vertical row padding preserved');
+    assert.match(
+        item,
+        /padding-inline:\s*var\(--space-3\) var\(--space-5\)\s*;/,
+        'inline-end gutter padding preserved (space-5 reserves room for the unread dot)',
+    );
     assert.match(ruleBody(CSS, '.notification-avatar'), /height:\s*36px\s*;/, 'avatar box preserved');
     const content = ruleBody(CSS, '.notification-content');
     assert.match(content, /flex:\s*1\b/, 'content column preserved');
