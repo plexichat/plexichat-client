@@ -31,3 +31,22 @@
     background: var(--bg-hover);
     color: var(--accent-ink);
 }
+
+/* Windows High Contrast / `forced-colors: active`: the chosen size is marked
+   only by the author accent edge, --bg-hover wash and --accent-ink above.
+   forced-colors collapses all three to the same Canvas / CanvasText pair an
+   idle cell already paints, so the selected range disappears and the 20x12
+   picker reads as one uniform grid. Repaint selected cells with the
+   Highlight / HighlightText system pair plus a layout-neutral CanvasText
+   outline (a shape cue, not colour alone) - the treatment the emoji and
+   friends selection states use in forced-colors. The normal theme is
+   untouched. */
+@media (forced-colors: active) {
+    .table-grid-cell.selected {
+        background: Highlight;
+        border-color: CanvasText;
+        color: HighlightText;
+        outline: 2px solid CanvasText;
+        outline-offset: -2px;
+    }
+}
