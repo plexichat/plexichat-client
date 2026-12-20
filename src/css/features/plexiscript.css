@@ -1324,6 +1324,24 @@
   box-shadow: inset 3px 0 0 var(--accent, #6366f1);
   color: var(--text-primary);
 }
+
+/* Windows High Contrast / `forced-colors: active`: the keyboard-active
+   quick-open row is marked only with the author `--accent-soft` fill and the
+   inset box-shadow bar above. forced-colors collapses the fill to Canvas and
+   forces box-shadow to none, so the row the arrow keys landed on looks
+   identical to every sibling while Enter still opens the file. Redraw it with
+   a Highlight outline; the -2px offset keeps the edge inside the row so the
+   list scrollport cannot clip it. Both quick-open implementations mirror the
+   active row onto aria-selected, so redraw that hook too. Normal themes are
+   untouched. */
+@media (forced-colors: active) {
+  .plexiscript-quick-open-row.active,
+  .plexiscript-quick-open-row[aria-selected='true'] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
 .plexiscript-quick-open-empty { padding: 12px; color: var(--text-muted); font-size: var(--text-xs); text-align: center; }
 .plexiscript-quick-open-hint { padding: 6px 10px; border-top: 1px solid var(--bg-tertiary); color: var(--text-muted); font-size: var(--text-2xs); }
 
