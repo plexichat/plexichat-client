@@ -888,6 +888,21 @@
     box-shadow: inset 3px 0 0 var(--accent, #6366f1);
 }
 
+/* Windows High Contrast / `forced-colors: active`: the active row is marked by
+   an author background, a border colour and the inset box-shadow bar above.
+   forced-colors collapses author backgrounds and border colours to the system
+   Canvas/CanvasText pair and forces box-shadow to none, so the arrow-key
+   selection becomes visually identical to every sibling while Enter still runs
+   it. Redraw the active row with a system-colour outline (layout-neutral,
+   survives forced-colors) and leave the normal theme untouched. */
+@media (forced-colors: active) {
+    .suite-palette-item.active,
+    .suite-palette-item[aria-selected='true'] {
+        outline: 2px solid Highlight;
+        outline-offset: -2px;
+    }
+}
+
 .suite-palette-item-label {
     flex: 1 1 auto;
     min-width: 0;
