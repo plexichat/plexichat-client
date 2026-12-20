@@ -257,6 +257,22 @@
     background: var(--accent-ink);
 }
 
+/* Windows High Contrast / `forced-colors: active`: the unread marker above is
+   a bare author `--accent-ink` fill with no border or outline. forced-colors
+   collapses it to the system Canvas colour, so the dot vanishes against the
+   row and the only remaining unread cue is the bolder title. Redraw it with a
+   Highlight fill and a CanvasText edge (the same treatment as the sibling
+   `.activity-dot` / `.voice-rec-dot` markers); `box-sizing` keeps the marker's
+   6px footprint so its `top: 50%; margin-top: -3px` centring still holds.
+   Normal theming is untouched. */
+@media (forced-colors: active) {
+    .notification-item.unread::after {
+        box-sizing: border-box;
+        background: Highlight;
+        border: 1px solid CanvasText;
+    }
+}
+
 .notification-avatar {
     width: 36px;
     height: 36px;
