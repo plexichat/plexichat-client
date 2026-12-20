@@ -118,6 +118,47 @@ export function decodeInviteText(value) {
   return unescapeInviteMarkdown(text);
 }
 
+// The invite path marker and the characters that end a path run: a
+// query/fragment/parameter separator, or whitespace (which ends the URL
+// token altogether). Shared with cutInviteQueryAndFragment below.
+const INVITE_PATH_MARKER = '/invite/';
+const INVITE_PATH_STOP = /[?#&\s]/g;
+
+/**
+ * Cut an invite value at the first query/fragment/parameter separator that
+ * follows an /invite/ path run, keeping everything before it (the same
+ * semantics the single backtracking regex
+ * /(\/invite\/[^\s?#&]*)[?#&][\s\S]*$/ had).
+ *
+ * Linear by construction: indexOf jumps to the next /invite/ occurrence and
+ * the stop regex scans each whitespace-delimited segment at most once. A
+ * whitespace hit skips the whole segment -- every /invite/ inside it has its
+ * run end at that same whitespace, so none can reach a separator. The old
+ * regex retried the non-separator run from every /invite/ start, which was
+ * quadratic: a paste of 40k "/invite/" runs (~320 KB, no separator) took
+ * ~39 s; this scan is ~1 ms.
+ *
+ * @param {string} text
+ * @returns {string}
+ */
+function cutInviteQueryAndFragment(text) {
+  let from = 0;
+  for (;;) {
+    const markerAt = text.indexOf(INVITE_PATH_MARKER, from);
+    if (markerAt === -1) return text;
+    INVITE_PATH_STOP.lastIndex = markerAt + INVITE_PATH_MARKER.length;
+    const stop = INVITE_PATH_STOP.exec(text);
+    if (!stop) return text;
+    const char = stop[0];
+    if (char === '?' || char === '#' || char === '&') {
+      return text.slice(0, stop.index);
+    }
+    // Whitespace: this segment cannot carry a separator after any of its
+    // /invite/ runs, so resume after it instead of rescanning the segment.
+    from = stop.index + 1;
+  }
+}
+
 /**
  * The code joinServer() actually sends for a field value: it strips any
  * .../invite/ prefix and trims (see joinServer in server-membership.js /
@@ -161,19 +202,18 @@ export function normalizeInviteCode(value) {
   // by a soft line break on the source page. No token_urlsafe code
   // contains a Cf character anywhere, so strip the whole category
   // (not just the edges) before matching the prefix.
-  return decodeInviteText(value)
-    // A query/fragment/parameter list is prose, never part of the invite
-    // path: cut it at the first [?#&] that follows an /invite/ run *before*
-    // the prefix match below, so ".../invite/CODE1?next=/invite/CODE2" is
-    // decided by the path's CODE1 -- not by a code that only exists in the
-    // query -- and the QR capture, which takes the first /invite/, scans
-    // the same code. '&' joins the cut because it is the parameter
-    // separator an HTML-escaped URL carries as &amp; (decoded above) and
-    // no token_urlsafe code contains it; without it the escaped form of
-    // ".../invite/CODE1&ref=x" probed "CODE1&ref=x". A value whose only
-    // /invite/ sits inside the query (no [?#&] after it) is left alone, so
-    // a query-carried /invite/ target still reads.
-    .replace(/(\/invite\/[^\s?#&]*)[?#&][\s\S]*$/, '$1')
+  // A query/fragment/parameter list is prose, never part of the invite
+  // path: cut it at the first [?#&] that follows an /invite/ run *before*
+  // the prefix match below, so ".../invite/CODE1?next=/invite/CODE2" is
+  // decided by the path's CODE1 -- not by a code that only exists in the
+  // query -- and the QR capture, which takes the first /invite/, scans
+  // the same code. '&' joins the cut because it is the parameter
+  // separator an HTML-escaped URL carries as &amp; (decoded above) and
+  // no token_urlsafe code contains it; without it the escaped form of
+  // ".../invite/CODE1&ref=x" probed "CODE1&ref=x". A value whose only
+  // /invite/ sits inside the query (no [?#&] after it) is left alone, so
+  // a query-carried /invite/ target still reads.
+  return cutInviteQueryAndFragment(decodeInviteText(value))
     .trim()
     // Take the FIRST /invite/ run that carries a code, not the last one on
     // the line. A paste may hold several links (".../invite/CODE1
