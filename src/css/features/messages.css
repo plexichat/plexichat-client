@@ -1804,6 +1804,19 @@ body.compact-mode .message-avatar {
   animation-delay: 0.36s;
 }
 
+/* Windows High Contrast / `forced-colors: active`: each typing dot is a 4px
+   disc painted only with an author `--text-muted` background and a
+   border-radius -- it has no border, outline or text of its own.
+   forced-colors collapses that fill to the system Canvas colour, so the
+   animated trio vanishes and the row reads as a static label. Repaint the
+   dots with the CanvasText system ink so they stay visible on the canvas;
+   the bounce animation and the normal-theme fill are untouched. */
+@media (forced-colors: active) {
+  .typing-dots span {
+    background: CanvasText;
+  }
+}
+
 @keyframes typingBounce {
   0%, 80%, 100% { transform: scale(0.6); opacity: 0.5; }
   40% { transform: scale(1); opacity: 1; }
