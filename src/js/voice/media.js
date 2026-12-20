@@ -140,7 +140,13 @@ _updateVoiceUI() {
             const statusEl = document.getElementById('voice-connection-status');
             if (statusEl) {
                 if (joining) {
-                    statusEl.textContent = 'Joining...';
+                    // The status span is a polite live region and this paint
+                    // runs on every voice event (mute/deafen/PTT toggles,
+                    // participant refreshes) while the join is pending.
+                    // Rewriting identical copy replaces its text node and
+                    // re-announces "Joining...", so only a real change may
+                    // reach the region.
+                    if (statusEl.textContent !== 'Joining...') statusEl.textContent = 'Joining...';
                     statusEl.className = 'voice-status joining';
                 } else if (statusEl.classList.contains('joining')) {
                     // The join was accepted; hand the status back to the normal
