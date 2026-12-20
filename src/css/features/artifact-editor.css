@@ -213,6 +213,31 @@
     background: var(--surface-selected);
 }
 
+/* Windows High Contrast / `forced-colors: active`: buildExtensions() also
+   enables highlightActiveLineGutter(), and CodeMirror's base theme (repainted
+   by oneDark) marks the cursor line's gutter cell with its own wash on
+   `.cm-activeLineGutter`; `.cm-activeLine` above is likewise only a wash.
+   forced-colors collapses every author background to Canvas, so the cursor
+   line and its gutter number become indistinguishable from every other line
+   and number. Redraw both with an inset 1px CanvasText outline (the
+   bracket-match / selection edge treatment, and the PlexiScript active-line
+   redraw). Deliberately no Highlight fill: the syntax token spans inside the
+   line carry their own ink, which forced-colors maps to CanvasText, so a
+   Highlight fill would strand them on an illegible pair; the outline keeps
+   the legible Canvas/CanvasText pair and marks the line by shape alone.
+   Normal theming is untouched (CodeMirror and oneDark keep their washes). */
+@media (forced-colors: active) {
+    .artifact-editor-body .cm-activeLine {
+        outline: 1px solid CanvasText;
+        outline-offset: -1px;
+    }
+
+    .artifact-editor-body .cm-activeLineGutter {
+        outline: 1px solid CanvasText;
+        outline-offset: -1px;
+    }
+}
+
 /* ==================== Bracket-match state (forced-colors) ==================== */
 
 /* buildExtensions() in src/js/artifact-editor.js enables bracketMatching().
