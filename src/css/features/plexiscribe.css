@@ -1820,6 +1820,22 @@
   color: var(--accent-ink);
 }
 
+/* Windows High Contrast / `forced-colors: active`: the current outline row is
+   marked only by the author fill above and the inset left bar - forced-colors
+   collapses the fill to Canvas, forces box-shadows to none and maps the accent
+   link ink to CanvasText, so the row the document map is following looks
+   identical to every sibling. Redraw it with a system-colour outline;
+   outline.js mirrors `.active` onto aria-current="location", so cover that
+   hook too. The -2px offset keeps the edge inside the row so the panel's
+   overflow scrollport cannot clip it. Normal themes are untouched. */
+@media (forced-colors: active) {
+  .plexiscribe-outline-list .plexiscribe-toc-row.active,
+  .plexiscribe-outline-list .plexiscribe-toc-row[aria-current='location'] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
 .plexiscribe-outline-nav {
   display: flex;
   justify-content: space-between;
