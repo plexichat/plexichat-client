@@ -656,8 +656,13 @@ export function createWorkspaceSurface(container, deps) {
 
     const statusBar = document.createElement('div');
     statusBar.className = 'plexisum-statusbar';
+    // Autosave and workspace actions repaint this strip with short, whole
+    // sentences ("Saving 2 cells...", "Saved 2 cells at revision 7"). Declare
+    // it atomic so a screen reader reads the complete message once instead of
+    // a fragment when setStatus() rewrites the text node.
     statusBar.setAttribute('role', 'status');
     statusBar.setAttribute('aria-live', 'polite');
+    statusBar.setAttribute('aria-atomic', 'true');
     root.appendChild(statusBar);
 
     // Escape closes the topmost open panel. The panels already render a close
