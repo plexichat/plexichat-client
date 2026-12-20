@@ -78,8 +78,7 @@ test('short viewports get a whiteboard-toolbar cap', () => {
 
     const rule = blockFor(cap, '.whiteboard-toolbar');
     assert.match(rule, /flex-wrap:\s*nowrap\s*;/, 'wrapped rows must collapse to one row');
-    assert.match(rule, /overflow-x:\s*auto\s*;/, 'overflowing segments must stay reachable');
-    assert.match(rule, /overflow-y:\s*hidden\s*;/, 'the row itself must not grow a second scrollport');
+    assert.match(rule, /overflow:\s*auto\s+hidden\s*;/, 'overflowing segments must stay reachable');
 });
 
 test('the cap is scoped to short viewports, not the base cascade', () => {

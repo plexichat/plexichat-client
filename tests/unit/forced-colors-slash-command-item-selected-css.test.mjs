@@ -45,21 +45,30 @@ function ruleAt(source, sel, occurrence = 0) {
     throw new Error(`unbalanced block for ${sel}`);
 }
 
-/** Declaration body of the `@media (forced-colors: active)` block. */
-function forcedColorsBlock(source) {
-    const start = source.indexOf('@media (forced-colors: active)');
-    assert.notEqual(start, -1,
-        'expected a forced-colors media block in messages.css');
-    const open = source.indexOf('{', start);
-    let depth = 0;
-    for (let i = open; i < source.length; i += 1) {
-        if (source[i] === '{') depth += 1;
-        else if (source[i] === '}') {
-            depth -= 1;
-            if (depth === 0) return source.slice(open + 1, i);
+/** Declaration bodies of every `@media (forced-colors: active)` block. */
+function forcedColorsBlocks(source) {
+    const blocks = [];
+    let from = 0;
+    for (;;) {
+        const start = source.indexOf('@media (forced-colors: active)', from);
+        if (start === -1) break;
+        const open = source.indexOf('{', start);
+        let depth = 0;
+        let end = -1;
+        for (let i = open; i < source.length; i += 1) {
+            if (source[i] === '{') depth += 1;
+            else if (source[i] === '}') {
+                depth -= 1;
+                if (depth === 0) { end = i; break; }
+            }
         }
+        assert.notEqual(end, -1, 'unbalanced forced-colors media block');
+        blocks.push(source.slice(open + 1, end));
+        from = end + 1;
     }
-    throw new Error('unbalanced forced-colors media block');
+    assert.ok(blocks.length > 0,
+        'expected a forced-colors media block in messages.css');
+    return blocks;
 }
 
 test('normal-theme selected row is colour-only with a shadow bar', () => {
@@ -77,10 +86,8 @@ test('normal-theme selected row is colour-only with a shadow bar', () => {
 });
 
 test('forced-colors outlines the selected row with a system colour', () => {
-    const block = forcedColorsBlock(css);
-
-    assert.equal(block.includes(selected), true,
-        `${selected} is covered by the forced-colors rule`);
+    const block = forcedColorsBlocks(css).find((candidate) => candidate.includes(selected));
+    assert.ok(block, `${selected} is covered by the forced-colors rule`);
     assert.equal(/outline:\s*2px\s+solid\s+Highlight\s*;/.test(block), true,
         'a Highlight edge keeps the selected row distinct on uniform Canvas');
     assert.equal(/outline-offset:\s*-2px\s*;/.test(block), true,
@@ -90,8 +97,8 @@ test('forced-colors outlines the selected row with a system colour', () => {
 });
 
 test('normal theme is unchanged by the forced-colors rule', () => {
-    const mediaIndex = css.indexOf('@media (forced-colors: active)');
     const baseIndex = css.indexOf(`${selected} {`);
+    const mediaIndex = css.indexOf('@media (forced-colors: active)', baseIndex);
     assert.equal(mediaIndex > baseIndex, true,
         'the forced-colors block must come after the base rules');
 
