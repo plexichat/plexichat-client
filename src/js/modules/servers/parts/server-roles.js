@@ -66,6 +66,18 @@ function syncRoleColorHex() {
     if (output && input) output.textContent = input.value || '#99aab5';
 }
 
+/**
+ * Identity of the account signed in to this tab. Captured before an awaited
+ * role write and compared when it settles: a same-tab account switch reuses
+ * this module and the shared role dialog, so a continuation from the previous
+ * account must not toast, close the dialog or reload roles into the new one.
+ * Returns '' when no identity is known, so anonymous callers still settle.
+ * @returns {string}
+ */
+function accountScope() {
+    return String(globalThis.AppState?.currentUser?.id ?? '');
+}
+
 function openCreateRoleModal(serverId) {
     let modal = document.getElementById('role-modal');
     if (!modal) {
@@ -302,6 +314,13 @@ function createRoleModal() {
             submitBtn.textContent = originalLabel;
         };
 
+        // Pin the dialog's owner before the request. A same-tab account switch
+        // reuses this module and the shared modal while the save is in flight;
+        // the continuation below (error copy, toast, draft clear, close and
+        // roles reload) belongs to the previous account's dialog, not the new
+        // account's.
+        const ownerAccountId = accountScope();
+
         let result;
         try {
             if (roleId) {
@@ -315,6 +334,9 @@ function createRoleModal() {
             // assertive alert region) stays empty, so screen-reader users get
             // no feedback that the save failed. Route it through the same
             // announced node used for a resolved {error} response.
+            // A failure from the previous account's request is not the new
+            // account's error: do not announce it in its dialog.
+            if (ownerAccountId !== accountScope()) return;
             showRoleError((err && err.message) || 'Failed to save role');
             return;
         } finally {
@@ -323,6 +345,12 @@ function createRoleModal() {
             // retryable and never stays stuck disabled/busy.
             releaseSave();
         }
+
+        // The account changed while the save was in flight: drop the whole
+        // continuation so the previous account's result cannot close the new
+        // account's dialog, clear its draft, toast in its name or start a
+        // roles load for a server it is not looking at.
+        if (ownerAccountId !== accountScope()) return;
 
         if (result.error) {
             showRoleError(result.error.message || 'Failed to save role');
@@ -368,6 +396,10 @@ function createRoleModal() {
 }
 
 async function deleteRole(serverId, roleId, roleName) {
+    // Pin the owner before the confirm dialog: it can stay open while the
+    // user switches accounts, and the delete request would then run under the
+    // new account's credentials against the previous account's server.
+    const ownerAccountId = accountScope();
     const confirmed = await showConfirm({
         title: 'Delete role',
         message: `Are you sure you want to delete the role "${roleName}"? This cannot be undone.`,
@@ -377,8 +409,12 @@ async function deleteRole(serverId, roleId, roleName) {
         focusConfirm: true,
     });
     if (!confirmed) return;
+    if (ownerAccountId !== accountScope()) return;
     
     const result = await PlexiAPI.deleteRole(serverId, roleId);
+    // A same-tab switch during the request makes the toast and the roles
+    // reload a continuation of the previous account: drop it.
+    if (ownerAccountId !== accountScope()) return;
     if (result.error) {
         window.showToast('Failed to delete role: ' + result.error.message, 'error');
         return;

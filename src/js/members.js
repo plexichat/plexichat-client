@@ -812,7 +812,15 @@ async function openMemberRolesModal(member) {
                 const roleId = item.dataset.roleId;
                 const checkbox = item.querySelector('input');
                 const isAdding = !checkbox.checked;
-                
+
+                // Pin the account and server that own this toggle before the
+                // request: the member-roles dialog and the member sidebar are
+                // shared by a same-tab account / server switch, so the
+                // continuation below must not mutate the new context's roster,
+                // repaint its sidebar or toast in its name.
+                const ownerAccountId = String(AppState.currentUser?.id ?? '');
+                const ownerServerId = String(serverId);
+
                 // Show spinner while updating
                 const origContent = item.innerHTML;
                 const spinnerLabel = isAdding ? 'Adding role…' : 'Removing role…';
@@ -826,6 +834,13 @@ async function openMemberRolesModal(member) {
                 }
 
                 item.innerHTML = origContent;
+                // The row restore above is harmless on a detached node, but
+                // the checkbox/member-state writes, the roster repaint and the
+                // toasts belong to the previous account/server: drop them.
+                if (ownerAccountId !== String(AppState.currentUser?.id ?? '') ||
+                    ownerServerId !== String(AppState.currentServer?.id ?? '')) {
+                    return;
+                }
 
                 if (!result.error) {
                     // Restoring innerHTML rebuilt the checkbox: the reference
