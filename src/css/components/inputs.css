@@ -63,7 +63,10 @@
    (hash / speaker) that the form's sync handler swaps in. With no rule of its
    own the glyph rendered as a bare inline element on its own line ABOVE the
    name input. Anchor it inside the field's leading edge with token-backed ink
-   and reserve room so typed names never overlap it. */
+   and reserve room so typed names never overlap it. The anchor and the
+   reserved gutter are logical (`inset-inline-start` / `padding-inline-start`):
+   under dir=rtl the leading edge is the right one, so a physical `left` would
+   leave the glyph on the opposite side from where the name starts. */
 .input-with-prefix {
   position: relative;
   display: flex;
@@ -72,14 +75,14 @@
 
 .input-prefix {
   position: absolute;
-  left: 12px;
+  inset-inline-start: 12px;
   color: var(--text-muted);
   pointer-events: none;
   line-height: 1;
 }
 
 .input-with-prefix .form-input {
-  padding-left: 36px;
+  padding-inline-start: 36px;
 }
 
 /* ==================== Read-only fields ====================
