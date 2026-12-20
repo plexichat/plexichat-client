@@ -211,6 +211,35 @@ body.mobile-layout.keyboard-visible .message-input-container .attachment-preview
     max-height: min(200px, calc((100dvh - var(--keyboard-height, 0px)) * 0.18));
 }
 
+/* ==================== On-screen keyboard: dialog panels ====================
+   Dialogs are fixed to the layout viewport and centered in it, but the
+   on-screen keyboard only shrinks the visual viewport: mobile.js measures
+   that overlap (--keyboard-height) and flags it with body.keyboard-visible,
+   while .modal / .pcx-dialog keep their full layout height. A dialog with a
+   focused input (ui/modal.js moves focus to the first control on open, which
+   raises the keyboard) therefore stayed centered at 90vh of the *unshrunk*
+   viewport, so its lower half - the field being typed into, the submit row -
+   sat behind the keyboard, and the part of its scrollport under the keyboard
+   could not be scrolled into view. Top-align the dialog layer and cap the
+   panel to the space above the keyboard while it is open; the panel keeps
+   its own scrollport, so every field and action stays reachable. The vh
+   fallback covers engines without dvh, and the 0px fallback keeps the rule
+   harmless if the class is ever present without the measured height. */
+body.mobile-layout.keyboard-visible .modal,
+body.mobile-layout.keyboard-visible .pcx-dialog {
+    align-items: flex-start;
+}
+
+body.mobile-layout.keyboard-visible .modal-content:not(.modal-fullscreen) {
+    max-height: min(90vh, calc(100vh - var(--keyboard-height, 0px) - var(--safe-area-top) - var(--safe-area-bottom) - var(--space-md)));
+    max-height: min(90dvh, calc(100dvh - var(--keyboard-height, 0px) - var(--safe-area-top) - var(--safe-area-bottom) - var(--space-md)));
+}
+
+body.mobile-layout.keyboard-visible .pcx-dialog-panel {
+    max-height: min(90vh, calc(100vh - var(--keyboard-height, 0px) - var(--safe-area-top) - var(--safe-area-bottom) - 2 * var(--space-md)));
+    max-height: min(90dvh, calc(100dvh - var(--keyboard-height, 0px) - var(--safe-area-top) - var(--safe-area-bottom) - 2 * var(--space-md)));
+}
+
 /* Smooth bottom nav hide/show transition */
 
 body.mobile-layout .content-header {
