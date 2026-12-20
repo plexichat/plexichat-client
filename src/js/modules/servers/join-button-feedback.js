@@ -28,6 +28,62 @@ export const JOIN_BUTTON_LABELS = Object.freeze({
 // reports the same reason for a request that never got a response.
 export const JOIN_NETWORK_ERROR_MESSAGE = INVITE_ERROR_MESSAGES.network;
 
+// Named entities that ride on an escaped invite value. escapeHtml()
+// emits only these five (plus their numeric twins), so decoding them can
+// never touch a token_urlsafe code -- the alphabet is [A-Za-z0-9_-] and
+// an entity always starts with '&'.
+const INVITE_HTML_ENTITIES = Object.freeze({
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+});
+
+/**
+ * Decode the HTML entities an invite value picks up on its way to the
+ * normalizer: named (&amp; &lt; &gt; &quot; &apos;) and numeric decimal /
+ * hex (&#x2F; &#47; &#x3E; &#96; &#x27; ...). Two passes unwind the
+ * double-escaped form the in-message URL token carries -- renderMarkdown()
+ * escapes raw text, so a literal entity in a message arrives as
+ * "&amp;#x2F;" -- while a plain paste decodes in one. Unknown entities and
+ * code points outside the Unicode range are left verbatim.
+ *
+ * @param {string} value
+ * @returns {string}
+ */
+function decodeInviteHtmlEntities(value) {
+  let decoded = value;
+  for (let pass = 0; pass < 2; pass += 1) {
+    const next = decoded.replace(
+      /&(?:#(\d+)|#x([0-9a-f]+)|(amp|lt|gt|quot|apos));/gi,
+      (match, decimal, hex, name) => {
+        if (name) return INVITE_HTML_ENTITIES[name.toLowerCase()];
+        const codePoint = decimal ? parseInt(decimal, 10) : parseInt(hex, 16);
+        return codePoint > 0 && codePoint <= 0x10ffff ? String.fromCodePoint(codePoint) : match;
+      },
+    );
+    if (next === decoded) break;
+    decoded = next;
+  }
+  return decoded;
+}
+
+/**
+ * Drop markdown backslash escapes from an invite value: a link copied out
+ * of markdown source arrives as "https:\/\/host\/invite\/CODE" (and a code
+ * with an escaped '_' or '-' as "CODE\_1234"), and the in-message URL
+ * token may carry the same escapes because a sender escaped punctuation by
+ * hand. No token_urlsafe code contains a backslash, so removing the escape
+ * for ASCII punctuation only ever restores the intended code or URL.
+ *
+ * @param {string} value
+ * @returns {string}
+ */
+function unescapeInviteMarkdown(value) {
+  return value.replace(/\\([!-/:-@[-`{-~])/g, '$1');
+}
+
 /**
  * The code joinServer() actually sends for a field value: it strips any
  * .../invite/ prefix and trims (see joinServer in server-membership.js /
@@ -71,26 +127,19 @@ export function normalizeInviteCode(value) {
   // by a soft line break on the source page. No token_urlsafe code
   // contains a Cf character anywhere, so strip the whole category
   // (not just the edges) before matching the prefix.
-  return String(value ?? '')
-    .replace(/\p{Cf}/gu, '')
-    // Angle-bracket autolinks reach this normalizer HTML-escaped from the
-    // in-message URL token: markdown escapes "<...>" to "&lt;...&gt;" before
-    // the token is matched, so the character-class edge strip below -- which
-    // documents <autolinks> as wrapper forms it handles -- never saw the
-    // wrapper and an autolinked invite probed "CODE1&gt;". Decode the four
-    // wrapper entities escapeHtml() emits (none can occur in a token_urlsafe
-    // code), so the existing strip handles them like their literal forms.
-    .replace(/&(lt|gt|quot|#39);/g, (match, entity) => (
-      entity === 'lt' ? '<' : entity === 'gt' ? '>' : entity === 'quot' ? '"' : "'"
-    ))
-    // A query/fragment is prose, never part of the invite path: cut it at
-    // the first [?#] that follows an /invite/ run *before* the prefix match
-    // below, so ".../invite/CODE1?next=/invite/CODE2" is decided by the
-    // path's CODE1 -- not by a code that only exists in the query -- and
-    // the QR capture, which takes the first /invite/, scans the same code.
-    // A value whose only /invite/ sits inside the query (no [?#] after it)
-    // is left alone, so a query-carried /invite/ target still reads.
-    .replace(/(\/invite\/[^\s?#]*)[?#][\s\S]*$/, '$1')
+  return decodeInviteHtmlEntities(unescapeInviteMarkdown(String(value ?? '').replace(/\p{Cf}/gu, '')))
+    // A query/fragment/parameter list is prose, never part of the invite
+    // path: cut it at the first [?#&] that follows an /invite/ run *before*
+    // the prefix match below, so ".../invite/CODE1?next=/invite/CODE2" is
+    // decided by the path's CODE1 -- not by a code that only exists in the
+    // query -- and the QR capture, which takes the first /invite/, scans
+    // the same code. '&' joins the cut because it is the parameter
+    // separator an HTML-escaped URL carries as &amp; (decoded above) and
+    // no token_urlsafe code contains it; without it the escaped form of
+    // ".../invite/CODE1&ref=x" probed "CODE1&ref=x". A value whose only
+    // /invite/ sits inside the query (no [?#&] after it) is left alone, so
+    // a query-carried /invite/ target still reads.
+    .replace(/(\/invite\/[^\s?#&]*)[?#&][\s\S]*$/, '$1')
     .trim()
     // Take the FIRST /invite/ run that carries a code, not the last one on
     // the line. A paste may hold several links (".../invite/CODE1
@@ -110,7 +159,7 @@ export function normalizeInviteCode(value) {
     // still strips to nothing instead of leaving a URL-shaped value.
     .replace(/^[\s\S]*?\/invite\/(?=[^\s?#]|$)/, '')
     .split(/[?#]/)[0]
-    .replace(/^[\s/.,!?;:'")\]}>*`~_<([{\u2018\u2019\u201c\u201d\u00ab\u00bb\u200b-\u200d\u2060]+/, '')
+    .replace(/^[\s/.,!?;:'")\]}>*`~_<([{\u2018\u2019\u201c\u201d\u00ab\u00bb\u200b-\u200d\u2060\\]+/, '')
     // A code ends at whitespace: no token_urlsafe code contains any \s
     // character, and both other extractors already stop there -- the QR
     // twins' [^\s/?#]+ capture and the message parser's URL token
@@ -130,7 +179,7 @@ export function normalizeInviteCode(value) {
     // 'CODE1'. This is the same trailing-edge policy the bare form already
     // applied at end-of-string (underscore included, as markdown emphasis),
     // now applied uniformly to the segment that is actually redeemed.
-    .replace(/[\s/.,!?;:'")\]}>*`~_<([{\u2018\u2019\u201c\u201d\u00ab\u00bb\u200b-\u200d\u2060]+$/, '');
+    .replace(/[\s/.,!?;:'")\]}>*`~_<([{\u2018\u2019\u201c\u201d\u00ab\u00bb\u200b-\u200d\u2060\\]+$/, '');
 }
 
 /**
