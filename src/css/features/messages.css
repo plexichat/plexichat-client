@@ -513,8 +513,7 @@ body.compact-mode .message-avatar {
   position: sticky;
   bottom: var(--space-md);
   width: max-content;
-  margin-left: auto;
-  margin-right: var(--space-md);
+  margin-inline: auto var(--space-md);
   background: var(--bg-secondary);
   color: var(--text-primary);
   border: 1px solid var(--border);

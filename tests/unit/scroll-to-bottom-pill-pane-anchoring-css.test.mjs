@@ -61,10 +61,19 @@ test('the pill keeps a token gap above the composer', () => {
     assert.doesNotMatch(button, /bottom:\s*\d+px\s*;/, 'no magic bottom offset');
 });
 
-test('the pill shrink-wraps and stays right-aligned inside the pane', () => {
+test('the pill shrink-wraps and stays at the inline end of the pane', () => {
     assert.match(button, /width:\s*max-content\s*;/, 'in-flow flex box must not span the pane');
-    assert.match(button, /margin-left:\s*auto\s*;/, 'pushed to the right edge');
-    assert.match(button, /margin-right:\s*var\(--space-md\)\s*;/, 'token gutter from the edge');
+    assert.match(
+        button,
+        /margin-inline:\s*auto\s+var\(--space-md\)\s*;/,
+        'auto inline-start margin pushes it to the inline end (right in LTR, left in RTL) ' +
+        'with a token gutter on the inline-end edge',
+    );
+    assert.doesNotMatch(
+        button,
+        /(?:^|[;\s])margin-(?:left|right)\s*:/,
+        'physical side margins would pin the pill to the right in RTL too',
+    );
 });
 
 test('the anchoring target really is the scrolling message pane', () => {
