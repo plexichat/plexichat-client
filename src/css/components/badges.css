@@ -46,14 +46,6 @@
     pointer-events: none;
 }
 
-/* ==================== Role Badge ==================== */
-.role-badge {
-    font-size: var(--text-2xs);
-    padding: 1px 4px;
-    border-radius: 3px;
-    margin-left: 4px;
-}
-
 /* ==================== Owner Badge ==================== */
 .owner-badge {
     font-size: var(--text-2xs);

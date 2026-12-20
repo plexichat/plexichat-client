@@ -24,16 +24,6 @@
     line-height: var(--leading-snug);
 }
 
-.pcx-toast--high {
-    border-left-width: 6px;
-    box-shadow: var(--shadow-pop);
-}
-
-.pcx-toast--critical {
-    border-left-width: 6px;
-    outline: 2px solid var(--danger);
-}
-
 .pcx-toast--progress {
     min-width: 260px;
 }
