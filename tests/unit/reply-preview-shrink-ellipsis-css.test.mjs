@@ -59,7 +59,7 @@ test('reply preview can shrink below its min-content width so the ellipsis engag
 test('reply card indent, icon and author truncation are unchanged', () => {
     const ref = blockFor('.message-reply-ref');
     assert.match(ref, /gap:\s*8px\b/, 'icon/author/preview spacing preserved');
-    assert.match(ref, /border-left:\s*2px solid var\(--accent\)\s*;/, 'quote indent bar preserved');
+    assert.match(ref, /border-inline-start:\s*2px solid var\(--accent\)\s*;/, 'quote indent bar preserved on the leading edge');
     assert.match(ref, /padding:\s*var\(--space-3xs\) var\(--space-2\)\s*;/, 'quote padding preserved');
     assert.match(blockFor('.reply-icon'), /flex-shrink:\s*0\b/, 'icon keeps its fixed size');
     assert.match(blockFor('.reply-author'), /min-width:\s*0\b/, 'author shrink allowance preserved');

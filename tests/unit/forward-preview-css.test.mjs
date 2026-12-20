@@ -49,7 +49,7 @@ test('quote is a token-backed plate with a themed accent rule', () => {
     assert.match(rule, /padding:\s*var\(--space-sm\)\s+var\(--space-md\)\s*;/, 'token-backed padding');
     assert.match(rule, /background:\s*var\(--bg-secondary\)\s*;/, 'themed plate');
     assert.match(rule, /border:\s*1px solid var\(--border\)\s*;/, 'themed border');
-    assert.match(rule, /border-left:\s*3px solid var\(--accent\)\s*;/, 'themed quote accent');
+    assert.match(rule, /border-inline-start:\s*3px solid var\(--accent\)\s*;/, 'themed quote accent follows the writing direction');
     assert.match(rule, /border-radius:\s*var\(--radius-md\)\s*;/, 'token-backed radius');
 });
 

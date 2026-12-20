@@ -651,7 +651,7 @@ body.compact-mode .message-avatar {
   max-width: 100%;
   background: transparent;
   border: none;
-  border-left: 2px solid var(--accent);
+  border-inline-start: 2px solid var(--accent);
   transition: color 0.2s ease;
 }
 
@@ -704,7 +704,7 @@ body.compact-mode .message-avatar {
 .message-text h3 { font-size: 1.1em; }
 .message-text p { margin: 0 0 6px; }
 .message-text p:last-child { margin-bottom: 0; }
-.message-text ul, .message-text ol { margin: 4px 0; padding-left: 22px; }
+.message-text ul, .message-text ol { margin: 4px 0; padding-inline-start: 22px; }
 
 /* base/reset.css clears the UA markers for every list (the app's nav lists
    draw their own affordances), but markdown lists are content: without these
@@ -718,7 +718,7 @@ body.compact-mode .message-avatar {
 .message-text blockquote {
   margin: 4px 0;
   padding: 4px 10px;
-  border-left: 3px solid var(--accent);
+  border-inline-start: 3px solid var(--accent);
   color: var(--text-secondary);
 }
 
@@ -1569,7 +1569,7 @@ body.compact-mode .message-avatar {
   margin-top: 8px;
   background: var(--bg-tertiary);
   border-radius: var(--radius-sm);
-  border-left: 4px solid var(--accent);
+  border-inline-start: 4px solid var(--accent);
   max-width: 450px;
   overflow: hidden;
 }
@@ -2816,7 +2816,7 @@ body.compact-mode .message-avatar {
     padding: var(--space-sm) var(--space-md);
     background: var(--bg-secondary);
     border: 1px solid var(--border);
-    border-left: 3px solid var(--accent);
+    border-inline-start: 3px solid var(--accent);
     border-radius: var(--radius-md);
     max-height: 8rem;
     overflow-y: auto;
