@@ -98,6 +98,34 @@
     display: none;
 }
 
+/* ==================== Short viewports: composer growth ====================
+   #message-input-container is the last row of the main-content flex column
+   (.messages-container is the scrolling flex:1 pane above it) and the app
+   shell clips vertical overflow (`.app-page { overflow: auto hidden }`) with
+   no scrollport of its own. Two composer pieces grow without regard to the
+   viewport: the auto-resized textarea (220px cap in components/inputs.css)
+   and the attachment preview tray (200px cap plus 24px padding in
+   features/messages.css). On a landscape phone - or the 320x180 CSS viewport
+   a 640x360 window produces at 200% zoom - one attachment plus a multi-line
+   draft already exceeds the height left under the 64px header, so the send
+   button is pushed past the clipped bottom edge and cannot be clicked. Cap
+   both to a share of the visual viewport while it is short; the textarea and
+   the tray already scroll their own overflow, so every line and every
+   attachment stays reachable. Taller screens keep the reviewed caps.
+   Scoped through .message-input-container so the caps win over the component
+   rules regardless of entry-main.css import order. */
+@media (height <= 480px) {
+    .message-input-container .composer-input {
+        max-height: min(220px, 25vh);
+        max-height: min(220px, 25dvh);
+    }
+
+    .message-input-container .attachment-preview-container {
+        max-height: min(200px, 18vh);
+        max-height: min(200px, 18dvh);
+    }
+}
+
 /* Edit Mode Indicator */
 .message-input-container.editing-mode {
     border-top: none;
