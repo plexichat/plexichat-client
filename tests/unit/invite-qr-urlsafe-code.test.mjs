@@ -32,6 +32,7 @@ const { ServerQRScanner: scannerFromQrScanner } = await import(
     '../../src/js/modules/servers/qr-scanner.js',
 );
 const {
+    normalizeInviteCode,
     parkDeadInvite,
     resetDeadInviteParking,
 } = await import('../../src/js/modules/servers/join-button-feedback.js');
@@ -52,6 +53,9 @@ const PAYLOADS = [
     [`https://chat.example/invite/Ab3-xYz_\u200b9QwErTy1UiOpA`, URLSAFE_CODE],
     [`https://chat.example/invite/\u200e${URLSAFE_CODE}\u200f`, URLSAFE_CODE],
     [`https://chat.example/invite/${URLSAFE_CODE}\u2064`, URLSAFE_CODE],
+    // A payload carrying the link in a sentence: the QR capture already
+    // stopped at the space, and the join modal / deep link must agree.
+    [`https://chat.example/invite/${URLSAFE_CODE} and join us`, URLSAFE_CODE],
 ];
 
 function tick(ms = 25) {
@@ -76,6 +80,12 @@ for (const [label, scanner] of [
                 await tick();
                 assert.deepEqual(redeemed, [expected],
                     `scan of ${JSON.stringify(payload)} redeems the full code`);
+                // Cross-surface parity: the code a scan redeems is exactly
+                // what the join modal / deep link normalize the same
+                // payload to -- including a prose suffix, where the code
+                // must end at the whitespace.
+                assert.equal(normalizeInviteCode(payload), expected,
+                    `normalizeInviteCode agrees with the scan for ${JSON.stringify(payload)}`);
             }
         } finally {
             resetDeadInviteParking();

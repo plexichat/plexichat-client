@@ -77,7 +77,17 @@ export function normalizeInviteCode(value) {
     .trim()
     .split(/[?#]/)[0]
     .replace(/^[\s/.,!?;:'")\]}>*`~_<([{\u2018\u2019\u201c\u201d\u00ab\u00bb\u200b-\u200d\u2060]+/, '')
-    .replace(/[\s/.,!?;:'")\]}>*`~_<([{\u2018\u2019\u201c\u201d\u00ab\u00bb\u200b-\u200d\u2060]+$/, '');
+    .replace(/[\s/.,!?;:'")\]}>*`~_<([{\u2018\u2019\u201c\u201d\u00ab\u00bb\u200b-\u200d\u2060]+$/, '')
+    // A code ends at whitespace: no token_urlsafe code contains any \s
+    // character, and both other extractors already stop there -- the QR
+    // twins' [^\s/?#]+ capture and the message parser's URL token
+    // ([^\s<"']+). Keeping the rest made the join modal, a deep link or a
+    // paste redeem 'CODE1 and join us' (or a soft-wrapped 'COD\nE1')
+    // verbatim while the QR scan and the in-message preview of the same
+    // payload used 'CODE1'/'COD'. Whitespace is not joined out: a break
+    // inside a code and prose after one are indistinguishable, and cutting
+    // is the only choice that never turns a valid code into an invalid one.
+    .split(/\s+/)[0];
 }
 
 /**

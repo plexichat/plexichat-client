@@ -40,6 +40,17 @@
 // one). The whole Unicode Cf category -- which no token_urlsafe code
 // contains anywhere -- is now stripped in normalizeInviteCode, the
 // message-parser extractor and both QR scanners.
+//
+// Recheck4: after the Cf strip, whitespace *inside* the segment was still
+// kept by normalizeInviteCode while the other two extractors ended the
+// code there -- the QR capture is [^\s/?#]+ and the message URL token is
+// [^\s<"']+. So a link pasted with its surrounding sentence ("Join
+// https://.../invite/CODE1 now", a deep link carrying the same) was
+// probed/redeemed as "CODE1 now" and refused, and a soft-wrapped code keyed
+// differently from the QR/preview form of the same payload. The normalized
+// code now ends at the first whitespace; whitespace is not joined out
+// because a break inside a code and prose after one are indistinguishable,
+// and cutting is the only choice that never turns a valid code invalid.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Window } from 'happy-dom';
@@ -122,6 +133,12 @@ test('normalizeInviteCode strips interleaved punctuation/slash and markdown wrap
         ['dead\ufeffCode1', 'deadCode1'],
         ['https://plexichat.app/invite/dead\u200bCode1', 'deadCode1'],
         ['https://plexichat.app/inv\u200bite/deadCode1', 'deadCode1'],
+        // A code ends at whitespace, the one boundary every other
+        // extractor already enforced (QR capture, message URL token).
+        ['https://plexichat.app/invite/deadCode1 and join us', 'deadCode1'],
+        ['https://plexichat.app/invite/deadCode1\nnext line', 'deadCode1'],
+        ['https://plexichat.app/invite/deadCode1\u00a0and more', 'deadCode1'],
+        ['deadCode1\tmore', 'deadCode1'],
         ['deadCode1', 'deadCode1'],
     ];
     for (const [input, expected] of cases) {
@@ -155,6 +172,8 @@ test('interleaved and wrapped forms share the bare code dead-invite park', () =>
         ]) {
             assert.equal(isDeadInviteParked(form), true, `parked form ${JSON.stringify(form)}`);
         }
+        assert.equal(isDeadInviteParked('https://plexichat.app/invite/deadCode1 and join us'), true,
+            'a prose suffix after the code still hits the bare park');
         assert.equal(isDeadInviteParked('freshCode2./'), false, 'punctuation alone never parks a fresh code');
     } finally {
         resetDeadInviteParking();
@@ -226,6 +245,11 @@ for (const [label, handleInviteCode] of [
             await handleInviteCode('https://plexichat.example/invite/CODE9./');
             assert.deepEqual(probes, ['CODE9'], 'probe uses the bare code');
             assert.deepEqual(redeems, ['CODE9'], 'redeem uses the bare code');
+            // A deep link carrying a link embedded in text must stop at the
+            // whitespace, exactly as the in-message URL token does.
+            await handleInviteCode('https://plexichat.example/invite/CODE9 and more text');
+            assert.deepEqual(probes, ['CODE9', 'CODE9'], 'a prose suffix does not ride into the probe');
+            assert.deepEqual(redeems, ['CODE9', 'CODE9'], 'a prose suffix does not ride into the redeem');
         } finally {
             resetDeadInviteParking();
         }
