@@ -112,16 +112,41 @@ test('the merge guard attributes grouped, nested and media-scoped rules (self-te
     '.x .a { color: black; }',
     '@media (width <= 480px) { .a { color: green; } }',
     '@media (forced-colors: active) { .a, .b { outline: 1px solid CanvasText; } }',
+    '@supports (display: grid) { .a { color: teal; } .a { color: olive; } }',
+    '@container card (width > 300px) { .a { color: navy; } .a { color: maroon; } }',
+    '@media (width <= 480px) { @media (prefers-reduced-motion: reduce) { .a { color: purple; } .a { color: orange; } } }',
+    '@media (width <= 480px) { @supports (display: grid) { .a { color: lime; } .a { color: pink; } } }',
   ].join('\n');
   const rules = rulesFor(synthetic, '.a');
-  assert.equal(rules.filter((rule) => rule.context === '').length, 2,
-    'both top-level duplicates are counted despite the later media blocks');
-  assert.equal(rules.filter((rule) => rule.context === '@media (width <= 480px)').length, 1,
+  const countIn = (context) => rules.filter((rule) => rule.context === context).length;
+  assert.equal(countIn(''), 2,
+    'both top-level duplicates are counted despite the later at-rules');
+  assert.equal(countIn('@media (width <= 480px)'), 1,
     'a width media re-declaration is not merged into the base count');
   assert.equal(rules.filter(inForcedColors).length, 1,
     'a grouped forced-colors redraw is attributed to forced-colors');
-  assert.equal(rules.length, 4,
+  assert.equal(countIn('@supports (display: grid)'), 2,
+    'a duplicate inside @supports is attributed to @supports');
+  assert.equal(countIn('@container card (width > 300px)'), 2,
+    'a duplicate inside @container is attributed to @container');
+  assert.equal(countIn('@media (width <= 480px) >> @media (prefers-reduced-motion: reduce)'), 2,
+    'a duplicate inside nested @media keeps both contexts');
+  assert.equal(countIn('@media (width <= 480px) >> @supports (display: grid)'), 2,
+    'a duplicate inside @supports nested in @media keeps both contexts');
+  assert.equal(rules.length, 12,
     'the descendant .x .a rule is not mistaken for .a');
+
+  // The merge guard must report a duplicate in each new context instead of
+  // merging it into the single top-level rule.
+  for (const [label, duplicate] of [
+    ['@supports', '@supports (display: grid) { .a { color: red; } .a { color: blue; } }'],
+    ['@container', '@container card (width > 300px) { .a { color: red; } .a { color: blue; } }'],
+    ['nested @media', '@media (width <= 480px) { @media (prefers-reduced-motion: reduce) { .a { color: red; } .a { color: blue; } } }'],
+  ]) {
+    assert.throws(() => bodyFor(`.a { color: black; }\n${duplicate}`, '.a'),
+      /is re-declared outside forced-colors/,
+      `${label} duplicate is reported by the merge guard`);
+  }
 });
 
 test('artifact-editor state inks are declared once, with the token winning', () => {
