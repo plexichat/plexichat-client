@@ -188,7 +188,11 @@ export const RIBBON_SHORTCUTS = [
     { id: 'snapshot', combo: 'Ctrl+Shift+T', label: 'Take snapshot' },
     { id: 'conflicts', combo: 'Ctrl+Shift+R', label: 'Review conflicts' },
     { id: 'search', combo: 'Ctrl+H', label: 'Search and replace' },
-    { id: 'help', combo: HELP_COMBO, label: 'Keyboard shortcuts', group: 'Help', allowInInput: true },
+    // Help stays out of text fields on purpose: `?` is a printable character,
+    // and the registry cancels the event for every binding it dispatches. With
+    // allowInInput the formula bar (and every dialog input) could never type a
+    // question mark -- pressing it opened this overlay and swallowed the key.
+    { id: 'help', combo: HELP_COMBO, label: 'Keyboard shortcuts', group: 'Help' },
 ];
 
 /**
