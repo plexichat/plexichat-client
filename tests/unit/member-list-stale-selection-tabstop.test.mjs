@@ -49,6 +49,6 @@ test('members.js render path uses the stale-safe resolver', () => {
   assert.equal(src.includes(
     'const activeRowIndex = resolveMemberActiveRowIndex(rows, activeMemberId, memberRowId);'), true,
     'render derives the active flag through the stale-safe resolver');
-  assert.equal(src.includes('rowIndexById.get(row) === activeRowIndex,'), true,
-    'createItem still receives the resolved active index');
+  assert.equal(src.includes('row === activeRow,'), true,
+    'createItem receives the resolved active row');
 });

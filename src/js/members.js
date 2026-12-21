@@ -526,7 +526,11 @@ function renderMembersList(serverId) {
     // who left) can be absent here; the resolver falls back to the first member
     // row so the mounted list always keeps one keyboard entry point.
     const activeRowIndex = resolveMemberActiveRowIndex(rows, activeMemberId, memberRowId);
-    const rowIndexById = new Map(rows.map((row, index) => [row, index]));
+    // Only the mounted window ever asks whether a row is the active one, so
+    // compare against the resolved row object instead of indexing the whole
+    // roster: a 50k-member pass used to allocate 50k pair arrays and a
+    // 50k-entry Map on every roster/presence repaint just for this flag.
+    const activeRow = activeRowIndex >= 0 ? rows[activeRowIndex] : null;
 
     // Read the focused row before the rebuild below replaces every node, then
     // put focus back on the same member after it. A no-op when focus is
@@ -569,7 +573,7 @@ function renderMembersList(serverId) {
                 return createMemberItem(
                 row.member,
                 roleColorIndex,
-                rowIndexById.get(row) === activeRowIndex,
+                row === activeRow,
             );
             },
         });
