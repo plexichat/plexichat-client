@@ -2,6 +2,7 @@
 
 import {
 } from '../suite/shared/navigation.js';
+import { clearFieldError } from './form-field-errors.js';
 
 
 export function resetPollComposerDefaults() {
@@ -23,7 +24,17 @@ export function resetPollComposerDefaults() {
   }
 
   const pollError = document.getElementById("create-poll-error");
+  const pollErrorId = pollError?.id || "create-poll-error";
   if (pollError) pollError.textContent = "";
+  // The dialog is retained across opens. A refused submit flags these
+  // controls through the shared field-error helper (aria-invalid, an
+  // aria-describedby link to #create-poll-error and a correction listener);
+  // closeModal() only resets the form and the visible copy, so without this
+  // the next open announces them as invalid against an empty error region.
+  // The option rows above were just rebuilt, so their old flags are gone.
+  clearFieldError("poll-question", pollErrorId);
+  clearFieldError("poll-duration", pollErrorId);
+  clearFieldError("poll-add-option-btn", pollErrorId);
 
   const pollQuestion = document.getElementById("poll-question");
   if (pollQuestion) pollQuestion.value = "";
