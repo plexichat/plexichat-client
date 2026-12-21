@@ -77,6 +77,24 @@ test('string urls with inline credentials are masked without mutating the frame'
     assert.equal(frame.ice_servers[0].urls, inline, 'original frame untouched');
 });
 
+// RFC 3986 wants '@' in userinfo percent-encoded, but TURN URLs are assembled
+// from operator config verbatim: an email-style TURN account
+// (turn:alice@example.com:pw@host) or a password containing '@' carries a raw
+// one. Masking only up to the FIRST '@' left the rest of the userinfo -- the
+// password included -- visible in the log view.
+test('a raw @ inside TURN userinfo leaves no credential in the log view', () => {
+    const emailUser = 'turn:alice@example.com:s3cret-pw@turn.example.org:3478';
+    const passwordAt = 'turns:user:p@ss@turn.example.org:5349';
+    const frame = { ice_servers: [{ urls: [emailUser, passwordAt] }] };
+    const safe = redactVoiceCredentialsForLog(frame);
+    const text = JSON.stringify(safe);
+    assert.equal(text.includes('s3cret-pw'), false, 'TURN password leaked after a raw @');
+    assert.equal(text.includes('example.com'), false, 'TURN username leaked after a raw @');
+    assert.equal(text.includes('ss@'), false, 'TURN password tail leaked after a raw @');
+    assert.equal(safe.ice_servers[0].urls[0], 'turn:[REDACTED]@turn.example.org:3478');
+    assert.equal(safe.ice_servers[0].urls[1], 'turns:[REDACTED]@turn.example.org:5349');
+});
+
 // The same VOICE_SERVER_UPDATE frame also carries a media-plane `token`
 // (the backend's VoiceServerInfo mints it for the SFU). It is a bearer
 // capability, so masking only the ICE credentials still echoed the voice

@@ -105,12 +105,18 @@ export function stringifySnowflakeIds(value) {
  * username/credential fields; logging that URL verbatim discloses the
  * short-lived credential (CWE-532). Replace the scheme-to-@ userinfo with a
  * marker and keep host/port/query for debugging. The original is untouched.
+ *
+ * Use the LAST '@' of the authority: TURN URLs are assembled from operator
+ * config verbatim, so a raw '@' can appear inside the userinfo itself (an
+ * email-style TURN account, or a password containing '@'). Splitting at the
+ * first one left the rest of the userinfo -- the password included -- readable
+ * in the log view. A host cannot contain '@', so the last one delimits it.
  * @param {*} url
  * @returns {*} a log-safe URL
  */
 function redactIceUrlForLog(url) {
     if (typeof url !== 'string') return url;
-    var at = url.indexOf('@');
+    var at = url.lastIndexOf('@');
     if (at === -1) return url;
     var colon = url.indexOf(':');
     var scheme = colon === -1 ? '' : url.slice(0, colon + 1);
