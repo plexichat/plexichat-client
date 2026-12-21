@@ -1316,8 +1316,29 @@ function handleMemberRemove(data) {
 
 let tierTooltipEscapeAttached = false;
 let tierTooltipBadge = null;
+let tierTooltipScrollAttached = false;
 function onTierTooltipDocumentKeydown(event) {
     if (event.key === 'Escape') hideTierLimitsTooltip();
+}
+
+// The bubble is position:fixed at coordinates taken once from the badge's
+// rect, so a scroll leaves it pinned over unrelated content (a wheel scroll
+// does not fire mouseleave). Capture on window catches page and nested
+// scrollers alike.
+function onTierTooltipViewportScroll() {
+    hideTierLimitsTooltip();
+}
+
+function listenForTierTooltipScroll() {
+    if (tierTooltipScrollAttached) return;
+    window.addEventListener('scroll', onTierTooltipViewportScroll, { capture: true, passive: true });
+    tierTooltipScrollAttached = true;
+}
+
+function stopListeningForTierTooltipScroll() {
+    if (!tierTooltipScrollAttached) return;
+    window.removeEventListener('scroll', onTierTooltipViewportScroll, { capture: true });
+    tierTooltipScrollAttached = false;
 }
 
 /**
@@ -1384,6 +1405,7 @@ function showTierLimitsTooltip(event, tierName, tierLimits) {
     `;
     
     document.body.appendChild(tooltip);
+    listenForTierTooltipScroll();
 
     // The bubble only exists while it is visible. Wire the trigger link now
     // and drop it on hide so aria-describedby never references a missing node.
@@ -1423,6 +1445,7 @@ function showTierLimitsTooltip(event, tierName, tierLimits) {
  * Hide the tier limits tooltip
  */
 function hideTierLimitsTooltip() {
+    stopListeningForTierTooltipScroll();
     if (tierTooltipBadge) {
         const kept = (tierTooltipBadge.getAttribute('aria-describedby') || '')
             .split(/\s+/)
