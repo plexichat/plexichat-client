@@ -533,6 +533,7 @@ var ArtifactsPane = (function () {
       if (result && result.error) {
         if (listEl) {
           listEl.innerHTML = `<div class="artifacts-empty artifacts-load-error">Failed to load: ${escapeHtmlText(result.error.message || "error")}</div>`;
+          mountLoadRetry(listEl);
         }
         uiState.loading = false;
         landListCardFocus(listEl, focusBeforeLanding, { asyncLanding: true });
@@ -547,11 +548,46 @@ var ArtifactsPane = (function () {
     } catch {
       if (listEl) {
         listEl.innerHTML = '<div class="artifacts-empty artifacts-load-error">Failed to load artifacts.</div>';
+        mountLoadRetry(listEl);
       }
       landListCardFocus(listEl, focusBeforeLanding, { asyncLanding: true });
     } finally {
       uiState.loading = false;
     }
+  }
+
+  // A failed list load is not the quiet empty panel: offer an in-place retry
+  // instead of making the reader close and reopen the pane (losing their
+  // filters and place) to recover from a transient error. loadArtifacts()
+  // paints "Loading artifacts…" synchronously on activation, which detaches
+  // this control, so a queued second click cannot start a duplicate fetch.
+  // A repeated failure leaves focus on the fresh Retry; a success hands it to
+  // the search field that owns the list, and never steals it from a control
+  // the reader moved to while the retry was in flight.
+  function mountLoadRetry(listEl) {
+    if (!listEl) return;
+    const retry = document.createElement("button");
+    retry.type = "button";
+    retry.className = "btn btn-secondary artifacts-load-retry";
+    retry.setAttribute("aria-label", "Retry loading artifacts");
+    retry.textContent = "Retry";
+    retry.addEventListener("click", async () => {
+      if (retry.disabled || uiState.loading) return;
+      retry.disabled = true;
+      retry.setAttribute("aria-busy", "true");
+      await loadArtifacts();
+      const active = document.activeElement;
+      const again = listEl.querySelector(".artifacts-load-retry");
+      if (again) {
+        if (active === document.body || active === retry) again.focus();
+        return;
+      }
+      const searchEl = $("artifacts-search");
+      if (searchEl && (active === document.body || active === retry)) {
+        searchEl.focus();
+      }
+    });
+    listEl.appendChild(retry);
   }
 
   function refresh() {
