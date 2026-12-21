@@ -167,6 +167,28 @@ export function attachTooltip(target, text, options = {}) {
     let timer = null;
     let visible = false;
     let docKeydownAttached = false;
+    let scrollDismissAttached = false;
+
+    // The bubble is position:fixed at coordinates taken once from the
+    // trigger's rect, so a scroll leaves it pinned over unrelated content
+    // (a wheel scroll does not fire mouseleave). Capture on window catches
+    // page and nested-scroller scrolls alike; also cancels a pending
+    // hover-delay show so it cannot open at pre-scroll coordinates.
+    function onViewportScroll() {
+        hide();
+    }
+
+    function listenForScroll() {
+        if (scrollDismissAttached) return;
+        window.addEventListener('scroll', onViewportScroll, { capture: true, passive: true });
+        scrollDismissAttached = true;
+    }
+
+    function stopListeningForScroll() {
+        if (!scrollDismissAttached) return;
+        window.removeEventListener('scroll', onViewportScroll, { capture: true });
+        scrollDismissAttached = false;
+    }
 
     function position() {
         if (typeof target.getBoundingClientRect !== 'function') return;
@@ -195,6 +217,7 @@ export function attachTooltip(target, text, options = {}) {
     function show() {
         if (timer !== null) { clearTimeout(timer); timer = null; }
         if (visible) return;
+        listenForScroll();
         timer = setTimeout(() => {
             timer = null;
             visible = true;
@@ -214,6 +237,7 @@ export function attachTooltip(target, text, options = {}) {
 
     function hide() {
         if (timer !== null) { clearTimeout(timer); timer = null; }
+        stopListeningForScroll();
         if (!visible) return;
         visible = false;
         tooltip.hidden = true;
@@ -245,6 +269,7 @@ export function attachTooltip(target, text, options = {}) {
         if (cleaned) return;
         cleaned = true;
         if (timer !== null) clearTimeout(timer);
+        stopListeningForScroll();
         if (docKeydownAttached) {
             document.removeEventListener('keydown', onDocumentKeydown);
             docKeydownAttached = false;
