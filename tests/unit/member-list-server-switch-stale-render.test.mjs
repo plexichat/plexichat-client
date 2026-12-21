@@ -50,11 +50,16 @@ await import('../../src/js/members.js');
 const loadMembers = window.loadMembers;
 
 // Capture only the member ids handed to the list renderer. Stubbing the
-// renderer keeps the assertions scalar and avoids any DOM deep-diff.
+// renderer keeps the assertions scalar and avoids any DOM deep-diff. Rows may
+// be { type: 'member', member } wrappers or the member entries themselves
+// (the roster renderer keeps the member objects to avoid a per-row wrapper),
+// so unwrap defensively instead of pinning one shape.
 const renders = [];
+const memberOf = (row) => (row && row.type === 'member' ? row.member : row);
 window.BoundedList.render = (_el, rows) => {
-    renders.push(rows.filter((r) => r.type === 'member')
-        .map((r) => String(r.member.user_id ?? r.member.id)));
+    renders.push(rows.map(memberOf)
+        .filter((m) => m && (m.user_id || m.id))
+        .map((m) => String(m.user_id ?? m.id)));
 };
 window.BoundedList.dispose = () => {};
 

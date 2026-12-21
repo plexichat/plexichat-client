@@ -56,7 +56,7 @@ test('members.js wires the helper into both render and selection paths', () => {
   assert.equal(src.includes(
     "import {\n    memberItemTabIndex,\n    setMemberListTabStops,\n} from './ui/member-list-tabindex.js';"), true,
     'helper is imported');
-  assert.equal(src.includes('row === activeRow,'), true,
+  assert.equal(src.includes('index === activeRowIndex,'), true,
     'render derives the active flag from the retained active member id');
   assert.equal(src.includes('item.tabIndex = memberItemTabIndex(isActive);'), true,
     'render path derives the row tab stop from its active flag');

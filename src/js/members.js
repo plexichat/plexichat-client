@@ -13,7 +13,6 @@ import {
     memberItemTabIndex,
     setMemberListTabStops,
 } from './ui/member-list-tabindex.js';
-import { resolveMemberActiveRowIndex } from './ui/member-list-tabindex.js';
 // The members sidebar header is retained from app.html; its painted count
 // and accessible name/live semantics are rewritten together on every render.
 import { syncMembersHeaderCount } from './members-header-count-aria.js';
@@ -334,6 +333,11 @@ function memberRowId(member) {
     return String(member?.user_id ?? member?.id ?? '');
 }
 
+// Marks the small header entries in the flat member row model. Member rows are
+// the member objects themselves, so a server-supplied `type`/`label`/`color`
+// field on a member can never be mistaken for a header.
+const MEMBER_LIST_HEADER = Symbol('memberListHeader');
+
 // UX-145: selection path. Re-derive the single stop across the mounted
 // rows from the newly active member instead of leaving every row at 0.
 function selectMemberItem(member) {
@@ -435,14 +439,30 @@ function renderMembersList(serverId) {
     // window of it. Headers are rows too, so the mounted-node cap covers
     // everything, not just the member items.
     const rows = [];
-    const pushHeader = (label, color, key) => rows.push({ type: 'header', label, color, key });
-    const pushMembers = (bucket) => bucket.forEach((member) => {
-        rows.push({
-            type: 'member',
-            member,
-            key: `member:${member.user_id ?? member.id ?? rows.length}`,
-        });
-    });
+    // Member rows are the member objects themselves; only headers get a
+    // wrapper. The per-row key string and the active-row flag are derived for
+    // the mounted window only: BoundedList mounts at most MAX_MOUNTED_ROWS
+    // (120) rows, so formatting a key and allocating a wrapper for every one of
+    // a 50k roster was pure waste on every roster/presence/role repaint.
+    const isHeaderRow = (row) => row != null && row[MEMBER_LIST_HEADER] === true;
+    const pushHeader = (label, color, key) => rows.push({ [MEMBER_LIST_HEADER]: true, label, color, key });
+    // Resolve the active row while the rows are pushed instead of scanning the
+    // finished model: same first-member fallback as resolveMemberActiveRowIndex.
+    const wantedActiveId = activeMemberId == null ? null : String(activeMemberId);
+    let firstMemberRow = -1;
+    let activeMemberRow = -1;
+    const pushMembers = (bucket) => {
+        for (let i = 0; i < bucket.length; i += 1) {
+            const member = bucket[i];
+            const index = rows.length;
+            if (firstMemberRow < 0) firstMemberRow = index;
+            if (wantedActiveId !== null && activeMemberRow < 0
+                && memberRowId(member) === wantedActiveId) {
+                activeMemberRow = index;
+            }
+            rows.push(member);
+        }
+    };
 
     // Group online members by hoisted role
     if (hoistedRoles.length > 0 && online.length > 0) {
@@ -528,14 +548,10 @@ function renderMembersList(serverId) {
     // UX-145: derive the active flag once per render from the retained
     // member id (null -> first member row) instead of tabIndex 0 on all.
     // A retained id from a previous roster (server/account switch or a member
-    // who left) can be absent here; the resolver falls back to the first member
-    // row so the mounted list always keeps one keyboard entry point.
-    const activeRowIndex = resolveMemberActiveRowIndex(rows, activeMemberId, memberRowId);
-    // Only the mounted window ever asks whether a row is the active one, so
-    // compare against the resolved row object instead of indexing the whole
-    // roster: a 50k-member pass used to allocate 50k pair arrays and a
-    // 50k-entry Map on every roster/presence repaint just for this flag.
-    const activeRow = activeRowIndex >= 0 ? rows[activeRowIndex] : null;
+    // who left) can be absent here; the fallback to the first member row keeps
+    // one keyboard entry point. pushMembers() tracked both indexes while it
+    // built the row model, so the roster is never scanned a second time.
+    const activeRowIndex = activeMemberRow >= 0 ? activeMemberRow : firstMemberRow;
 
     // Read the focused row before the rebuild below replaces every node, then
     // put focus back on the same member after it. A no-op when focus is
@@ -561,9 +577,11 @@ function renderMembersList(serverId) {
             estimate: 44,
             buffer: 20,
             maxMounted: window.BoundedList.MAX_MOUNTED_ROWS,
-            getKey: (row) => row.key,
-            createItem: (row) => {
-                if (row.type === 'header') {
+            getKey: (row, index) => (isHeaderRow(row)
+                ? row.key
+                : `member:${row.user_id ?? row.id ?? index}`),
+            createItem: (row, index) => {
+                if (isHeaderRow(row)) {
                     const header = document.createElement('div');
                     header.className = 'members-header';
                     const title = document.createElement('h3');
@@ -576,9 +594,9 @@ function renderMembersList(serverId) {
                 }
                 // createMemberItem keeps every existing escaping/attribute guard.
                 return createMemberItem(
-                row.member,
+                row,
                 roleColorIndex,
-                row === activeRow,
+                index === activeRowIndex,
             );
             },
         });
