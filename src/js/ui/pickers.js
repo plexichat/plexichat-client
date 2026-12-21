@@ -283,6 +283,17 @@ export const EmojiPicker = {
         const tabsContainer = document.getElementById('emoji-category-tabs');
         if (!tabsContainer) return;
 
+        // Replacing the strip's innerHTML destroys the focused tab node. When
+        // the active category empties while its tab has focus - an async
+        // server emoji load settling empty, or a gateway update removing every
+        // server emoji - _reconcileCategory() picks another category and the
+        // focused node is gone: focus fell back to <body>, ejecting the
+        // keyboard user from the picker mid-navigation. Remember whether focus
+        // was in the strip and put it back on the rebuilt active tab.
+        const activeElement = typeof document !== 'undefined' ? document.activeElement : null;
+        const focusedTab = activeElement && typeof activeElement.closest === 'function' ? activeElement.closest('.emoji-tab') : null;
+        const hadTabFocus = !!(focusedTab && (!tabsContainer.contains || tabsContainer.contains(focusedTab)));
+
         // A server emoji request in flight still owns the Server tab: without
         // it the strip rendered while currentCategory was 'Server' had no tab
         // with tabindex=0, so _focusActiveTab() could not move focus in.
@@ -306,6 +317,7 @@ export const EmojiPicker = {
                 return `<div class="emoji-tab${active ? ' active' : ''}" role="tab" tabindex="${active ? '0' : '-1'}" aria-selected="${active ? 'true' : 'false'}" aria-label="${escapeAttribute(cat)}" data-category="${escapeAttribute(cat)}">${this._getCategoryIcon(cat)}</div>`;
             }).join('')
         );
+        if (hadTabFocus) this._focusActiveTab();
     },
 
     _getCategoryIcon(cat) {
