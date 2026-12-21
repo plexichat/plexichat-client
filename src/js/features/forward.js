@@ -73,7 +73,7 @@ export async function showForwardModal(message) {
                     <div id="forward-error" class="error-message" role="alert" aria-live="assertive"></div>
                 </div>
                 <div class="modal-actions">
-                    <button class="btn btn-secondary" data-close aria-label="Close">Cancel</button>
+                    <button class="btn btn-secondary" data-close>Cancel</button>
                     <button class="btn btn-primary" id="confirm-forward-btn">Forward</button>
                 </div>
             </div>

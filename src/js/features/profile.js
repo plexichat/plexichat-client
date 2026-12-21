@@ -116,7 +116,7 @@ export async function showEditProfileModal() {
                     </div>
                     <div id="edit-profile-error" class="error-message" role="alert" aria-live="assertive"></div>
                     <div class="modal-actions">
-                        <button type="button" class="btn btn-secondary" data-close aria-label="Close">Cancel</button>
+                        <button type="button" class="btn btn-secondary" data-close>Cancel</button>
                         <button type="submit" class="btn btn-primary">Save Profile</button>
                     </div>
                 </form>

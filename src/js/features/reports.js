@@ -101,7 +101,7 @@ export async function showEnhancedReportModal(message = null, userId = null) {
                     </div>
                     <div id="report-error" class="error-message" role="alert" aria-live="assertive"></div>
                     <div class="modal-actions">
-                        <button type="button" class="btn btn-secondary" data-close aria-label="Close">Cancel</button>
+                        <button type="button" class="btn btn-secondary" data-close>Cancel</button>
                         <button type="submit" class="btn btn-danger">Submit Report</button>
                     </div>
                 </form>
