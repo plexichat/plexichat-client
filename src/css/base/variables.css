@@ -100,7 +100,11 @@
     --tracking-tight: -0.01em;
     --tracking-caps: 0.08em;
 
-    /* ==================== Z-Index Scale ==================== */
+    /* ==================== Z-Index Scale ====================
+       Global stacking ladder, lowest to highest. Component-local values
+       (badges, sticky table cells, minimap controls) stay small plain
+       numbers because they only compete inside their own stacking
+       context; everything mounted on <body> belongs on this ladder. */
     --z-dropdown: 100;
     --z-sticky: 200;
     --z-sidebar: 300;
@@ -112,6 +116,21 @@
     --z-tooltip: 1200;
     --z-toast: 1300;
     --z-banner: 1400;
+
+    /* Suite editors (PlexiScribe, PlexiScript, Whiteboard) mount their
+       floating chrome on <body>, above the chat shell and every app layer
+       above. This sub-ladder preserves the order the old ad-hoc
+       9999-100001 values encoded within each editor: anchored popovers
+       sit above the editor surface, docked panels above popovers, and
+       menus / hover cards / template pickers above panels. */
+    --z-suite-popover: 1500;
+    --z-suite-panel: 1600;
+    --z-suite-menu: 1700;
+
+    /* System-critical surfaces. The server-shutdown notice must outrank
+       every app and suite layer -- at its old 10000 it painted under an
+       open suite editor's chrome (up to 100001). */
+    --z-critical: 1800;
 
     /* ==================== Motion System ====================
      * Snappy, dynamic easings. --ease-out for entrances, --ease-spring for

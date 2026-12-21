@@ -377,7 +377,7 @@
    first, then dvh; the components/context-menu.css treatment). */
 .plexiscript-completions {
   position: fixed;
-  z-index: 100000;
+  z-index: var(--z-suite-panel);
   min-width: min(220px, calc(100vw - 16px));
   max-width: calc(100vw - 16px);
   max-height: min(260px, calc(100vh - 16px));
@@ -439,7 +439,7 @@
    give it a token-backed surface; all ink/surface values reuse design tokens. */
 .plexiscript-hover-docs {
   position: fixed;
-  z-index: 100001;
+  z-index: var(--z-suite-menu);
   max-width: 320px;
   padding: var(--space-xs) var(--space-md);
   background: var(--bg-secondary);
@@ -636,7 +636,7 @@
    was near-invisible. Use the themed page ink instead; only colour changes. */
 .plexiscript-overlay {
   position: fixed;
-  z-index: 100001;
+  z-index: var(--z-suite-menu);
   background: var(--bg-secondary);
   border: 1px solid var(--bg-tertiary);
   border-radius: 10px;

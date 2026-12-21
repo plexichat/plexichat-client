@@ -834,7 +834,7 @@
 /* ==================== Table context menu ==================== */
 .plexiscribe-table-menu {
   position: fixed;
-  z-index: 100001;
+  z-index: var(--z-suite-menu);
 
   /* openTableMenu() in notes-ui.js estimates the menu height as
      items.length * 34 + 12 and clamps top/left with Math.min, but that
@@ -941,7 +941,7 @@
   position: fixed;
   right: 24px;
   top: 72px;
-  z-index: 100000;
+  z-index: var(--z-suite-panel);
   width: min(360px, calc(100vw - 32px));
   max-height: min(70vh, 560px);
   display: flex;
@@ -1140,7 +1140,7 @@
 
 .plexiscribe-popover {
   position: fixed;
-  z-index: 10000;
+  z-index: var(--z-suite-popover);
   width: 320px;
   max-width: calc(100vw - 16px);
   max-height: 60vh;

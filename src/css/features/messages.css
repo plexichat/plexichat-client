@@ -1857,7 +1857,7 @@ body.compact-mode .message-avatar {
   border-radius: 10px;
   box-shadow: 0 10px 30px rgb(0, 0, 0, 0.35);
   padding: 6px;
-  z-index: 9999;
+  z-index: var(--z-context-menu);
 }
 
 .special-create-popup .special-create-item {

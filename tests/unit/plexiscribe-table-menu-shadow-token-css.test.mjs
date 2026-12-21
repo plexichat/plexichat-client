@@ -38,7 +38,7 @@ function ruleBody(selector) {
 test('table context menu uses the layered menu elevation token', () => {
     const body = ruleBody('.plexiscribe-table-menu');
     assert.match(body, /position:\s*fixed\s*;/);
-    assert.match(body, /z-index:\s*100001\s*;/);
+    assert.match(body, /z-index:\s*var\(--z-suite-menu\)\s*;/);
     assert.match(body, /box-shadow:\s*var\(--shadow-menu\)\s*;/);
     assert.equal((body.match(/box-shadow\s*:/g) || []).length, 1,
         'one elevation declaration, not a stacked literal');

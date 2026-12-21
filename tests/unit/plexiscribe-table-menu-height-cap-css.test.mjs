@@ -150,7 +150,7 @@ test('the table menu is capped to the viewport on both axes', () => {
         'no bare fixed cap replaces the viewport-relative one');
     assert.match(menu, /overflow-y:\s*auto\s*;/,
         'the capped menu scrolls internally instead of clipping actions');
-    assert.match(menu, /z-index:\s*100001\s*;/,
+    assert.match(menu, /z-index:\s*var\(--z-suite-menu\)\s*;/,
         'the authored stacking tier is unchanged by the cap');
     assert.match(menuButton, /padding:\s*6px\s+10px\s*;/,
         'row padding is unchanged by the cap');

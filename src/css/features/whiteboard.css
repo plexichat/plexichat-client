@@ -356,7 +356,7 @@
 /* ==================== Board comments (notes) ==================== */
 .whiteboard-note-popup {
     position: fixed;
-    z-index: 9999;
+    z-index: var(--z-suite-popover);
     width: 260px;
     background: var(--bg-secondary);
     border: 1px solid var(--bg-tertiary);
@@ -445,7 +445,7 @@
 /* ==================== Template library ==================== */
 .whiteboard-templates {
   position: fixed;
-  z-index: 100001;
+  z-index: var(--z-suite-menu);
   width: 208px;
   display: flex;
   flex-direction: column;
