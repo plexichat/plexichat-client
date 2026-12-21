@@ -50,6 +50,7 @@ import {
   focusAfterChannelSwitch,
   isRailTrigger,
 } from '../../../app/channel-switch-focus.js';
+import { syncViewTitle } from '../../../app/view-title.js';
 
 import {
   labelServerRailItem,
@@ -473,6 +474,7 @@ async function _selectServer(serverId, autoSelectDefault = true) {
             addDmBtn?.classList.remove('hidden');
             channelMenuBtn?.classList.add('hidden');
             document.getElementById('content-title').textContent = 'Welcome';
+            syncViewTitle(document);
             if (contentSubtitle) contentSubtitle.textContent = 'Jump back into your conversations or create something new.';
             document.getElementById('welcome-screen')?.classList.remove('hidden');
             document.getElementById('messages-list')?.classList.add('hidden');
@@ -498,6 +500,7 @@ async function _selectServer(serverId, autoSelectDefault = true) {
 
         if (!autoSelectDefault) {
             document.getElementById('content-title').textContent = 'Welcome';
+            syncViewTitle(document);
             if (contentSubtitle) contentSubtitle.textContent = 'Jump back into your conversations or create something new.';
             document.getElementById('welcome-screen')?.classList.remove('hidden');
             document.getElementById('messages-list')?.classList.add('hidden');
@@ -517,6 +520,7 @@ async function _selectServer(serverId, autoSelectDefault = true) {
             await autoOpenLastChat(true);
         } else if (autoSelectDefault) {
             document.getElementById('content-title').textContent = 'Welcome';
+            syncViewTitle(document);
             if (contentSubtitle) contentSubtitle.textContent = 'Jump back into your conversations or create something new.';
             document.getElementById('welcome-screen')?.classList.remove('hidden');
             document.getElementById('messages-list')?.classList.add('hidden');
