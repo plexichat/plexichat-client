@@ -59,7 +59,8 @@ function assertFocusOnTab(category) {
     // Compare scalars: assert.equal() on happy-dom nodes would deep-inspect
     // the DOM when it fails (the runner OOMs on that).
     assert.equal(document.activeElement === stop, true, `focus was restored to the ${category} tab`);
-    assert.equal(document.activeElement?.getAttribute?.('data-category'), category);
+    const focusedCategory = document.activeElement?.dataset?.category ?? null;
+    assert.equal(focusedCategory, category, `focus attribute matches the ${category} tab`);
 }
 
 test('focus stays in the strip when a server emoji load settles empty', async () => {
