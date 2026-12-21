@@ -58,6 +58,14 @@
     max-width: 440px;
     max-height: 90vh;
     overflow-y: auto;
+
+    /* A modal frame is a scrollport (body-less cards scroll as one box). At
+       its boundary the gesture used to chain to the page behind the overlay:
+       on a touch device the covered page rubber-banded / scrolled under the
+       scrim, and on iOS momentum the `overflow: hidden` shell does not
+       reliably stop it. Contain the chain in the overlay like the mobile
+       servers sheet body already does. */
+    overscroll-behavior: contain;
     box-shadow: var(--shadow-pop);
     z-index: var(--z-modal);
     animation: modal-in var(--dur-slow) var(--ease-spring);
@@ -242,6 +250,7 @@
 .pcx-dialog-body {
     padding: var(--space-md) var(--space-lg);
     overflow-y: auto;
+    overscroll-behavior: contain;
     color: var(--text-secondary);
     contain: layout paint;
 }
@@ -421,4 +430,5 @@
     flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
+    overscroll-behavior: contain;
 }

@@ -170,5 +170,5 @@ test('the active member keeps the sole Tab stop across role headers', () => {
     window.renderMembersList('srv1');
     const fallback = [...list.querySelectorAll('.member-item')].filter((row) => row.tabIndex === 0);
     assert.equal(fallback.length, 1, 'the stale id cannot leave zero stops');
-    assert.equal(fallback[0], list.querySelector('.member-item'), 'falls back to the first member row');
+    assert.equal(fallback[0] === list.querySelector('.member-item'), true, 'falls back to the first member row');
 });

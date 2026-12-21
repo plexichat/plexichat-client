@@ -110,7 +110,12 @@ function clearRetainedFieldErrors(modal) {
         .querySelectorAll('.error-message[id], [id][role="alert"]')
         .forEach((error) => errorIds.add(error.id));
     if (errorIds.size === 0) return;
-    modal.querySelectorAll('[aria-invalid="true"], [aria-describedby]').forEach((field) => {
+    // Only fields a refused submit actually flagged carry stale state. A
+    // never-flagged field keeps its static aria-describedby link to the
+    // dialog's error region (role-name links role-error at all times), so
+    // sweeping every described-by control stripped the association before
+    // the form was even submitted.
+    modal.querySelectorAll('[aria-invalid="true"]').forEach((field) => {
         const describedBy = (field.getAttribute('aria-describedby') || '')
             .split(/\s+/)
             .filter(Boolean);

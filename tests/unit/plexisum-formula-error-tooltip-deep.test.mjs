@@ -167,8 +167,7 @@ test('scrolling inside the tooltip scrollport keeps the explanation open', () =>
     assert.ok(tooltip);
 
     tooltip.dispatchEvent(new window.Event('scroll'));
-    assert.equal(document.querySelector('.plexisum-formula-error-tooltip'), tooltip,
-        'reading the scrollable explanation does not dismiss it');
+        assert.equal(document.querySelector('.plexisum-formula-error-tooltip') === tooltip, true, 'reading the scrollable explanation does not dismiss it');
     dispose();
 });
 

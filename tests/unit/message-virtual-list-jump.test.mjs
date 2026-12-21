@@ -152,8 +152,7 @@ test('revealMessage reuses the rows that survive a nearby window move', () => {
     assert.ok(result.reused > 0, 'overlapping rows are reused, not rebuilt');
     assert.ok(createCalls === result.renderCount - result.reused,
         'only the rows entering the window are built');
-    assert.equal(list.querySelector(`[data-message-id="${keeperId}"]`), keeper,
-        'a surviving row keeps its exact DOM node');
+        assert.equal(list.querySelector(`[data-message-id="${keeperId}"]`) === keeper, true, 'a surviving row keeps its exact DOM node');
     assert.equal(container.scrollTop, (TOTAL - 30) * ESTIMATE,
         'the viewport is anchored at the revealed row');
 });

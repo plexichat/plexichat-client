@@ -12,8 +12,9 @@ import { artifactIconForApp } from './catalog.js';
 import { appLabelFor } from './catalog.js';
 import { setLauncherViewMode } from './preferences.js';
 import { setStashViewMode } from '../apps/plexistash/stash-home.js';
+import { renderStashEmptyState } from '../apps/plexistash/empty-states.js';
 import { renderSortControls } from './sort-controls.js';
-import { getFilters, matchesFilters, renderFilterBar, setFilters } from './filter-bar.js';
+import { getFilters, hasActiveFilters, matchesFilters, renderFilterBar, setFilters } from './filter-bar.js';
 import {
     createFilterPresetStore,
     renderPresetBar,

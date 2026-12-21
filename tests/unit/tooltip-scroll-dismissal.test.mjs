@@ -85,5 +85,5 @@ test('repeated scroll after dismissal is harmless', async () => {
     scrollOn(document);
     scrollOn(document);
     assert.equal(tooltip.hidden, true);
-    assert.equal(document.querySelector('[role="tooltip"]'), tooltip, 'bubble is hidden, not rebuilt');
+    assert.equal(document.querySelector('[role="tooltip"]') === tooltip, true, 'bubble is hidden, not rebuilt');
 });

@@ -30,7 +30,9 @@ function describedByWithout(field, errorId) {
  */
 export function clearFieldErrorOn(field, errorId) {
     if (!field) return;
-    const error = field.ownerDocument?.getElementById?.(errorId);
+    const doc = field.ownerDocument
+        || (typeof document !== 'undefined' ? document : null);
+    const error = doc?.getElementById?.(errorId);
     const handler = field[FIELD_ERROR_HANDLER];
     if (handler) {
         field.removeEventListener('input', handler);
