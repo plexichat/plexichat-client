@@ -8,6 +8,7 @@
  */
 
 import { inertDialogSiblings } from '../../../../ui/dialog-inert.js';
+import { createOverlayLayer } from '../../../shared/overlay-stack.js';
 
 let dialogSeq = 0;
 
@@ -65,6 +66,9 @@ export function createDialog({
     let previousFocus = null;
     let opened = false;
     let restoreInert = () => {};
+    // Nested PlexiSum dialogs stack; the shared suite overlay stack keeps
+    // Escape with the topmost one (and yields it to a suite palette above).
+    const layer = createOverlayLayer(`${className}-${dialogSeq}`);
 
     function focusable() {
         return Array.from(panel.querySelectorAll(FOCUSABLE))
@@ -78,8 +82,11 @@ export function createDialog({
     }
 
     function onKeydown(event) {
+        // Only the topmost overlay arbitrates keys; a suite palette opened
+        // above this dialog owns Escape and Tab.
+        if (!layer.isTop()) return;
         if (event.key === 'Escape') {
-            event.preventDefault();
+            if (!layer.claimEscape(event)) return;
             event.stopPropagation();
             onEscape?.();
         } else if (event.key === 'Tab') {
@@ -107,6 +114,7 @@ export function createDialog({
         if (opened) return;
         previousFocus = docRef.activeElement || null;
         (docRef.body || docRef.documentElement).appendChild(overlay);
+        layer.open();
         // Listen on the document, not just the overlay: when a re-render
         // detaches the focused control the browser moves focus to <body>, so
         // the Tab keydown is dispatched there and would never reach an
@@ -122,6 +130,7 @@ export function createDialog({
 
     function close() {
         if (!opened) return;
+        layer.close();
         docRef.removeEventListener('keydown', onKeydown);
         restoreInert();
         restoreInert = () => {};

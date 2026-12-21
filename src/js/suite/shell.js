@@ -15,6 +15,7 @@ import { createRovingFocus, isNavigable } from './shared/roving-tabindex.js';
 import { announceSuiteStatus, ensureLiveRegion } from './shared/status.js';
 import { wireSearchAnnouncements } from './shared/search-a11y.js';
 import { createPickerNavigation } from './shared/picker-navigation.js';
+import { createOverlayLayer } from './shared/overlay-stack.js';
 import {
     createRailToggle,
     RAIL_COLLAPSE_QUERY,
@@ -174,8 +175,12 @@ function wireAppPicker() {
     // Single composite widget: one tab stop, arrow keys move inside it.
     const pickerNav = createPickerNavigation(picker);
     setCompositeWidget(picker, { role: 'dialog', labelledBy: 'suite-app-picker-title' });
+    // One layer in the shared overlay stack: Escape belongs to the topmost
+    // surface, so an open palette or cheatsheet above the picker keeps it open.
+    const pickerLayer = createOverlayLayer('suite-app-picker');
 
     const close = (restoreFocus = false) => {
+        pickerLayer.close();
         picker.classList.add('hidden');
         button.setAttribute('aria-expanded', 'false');
         // Drop the Back guard on every close path (Escape, toggle, outside
@@ -334,6 +339,7 @@ function wireAppPicker() {
         build();
         pickerNav.refresh();
         if (picker.classList.contains('hidden')) {
+            pickerLayer.open();
             picker.classList.remove('hidden');
             button.setAttribute('aria-expanded', 'true');
             // Arm the Back guard on reveal: Back closes the picker (restoring
@@ -350,10 +356,10 @@ function wireAppPicker() {
         if (!picker.contains(event.target) && !button.contains(event.target)) close();
     });
     document.addEventListener('keydown', (event) => {
-        if (event.key === 'Escape' && !picker.classList.contains('hidden')) {
-            event.preventDefault();
-            close(true);
-        }
+        // Topmost-only: a palette or cheatsheet opened above the picker owns
+        // Escape (and marks the event handled), so this listener stays put.
+        if (!pickerLayer.claimEscape(event)) return;
+        close(true);
     });
     picker.addEventListener('keydown', (event) => pickerNav.handleKeydown(event));
 }
@@ -555,7 +561,11 @@ function wireSettingsMenu() {
     if (!button || !menu) return;
 
     setDisclosure(button, menu, false, { role: 'menu' });
+    // Escape belongs to the topmost suite surface; the menu only closes when
+    // no palette or cheatsheet is stacked above it.
+    const menuLayer = createOverlayLayer('suite-settings-menu');
     const close = (restoreFocus = false) => {
+        menuLayer.close();
         const focusInside = menu.contains(document.activeElement);
         // Drop the Back guard on every close path (Escape, toggle, outside
         // click, item pick): the marker cleanup pop replays no navigation.
@@ -570,6 +580,7 @@ function wireSettingsMenu() {
         if (restoreFocus || focusInside) button.focus();
     };
     const open = () => {
+        menuLayer.open();
         menu.classList.remove('hidden');
         setDisclosure(button, menu, true, { role: 'menu' });
         // Arm the Back guard on reveal: Back closes the menu (focus returns
@@ -603,10 +614,8 @@ function wireSettingsMenu() {
         }
     });
     document.addEventListener('keydown', (event) => {
-        if (event.key === 'Escape' && !menu.classList.contains('hidden')) {
-            event.preventDefault();
-            close(true);
-        }
+        if (!menuLayer.claimEscape(event)) return;
+        close(true);
     });
 }
 

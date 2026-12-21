@@ -7,6 +7,7 @@
  */
 
 import { inertDialogSiblings } from '../../ui/dialog-inert.js';
+import { createOverlayLayer } from './overlay-stack.js';
 import {
     registerHistoryDismiss,
     unregisterHistoryDismiss,
@@ -143,6 +144,10 @@ export function createShortcutOverlay({
     const empty = { open() {}, close() {}, toggle() {}, isOpen: () => false };
     if (!root || !doc) return empty;
 
+    // One layer in the shared suite overlay stack: Escape closes the
+    // cheatsheet only while it is the topmost surface.
+    const layer = createOverlayLayer('suite-shortcuts-overlay');
+
     let isOpen = false;
     let previousFocus = null;
     let restoreInert = () => {};
@@ -198,6 +203,7 @@ export function createShortcutOverlay({
     const doClose = (restoreFocus = false) => {
         if (!isOpen) return;
         isOpen = false;
+        layer.close();
         // Drop the Back guard on every close path (Escape, close button,
         // backdrop, toggle): its marker entry is popped without replaying
         // navigation. On a Back dismissal the guard has already cleared the
@@ -222,6 +228,7 @@ export function createShortcutOverlay({
     const doOpen = () => {
         if (isOpen) return;
         isOpen = true;
+        layer.open();
         previousFocus = doc.activeElement || null;
         root.classList.remove('hidden');
         // Arm the Back guard on reveal: Back closes the overlay (restoring
@@ -240,10 +247,9 @@ export function createShortcutOverlay({
         if (event.target === root) doClose(true);
     });
     root.addEventListener('keydown', (event) => {
-        if (event.key === 'Escape') {
-            event.preventDefault();
-            doClose(true);
-        }
+        if (event.key !== 'Escape') return;
+        if (!layer.claimEscape(event)) return;
+        doClose(true);
     });
 
     return {
