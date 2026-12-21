@@ -108,6 +108,22 @@ test('reorderable items gain a tab stop and a polite live region is installed', 
     assert.equal(container.querySelector('[aria-live]'), null, 'cleanup removes the live region');
 });
 
+test('reorderable items advertise the Alt+Arrow move shortcuts and cleanup removes them', () => {
+    const container = makeUnfocusableList();
+    const cleanup = attachDragReorder(container, { itemSelector: '[data-item-id]' });
+    for (const node of container.querySelectorAll('[data-item-id]')) {
+        assert.equal(
+            node.getAttribute('aria-keyshortcuts'),
+            'Alt+ArrowUp Alt+ArrowLeft Alt+ArrowDown Alt+ArrowRight',
+            'the keyboard reorder keys are documented to assistive tech',
+        );
+    }
+    cleanup();
+    for (const node of container.querySelectorAll('[data-item-id]')) {
+        assert.equal(node.hasAttribute('aria-keyshortcuts'), false, 'cleanup removes the advertised shortcuts');
+    }
+});
+
 test('a keyboard reorder is announced through the live region', () => {
     const container = makeList();
     attachDragReorder(container, { itemSelector: '[data-item-id]' });
