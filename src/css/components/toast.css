@@ -204,3 +204,68 @@
 .toast.pcx-toast--info {
     border-left: 4px solid var(--accent);
 }
+
+/* WCAG 1.4.1 - those accents (and the progress-bar fill for success/error)
+   are still colour-only, and `success`/`error` had no accent rule at all, so
+   in greyscale a success toast and an error toast looked identical. Add the
+   same disc / square / triangle / diamond marker the one-shot toasts use,
+   absolutely positioned in the left padding: `.pcx-toast` is a flex column,
+   so an in-flow ::before would become a stray row above the message. Colour
+   tokens and the existing accents are left untouched. */
+.toast.pcx-toast--success::before,
+.toast.pcx-toast--error::before,
+.toast.pcx-toast--warning::before,
+.toast.pcx-toast--info::before {
+    content: '';
+    position: absolute;
+    left: 7px;
+    top: 50%;
+    width: 8px;
+    height: 8px;
+    transform: translateY(-50%);
+    pointer-events: none;
+}
+
+/* Success: filled disc. */
+.toast.pcx-toast--success::before {
+    border-radius: var(--radius-full);
+    background: var(--success);
+}
+
+/* Error: hard-edged square. */
+.toast.pcx-toast--error::before {
+    background: var(--error);
+}
+
+/* Warning: upward triangle (border trick). */
+.toast.pcx-toast--warning::before {
+    width: 0;
+    height: 0;
+    background: transparent;
+    border-left: 5px solid transparent;
+    border-right: 5px solid transparent;
+    border-bottom: 9px solid var(--warning);
+}
+
+/* Info: rotated square / diamond. */
+.toast.pcx-toast--info::before {
+    background: var(--accent);
+    transform: translateY(-50%) rotate(45deg);
+}
+
+/* Windows High Contrast / `forced-colors: active`: the pcx markers are
+   painted with author colour tokens, which forced-colors collapses to the
+   system Canvas colour - the shapes would vanish just like the one-shot
+   markers above. Repaint them with CanvasText; the warning triangle is drawn
+   with borders, so pin its edge colour too. Normal theming is untouched. */
+@media (forced-colors: active) {
+    .toast.pcx-toast--success::before,
+    .toast.pcx-toast--error::before,
+    .toast.pcx-toast--info::before {
+        background: CanvasText;
+    }
+
+    .toast.pcx-toast--warning::before {
+        border-bottom-color: CanvasText;
+    }
+}
