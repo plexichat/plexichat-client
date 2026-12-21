@@ -390,6 +390,23 @@ body.mobile-layout .notification-dropdown {
     max-height: min(480px, calc(100dvh - var(--header-height) - var(--safe-area-top) - 16px));
 }
 
+/* ==================== On-screen keyboard: notification drawer ====================
+   On mobile `.notification-dropdown` is a fixed drawer anchored just below the
+   header and capped against `100dvh` - the layout viewport. The on-screen
+   keyboard shrinks only the visual viewport: mobile.js measures that overlap
+   (--keyboard-height) and flags it with body.keyboard-visible, while the
+   layout viewport keeps its height. The composer is in the same document, so
+   the keyboard can be open when the bell is tapped, and the drawer's lower
+   rows plus the end of its list scrollport then sat behind the keyboard.
+   Subtract the measured overlap from the same anchor-relative cap while the
+   keyboard is open; the list keeps its own scrollport, so every row stays
+   reachable, and the resting cap is untouched with the keyboard closed. The
+   0px fallback keeps the rule harmless without a measured height. */
+body.mobile-layout.keyboard-visible .notification-dropdown {
+    max-height: min(480px, calc(100vh - var(--keyboard-height, 0px) - var(--header-height) - var(--safe-area-top) - 16px));
+    max-height: min(480px, calc(100dvh - var(--keyboard-height, 0px) - var(--header-height) - var(--safe-area-top) - 16px));
+}
+
 body.mobile-layout .mobile-nav {
     position: fixed;
     left: 0;
