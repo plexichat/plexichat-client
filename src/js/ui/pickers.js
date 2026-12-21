@@ -507,7 +507,9 @@ export const EmojiPicker = {
         if (typeof document.querySelector === 'function'
             && document.querySelector('.modal:not(.hidden), .pcx-dialog')) return;
         if (typeof e.preventDefault === 'function') e.preventDefault();
-        this.hide();
+        // Focus is outside the panel by definition here (Tab moved it), so
+        // force the return: Escape always hands focus back to the trigger.
+        this.hide({ forceRestoreFocus: true });
     },
 
     async loadServerEmojis(serverId) {
@@ -650,17 +652,31 @@ export const EmojiPicker = {
      * Return focus to the control that opened the picker. Without this, a
      * keyboard user who dismisses with Escape or after picking an emoji is
      * dropped at the document body and has to tab all the way back.
+     *
+     * Restore only while the picker still owns focus (or `force` is set): an
+     * outside click focuses the pressed control on mousedown before this
+     * close path runs, and a selection callback may deliberately move focus
+     * (the composer emoji callback focuses the message input). Unconditionally
+     * refocusing the trigger yanked focus back from both -- the same rule
+     * ContextMenu.hide() follows. Escape passes force because it must always
+     * hand focus back, even after Tab left the panel.
      */
-    _restoreFocus() {
+    _restoreFocus(force = false) {
         const opener = this._returnFocus;
         this._returnFocus = null;
         setPickerTriggerExpanded(opener, false, this.element?.id);
-        if (opener && opener.isConnected !== false && typeof opener.focus === 'function') {
-            opener.focus();
-        }
+        if (!opener || opener.isConnected === false || typeof opener.focus !== 'function') return;
+        const active = typeof document !== 'undefined' ? document.activeElement : null;
+        const pickerOwnsFocus = force
+            || !active
+            || active === opener
+            || active === document.body
+            || active === document.documentElement
+            || (this.element && typeof this.element.contains === 'function' && this.element.contains(active));
+        if (pickerOwnsFocus) opener.focus();
     },
 
-    hide() {
+    hide({ forceRestoreFocus = false } = {}) {
         // Cancel a show() frame that has not fired yet: without this the
         // frame removes 'hidden' (and steals focus) after hide(), e.g.
         // when the open channel is deleted right after the picker opens.
@@ -674,7 +690,7 @@ export const EmojiPicker = {
         // popped without replaying navigation; on a Back dismissal the
         // guard has already cleared the registry, so this is a no-op.
         unregisterHistoryDismiss('emoji-picker');
-        this._restoreFocus();
+        this._restoreFocus(forceRestoreFocus);
     },
 
     clearCache(serverId = null) {
@@ -1038,19 +1054,28 @@ export const StickerPicker = {
         if (typeof document.querySelector === 'function'
             && document.querySelector('.modal:not(.hidden), .pcx-dialog')) return;
         if (typeof e.preventDefault === 'function') e.preventDefault();
-        this.hide();
+        // Same forced return as EmojiPicker._handleDocumentKeydown(): focus is
+        // outside the panel here, and Escape must still hand it to the trigger.
+        this.hide({ forceRestoreFocus: true });
     },
 
-    _restoreFocus() {
+    /** Same focus-ownership rule as EmojiPicker._restoreFocus(). */
+    _restoreFocus(force = false) {
         const opener = this._returnFocus;
         this._returnFocus = null;
         setPickerTriggerExpanded(opener, false, this.element?.id);
-        if (opener && opener.isConnected !== false && typeof opener.focus === 'function') {
-            opener.focus();
-        }
+        if (!opener || opener.isConnected === false || typeof opener.focus !== 'function') return;
+        const active = typeof document !== 'undefined' ? document.activeElement : null;
+        const pickerOwnsFocus = force
+            || !active
+            || active === opener
+            || active === document.body
+            || active === document.documentElement
+            || (this.element && typeof this.element.contains === 'function' && this.element.contains(active));
+        if (pickerOwnsFocus) opener.focus();
     },
 
-    hide() {
+    hide({ forceRestoreFocus = false } = {}) {
         // Cancel a show() frame that has not fired yet: without this the
         // frame removes 'hidden' (and steals focus) after hide(), e.g.
         // when the open channel is deleted right after the picker opens.
@@ -1062,6 +1087,6 @@ export const StickerPicker = {
         this.callback = null;
         // Drop the Back guard on every UI close (see EmojiPicker.hide).
         unregisterHistoryDismiss('sticker-picker');
-        this._restoreFocus();
+        this._restoreFocus(forceRestoreFocus);
     }
 };
