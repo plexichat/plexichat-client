@@ -49,13 +49,23 @@ export async function sendFriendRequest(identifier, message = null) {
             const cleaned = normalizedIdentifier.replace(/^@/, '');
             const lookup = await PlexiAPI.searchUserByUsername(cleaned);
             if (lookup.error || !lookup.id) {
-                if (lookup.error && lookup.error.code === 404) {
-                    window.showToast(`No user found with username "${cleaned}".`, 'error');
-                    announceFriendActionResult(`No user found with username "${cleaned}".`);
+                // Only an explicit 404 means the username does not exist. A
+                // transport failure (code 0: offline, timeout, CORS) or a
+                // server error used to fall into the same "User not found."
+                // copy, which blamed the typed name for a request that never
+                // completed and left the user editing a valid username.
+                let lookupErrorMsg;
+                if (!lookup.error) {
+                    lookupErrorMsg = 'User not found.';
+                } else if (lookup.error.code === 404) {
+                    lookupErrorMsg = `No user found with username "${cleaned}".`;
+                } else if (lookup.error.code === 0) {
+                    lookupErrorMsg = 'Could not reach the server to look up that user. Check your connection and try again.';
                 } else {
-                    window.showToast('User not found.', 'error');
-                    announceFriendActionResult('User not found.');
+                    lookupErrorMsg = 'Could not look up that user right now. Please try again.';
                 }
+                window.showToast(lookupErrorMsg, 'error');
+                announceFriendActionResult(lookupErrorMsg);
                 return null;
             }
             userId = String(lookup.id);
