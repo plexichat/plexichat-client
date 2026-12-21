@@ -241,6 +241,52 @@
             return Object.assign({ changed: true }, result);
         },
 
+        /**
+         * Bring a message id into the mounted window so a jump can find it.
+         *
+         * Long channels mount only the visible slice (plus buffer), but the
+         * shared jump helper -- pinned messages, search results, reply links,
+         * bookmarks, deep links, reminders, notifications -- runs its
+         * querySelector against the DOM. A target outside the slice could
+         * therefore never be found, so every jump to an older message ended in
+         * the not-found notice after a retry. Resolve the id against the
+         * channel array and rebuild the window anchored at the row's estimated
+         * offset: the slice math then guarantees the row is inside
+         * [start, end) even when the row cap or the end of the list clamps it,
+         * and the caller's scrollIntoView centers it on its real height.
+         *
+         * Returns the computed window (with the target index) or null when the
+         * list is not windowed or the id is not in the loaded channel, so
+         * callers keep their existing miss path.
+         */
+        revealMessage(list, messageId) {
+            const context = list && list._virtual;
+            if (!context || messageId == null) return null;
+            const all = Array.isArray(context.messages) ? context.messages : [];
+            const target = String(messageId);
+            let index = -1;
+            for (let i = 0; i < all.length; i += 1) {
+                if (String(all[i] && all[i].id) === target) { index = i; break; }
+            }
+            if (index < 0) return null;
+            const container = context.container || (list.parentElement || null);
+            if (!container) return null;
+            const viewport = this.measure(container);
+            const estimate = Number(context.window && context.window.estimate)
+                || this.MESSAGE_HEIGHT_ESTIMATE;
+            const anchored = Math.max(0, index * estimate);
+            container.scrollTop = anchored;
+            viewport.scrollTop = anchored;
+            const result = this.renderWindow(
+                list,
+                all,
+                context.createElement,
+                viewport,
+                Object.assign({}, context.options, { reuseNodes: true }),
+            );
+            return Object.assign({ index }, result);
+        },
+
         /** Drop any virtual context (used when a channel is torn down). */
         clear(list) {
             if (list && list._virtual) delete list._virtual;
