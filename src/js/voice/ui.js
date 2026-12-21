@@ -1,6 +1,7 @@
 // Voice state and the method groups merged onto VoiceManager by voice.js.
 // Voice UI, recording and participant menus.
 import { inertDialogSiblings } from '../ui/dialog-inert.js';
+import { isEditableTarget } from '../app/shortcut-guard.js';
 import { fetchIceConfig } from './ice-fetch.js';
 import { createVoiceQualityAnnouncer, VOICE_QUALITY_LIVE_REGION_ID } from './media-permission.js';
 
@@ -111,11 +112,7 @@ togglePttMode() {
     },
 
 _isTypingTarget(e) {
-        const target = e.target;
-        if (!target || !target.tagName) return false;
-        const tag = target.tagName.toUpperCase();
-        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
-        return target.isContentEditable === true;
+        return isEditableTarget(e && e.target);
     },
 
 _setupPttListeners() {

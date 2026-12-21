@@ -6,6 +6,8 @@
  * which ids are handed to the permission-checked bulk callbacks.
  */
 
+import { isEditableTarget } from '../../../app/shortcut-guard.js';
+
 function itemId(item) {
     if (item && typeof item === 'object') return String(item.id ?? '');
     return String(item ?? '');
@@ -60,6 +62,7 @@ export function toggleSelectAll({ items, selected = new Set() }) {
 
 /** True for Ctrl/Cmd+A (but not AltGr-style combinations). */
 export function isSelectAllShortcut(event = {}) {
+    if (isEditableTarget(event.target)) return false;
     return Boolean((event.ctrlKey || event.metaKey) && !event.altKey
         && String(event.key || '').toLowerCase() === 'a');
 }

@@ -24,6 +24,7 @@ import {
 import { isFullscreen, setFullscreenPressed } from './fullscreen-aria.js';
 import { attachFocusTrap, captureFocusReturn } from './focus-trap.js';
 import { inertDialogSiblings } from '../../../ui/dialog-inert.js';
+import { isEditableTarget } from '../../../app/shortcut-guard.js';
 
 // Opening a second file preview while the first is still resolving leaves two
 // ticket round trips in flight. Track the newest load so a stale response can
@@ -307,7 +308,7 @@ export function openStashViewer(item, {
             return;
         }
         const target = event.target;
-        if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(String(target.tagName || ''))) return;
+        if (isEditableTarget(target)) return;
         // The thumbnail strip owns Arrow/Home/End while one of its tabs has
         // focus; the dialog shortcut layer must not navigate a second time.
         if (target && typeof target.closest === 'function'

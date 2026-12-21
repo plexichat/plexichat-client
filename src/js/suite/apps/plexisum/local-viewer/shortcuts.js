@@ -78,7 +78,21 @@ export function comboFromEvent(event) {
 function isTextTarget(target) {
     if (!target) return false;
     const tag = String(target.tagName || '').toUpperCase();
-    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable === true;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+    if (target.isContentEditable === true) return true;
+    // `isContentEditable` is not exposed by every target (plain objects,
+    // embedded views) and an empty `contenteditable` attribute is spec-true.
+    // Walk to the nearest editable host and read the attribute directly, the
+    // same way the shared shortcut guard does.
+    let host = typeof target.closest === 'function'
+        ? target.closest('[contenteditable]')
+        : null;
+    if (!host && typeof target.getAttribute === 'function') host = target;
+    if (!host) return false;
+    const raw = host.getAttribute('contenteditable');
+    if (raw === null || raw === undefined) return false;
+    const value = String(raw).toLowerCase();
+    return value === 'true' || value === '' || value === 'plaintext-only';
 }
 
 export function createShortcutRegistry() {
