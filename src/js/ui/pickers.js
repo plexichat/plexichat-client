@@ -340,6 +340,17 @@ export const EmojiPicker = {
         const grid = document.getElementById('emoji-grid');
         if (!grid) return;
 
+        // Replacing the grid's innerHTML destroys the focused item node. When
+        // a re-render lands while an emoji item has focus - an async server
+        // emoji load settling, or a gateway update - focus fell back to
+        // <body>, ejecting the keyboard user mid-navigation. Remember the
+        // focused item's index and restore the roving tab stop there (the
+        // grid counterpart of the tab-strip guard in _renderTabs()).
+        const activeElement = typeof document !== 'undefined' ? document.activeElement : null;
+        const focusedItem = activeElement && typeof activeElement.closest === 'function' ? activeElement.closest('.emoji-item') : null;
+        const hadItemFocus = !!(focusedItem && (!grid.contains || grid.contains(focusedItem)));
+        const focusedIndex = hadItemFocus ? Array.from(grid.querySelectorAll('.emoji-item')).indexOf(focusedItem) : -1;
+
         let html = '';
 
         if (this.currentCategory === 'Server') {
@@ -375,6 +386,19 @@ export const EmojiPicker = {
         }
 
         grid.innerHTML = html;
+
+        if (hadItemFocus && focusedIndex >= 0) {
+            const items = Array.from(grid.querySelectorAll('.emoji-item'));
+            if (items.length === 0) {
+                // The rebuilt category is empty: keep the keyboard user in the
+                // picker on the active tab instead of dropping them on <body>.
+                this._focusActiveTab();
+            } else {
+                const index = Math.min(focusedIndex, items.length - 1);
+                items.forEach((item, i) => item.setAttribute('tabindex', i === index ? '0' : '-1'));
+                items[index].focus();
+            }
+        }
     },
 
     _setupEventListeners() {
