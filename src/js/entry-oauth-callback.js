@@ -22,6 +22,11 @@ function showOAuthError(statusEl, message) {
     if (!statusEl) return;
     statusEl.textContent = message;
     statusEl.setAttribute('role', 'alert');
+    // #oauth-status ships as a polite status region for progress copy. An
+    // explicit aria-live=polite overrides the alert role's implicit
+    // assertiveness, so the failure must escalate it too (f9638fa0 fixed the
+    // same downgrade in the prompt / dialog-stack errors).
+    statusEl.setAttribute('aria-live', 'assertive');
     statusEl.focus();
 }
 
