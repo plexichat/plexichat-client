@@ -556,17 +556,38 @@ var MobileManager = window.MobileManager || {
     },
 
     /**
-     * Long press on messages to show actions
+     * Long press on messages to show actions.
+     *
+     * A press is one touch sequence, not one touchstart: a second finger turns
+     * it into a pinch (and the browser may cancel the first sequence), and a
+     * scroll or system gesture ends it with touchcancel. Only touchend/touchmove
+     * were handled, so a cancelled or two-finger press still fired after 400ms
+     * - the toolbar appeared and the phone buzzed while the user was pinching
+     * or scrolling. Ignore multi-touch, cancel on touchcancel, and clear any
+     * pending press before arming a new one so an overwritten timer cannot leak.
      */
     _setupLongPress() {
-        let longPressTimer;
+        let longPressTimer = null;
         let pressedMessage = null;
+        const cancelLongPress = () => {
+            if (longPressTimer !== null) {
+                clearTimeout(longPressTimer);
+                longPressTimer = null;
+            }
+            if (pressedMessage) {
+                pressedMessage.classList.remove('pressing');
+                pressedMessage = null;
+            }
+        };
         const messagesList = document.getElementById('messages-list');
 
         if (messagesList && !messagesList.dataset.longPressBound) {
             messagesList.dataset.longPressBound = 'true';
 
             messagesList.addEventListener('touchstart', (e) => {
+                cancelLongPress();
+                if (e.touches.length > 1) return;
+
                 const message = e.target.closest('.message');
                 if (!message || !this.isMobile) return;
 
@@ -574,11 +595,13 @@ var MobileManager = window.MobileManager || {
                 message.classList.add('pressing');
 
                 longPressTimer = setTimeout(() => {
+                    longPressTimer = null;
                     // Remove show-actions from other messages
                     document.querySelectorAll('.message.show-actions').forEach(m => {
                         m.classList.remove('show-actions');
                     });
                     message.classList.remove('pressing');
+                    pressedMessage = null;
                     message.classList.add('show-actions');
 
                     if (navigator.vibrate) {
@@ -587,21 +610,9 @@ var MobileManager = window.MobileManager || {
                 }, 400);
             });
 
-            messagesList.addEventListener('touchend', () => {
-                clearTimeout(longPressTimer);
-                if (pressedMessage) {
-                    pressedMessage.classList.remove('pressing');
-                    pressedMessage = null;
-                }
-            });
-
-            messagesList.addEventListener('touchmove', () => {
-                clearTimeout(longPressTimer);
-                if (pressedMessage) {
-                    pressedMessage.classList.remove('pressing');
-                    pressedMessage = null;
-                }
-            });
+            messagesList.addEventListener('touchend', cancelLongPress);
+            messagesList.addEventListener('touchmove', cancelLongPress);
+            messagesList.addEventListener('touchcancel', cancelLongPress);
         }
     },
 
