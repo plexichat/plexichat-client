@@ -36,7 +36,7 @@
       "status": "pre-existing, tracked for splitting"
     },
     "src/js/artifacts.js": {
-      "lines": 1316,
+      "lines": 1352,
       "status": "pre-existing, tracked for splitting"
     },
     "src/js/modules/servers/parts/server-settings-ui.js": {

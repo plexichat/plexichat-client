@@ -127,7 +127,7 @@ test('Retry re-runs the same scoped load once, shows progress and preserves filt
     assert.equal(search.value, 'notes', 'typed search text survives the retry');
     assert.equal(retry(), null, 'the error state is gone after a successful retry');
     assert.equal(list.querySelectorAll('.artifact-card').length, 1, 'the retried load renders the artifact');
-    assert.equal(document.activeElement, search, 'focus returns to the search field that owns the list');
+    assert.equal(document.activeElement === search, true, 'focus returns to the search field that owns the list');
 });
 
 test('a repeated failure keeps exactly one live Retry and focuses it', async () => {
