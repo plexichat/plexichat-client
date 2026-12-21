@@ -184,16 +184,23 @@ export function installMessageSearchUi(api) {
                         }
                     }
                 };
-                const updateSuggestions = async () => {
+                const updateSuggestions = async (seq = suggWaitSeq) => {
                     const q = input.value;
                     if (!q || q.length < 1) { setSearchSuggestionsExpanded(false); return; }
+                    // Keystrokes and clears claim a new suggWaitSeq. A response
+                    // that lands after a newer claim describes a query the user
+                    // already replaced, so it must never repaint the strip (or
+                    // re-expand the combobox) -- same fencing as updateResults.
+                    const isCurrent = () => seq === suggWaitSeq && input.value === q;
                     if (typeof PlexiAPI.getSearchSuggestions === "function") {
                         try {
                             const res = await PlexiAPI.getSearchSuggestions(q, 6);
+                            if (!isCurrent()) return;
                             const list = res?.suggestions || res?.results || (Array.isArray(res) ? res : []);
                             renderSuggestions(list);
                         } catch {}
                     }
+                    if (!isCurrent()) return;
                     // Fallback: local filter hints based on prefix
                     if (suggEl.classList.contains("hidden") && q.endsWith(":")) {
                         renderSuggestions(["from:", "has:image", "has:file", "before:", "after:", "in:", "mentions:"]);
@@ -572,7 +579,7 @@ export function installMessageSearchUi(api) {
                     if (clearBtn) clearBtn.hidden = !input.value;
                     const suggSeq = ++suggWaitSeq;
                     void suggGate.wait(150).then(() => {
-                        if (suggSeq === suggWaitSeq) void updateSuggestions();
+                        if (suggSeq === suggWaitSeq) void updateSuggestions(suggSeq);
                     });
                     const seq = ++resultsWaitSeq;
                     void resultsGate.wait(350).then(() => {
