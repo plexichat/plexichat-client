@@ -253,13 +253,10 @@ export function installMessageDialogs(api) {
                 const sanitized = rawAvatar ? safeUrl(rawAvatar, ['http:', 'https:', 'blob:']) : '';
                 // Only allow http/https/blob for avatars; reject javascript:/data: except image
                 const allowed = sanitized && /^(https?:|blob:)/i.test(sanitized) ? sanitized : '';
-                // The row is already named by its aria-label and by the
-                // visible .reader-name, so the avatar is decorative: an empty
-                // alt (and hidden initials) stops assistive tech from reading
-                // the same username a second and third time.
+                const safeAlt = escAttr(username);
                 const avatarHtml = allowed ?
-                    `<img src="${escAttr(allowed)}" alt="">` :
-                    `<span class="avatar-initials" aria-hidden="true">${initials}</span>`;
+                    `<img src="${escAttr(allowed)}" alt="${safeAlt}">` :
+                    `<span class="avatar-initials">${initials}</span>`;
 
                 return `
                     <div class="reader-item" data-user-id="${uid}" role="button" tabindex="0" aria-label="View profile of ${escAttr(username)}">
