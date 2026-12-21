@@ -226,6 +226,8 @@ export const EmojiPicker = {
     /** Pending show() frame; hide() cancels it so a dismissal between
         show() and the frame cannot be undone when the frame fires. */
     _showFrame: null,
+    /** Document-level Escape fallback, kept across repeated listener setup. */
+    _onDocumentKeydown: null,
     unicodeEmojis: {
         'Smileys': ['😀', '😃', '😄', '😁', '😆', '😅', '🤣', '😂', '🙂', '🙃', '😉', '😊', '😇', '🥰', '😍', '🤩', '😘', '😗', '😚', '😙', '😋', '😛', '😜', '🤪', '😝', '🤑', '🤗', '🤭', '🤫', '🤔', '🤐', '🤨', '😐', '😑', '😶', '😏', '😒', '🙄', '😬', '🤥', '😌', '😔', '😪', '🤤', '😴', '😷', '🤒', '🤕', '🤢', '🤮', '🤧', '🥵', '🥶', '🥴', '😵', '🤯', '🤠', '🥳', '😎', '🤓', '🧐', '😕', '😟', '🙁', '😮', '😯', '😲', '😳', '🥺', '😦', '😧', '😨', '😰', '😥', '😢', '😭', '😱', '😖', '😣', '😞', '😓', '😩', '😫', '🥱', '😤', '😡', '😠', '🤬', '😈', '👿', '💀', '☠️', '💩', '🤡', '👹', '👺', '👻', '👽', '👾', '🤖'],
         'Gestures': ['👋', '🤚', '🖐️', '✋', '🖖', '👌', '🤏', '✌️', '🤞', '🤟', '🤘', '🤙', '👈', '👉', '👆', '🖕', '👇', '☝️', '👍', '👎', '✊', '👊', '🤛', '🤜', '👏', '🙌', '👐', '🤲', '🤝', '🙏', '✍️', '💅', '🤳', '💪', '🦾', '🦵', '🦶', '👂', '🦻', '👃', '🧠', '🦷', '🦴', '👀', '👁️', '👅', '👄'],
@@ -475,6 +477,37 @@ export const EmojiPicker = {
                 }
             }
         }, true); // Use capture phase to catch clicks before they trigger other things
+
+        // The picker is a non-modal popover: Tab can move focus out of it into
+        // the rest of the page, and then the panel's own keydown handler above
+        // never sees Escape. Keep a document-level fallback alive so the open
+        // picker stays dismissible, but gate it on the picker being open and
+        // yield to a modal dialog stacked above it (ui/modal.js owns Escape
+        // there). Storing the bound listener keeps repeated setup calls from
+        // stacking duplicates.
+        this._onDocumentKeydown = this._onDocumentKeydown || ((e) => this._handleDocumentKeydown(e));
+        document.addEventListener('keydown', this._onDocumentKeydown);
+    },
+
+    /**
+     * Escape fallback for when focus has left the panel.
+     *
+     * The panel keydown handler owns Escape while focus is inside it. This
+     * document-level twin covers the non-modal case: after Tab moves focus
+     * into the page, Escape must still close the picker and hand focus back
+     * to its trigger. It never acts while the picker is closed, so unrelated
+     * Escape contexts are untouched.
+     */
+    _handleDocumentKeydown(e) {
+        if (!e || e.key !== 'Escape') return;
+        if (!this.element || this.element.classList.contains('hidden')) return;
+        // Focus is still inside the panel: its own handler already ran.
+        if (typeof this.element.contains === 'function' && e.target && this.element.contains(e.target)) return;
+        // A modal dialog on top owns Escape; do not close the picker under it.
+        if (typeof document.querySelector === 'function'
+            && document.querySelector('.modal:not(.hidden), .pcx-dialog')) return;
+        if (typeof e.preventDefault === 'function') e.preventDefault();
+        this.hide();
     },
 
     async loadServerEmojis(serverId) {
