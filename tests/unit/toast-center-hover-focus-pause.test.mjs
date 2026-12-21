@@ -70,7 +70,7 @@ test('mouseleave does not resume the clock while the toast still contains focus'
     assert.ok(close, 'close button exists');
 
     close.focus();
-    assert.equal(document.activeElement, close);
+    assert.equal(document.activeElement === close, true);
     tick(10000);
     assert.deepEqual(manager.getToasts(), [handle.id], 'focused toast is not dismissed mid-tab');
 

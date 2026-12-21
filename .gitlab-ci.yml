@@ -108,7 +108,7 @@ variables:
     ecfdaf07c0a69c452e9fdbf5bc004d4d581f4a797791e37502fc19b9dd1959a9  scripts/stamp-config-version.cjs
     e2283c97285371df98cec7450020f11f9a5f4f8e3105f93f0a1651341fe73ef9  scripts/trend-publish.cjs
     f54278842910feb4c771f65f14a93584e4b3a6a974395ac9b08ac90f02261045  scripts/verify-mobile-scroll.cjs
-    3a7fe01a67f0ef9f57ecbc9b831f5795e6eb06c0996ce85c832a65457e4dbfac  scripts/large-files-baseline.json
+    9307cee7dffb1dfa51edf3396e9363301c8a0a2052592552845ed631294a58bd  scripts/large-files-baseline.json
   # Backend pip installs use the internal PyPI mirror (same as the backend
   # pipeline). The failed run used 192.168.3.133; the mirror is at
   # 192.168.4.106.
