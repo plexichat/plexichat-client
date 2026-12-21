@@ -384,20 +384,40 @@ async function loadServerBots(serverId) {
     }
 
     if (appSelect) {
-        const dirResult = await PlexiAPI.getBotDirectory();
+        // A failed directory load is not an empty directory. Rebuilding the
+        // select with the ordinary prompt over zero options made a transport
+        // or 5xx failure read as "no applications exist", and the Request Bot
+        // button then answered "Please select an application." with nothing
+        // to select. Name the failure in the placeholder instead; a real
+        // empty directory keeps the prompt.
+        let dirResult = null;
+        let dirRejection = null;
+        try {
+            dirResult = await PlexiAPI.getBotDirectory();
+        } catch (err) {
+            // Transport failures reject instead of resolving {error}. Keep
+            // that contract for the caller (rethrown below) but still paint
+            // the failure, or the cleared placeholder would be all that is
+            // left of it.
+            dirRejection = err;
+        }
         if (!isCurrent()) return;
-        const botList = dirResult && !dirResult.error
-            ? (dirResult.bot_list || dirResult.bots || [])
-            : [];
+        const dirFailed = Boolean(dirRejection) || !dirResult || Boolean(dirResult.error);
+        const botList = dirFailed
+            ? []
+            : (dirResult.bot_list || dirResult.bots || []);
         // Rebuild unconditionally (placeholder included), like the two lists
         // above: on a failed or empty directory load the previous visit's
         // options -- including its selection -- must not survive the reopen
         // of this reused panel, or a bot request could be submitted for an
         // application the directory no longer lists.
-        appSelect.innerHTML = '<option value="">Select an application...</option>' +
-            botList.map(function(bot) {
+        appSelect.innerHTML = '<option value="">'
+            + (dirFailed ? 'Could not load applications' : 'Select an application...')
+            + '</option>'
+            + botList.map(function(bot) {
                 return '<option value="' + escapeAttribute(String(bot.id)) + '">' + escapeHtml(bot.name || 'Unknown') + '</option>';
             }).join('');
+        if (dirRejection) throw dirRejection;
     }
 }
 
