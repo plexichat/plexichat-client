@@ -273,6 +273,33 @@ body.mobile-layout.keyboard-visible .emoji-picker {
     height: min(350px, calc(100dvh - var(--keyboard-height, 0px) - 20px));
 }
 
+/* ==================== On-screen keyboard: settings shell ====================
+   The settings page is its own document: `body.settings-page` lays out
+   `.settings-container` at `height: 100dvh` (layout/grid.css, restated for
+   the mobile column here) with `.settings-main` as the panel scrollport and,
+   on mobile, `.settings-sidebar` as a fixed drawer pinned `top: 0; bottom: 0`.
+   The on-screen keyboard only shrinks the visual viewport - mobile.js
+   measures that overlap (--keyboard-height) and flags it with
+   body.keyboard-visible, and entry-settings imports ./mobile so the settings
+   page gets both - while the layout viewport keeps its full height. The shell
+   therefore kept its full height with the keyboard open: the drawer's lower
+   rows (the PlexiSuite links, Log Out) sat behind the keyboard, and a focused
+   field in `.settings-main` could only be scrolled to a scrollport that
+   itself extended under it. Cap the shell to the visible height and lift the
+   fixed drawer's bottom edge by the measured overlap; both keep their own
+   scrollports, so every nav row and field stays reachable, and activation's
+   scrollIntoView can no longer leave the active row under the keyboard. The
+   zero fallback keeps the rules harmless without a measured height, and the
+   resting geometry is untouched with the keyboard closed. */
+body.settings-page.mobile-layout.keyboard-visible .settings-container {
+    height: calc(100vh - var(--keyboard-height, 0px));
+    height: calc(100dvh - var(--keyboard-height, 0px));
+}
+
+body.settings-page.mobile-layout.keyboard-visible .settings-sidebar.open {
+    bottom: var(--keyboard-height, 0);
+}
+
 /* Smooth bottom nav hide/show transition */
 
 body.mobile-layout .content-header {
