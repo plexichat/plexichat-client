@@ -364,6 +364,18 @@
         _build(state, viewport, computedWindow) {
             const { container, viewportContainer, items, getKey, createItem, options } = state;
             const priorScroll = this.captureScroll(viewportContainer);
+            // Rows are reconciled by key, but surviving nodes are still moved
+            // through a detached fragment before replaceChildren(). Detaching
+            // the focused node blurs it, so a window swap used to drop focus
+            // to <body> even when the exact row stayed mounted. Remember the
+            // active element now and hand focus back after the swap.
+            const doc = container.ownerDocument
+                || (typeof document !== 'undefined' ? document : null);
+            const active = doc ? doc.activeElement : null;
+            const restoreFocus = active && active !== doc.body && active !== doc.documentElement
+                && container.contains(active)
+                ? active
+                : null;
             // `update()` has already computed the window for this frame; reuse
             // it so a scroll swap computes the slice once instead of twice.
             const windowRegion = computedWindow
@@ -406,6 +418,13 @@ nextNodes.set(key, node);
                 nextNodes, state.selectedIndex, (node) => Number(node.dataset.boundedIndex),
             );
             container.replaceChildren(fragment);
+            // Focus first, then put the scroll offset back: focusing a row can
+            // scroll it into view and would otherwise undo the restored position.
+            if (restoreFocus && restoreFocus.isConnected && container.contains(restoreFocus)
+                && doc.activeElement !== restoreFocus
+                && typeof restoreFocus.focus === 'function') {
+                restoreFocus.focus();
+            }
             this.restoreScroll(viewportContainer, priorScroll);
             state.window = windowRegion;
             return windowRegion;
