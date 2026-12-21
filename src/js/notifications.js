@@ -638,12 +638,6 @@ var NotificationManager = window.NotificationManager || {
         // functions and re-open the sink. The aliases below are thin memoizers
         // that still call the statically imported escapers, so escaping cannot
         // be weakened at runtime (the cache key is the raw input value).
-        // Only the newest window is mounted. `_pruneToNewest` keeps the feed
-        // sorted newest-first, so slicing the head selects the same rows the
-        // full render used to show (the tail was never on screen). `slice`
-        // returns a fresh array, so the partition below is presentation-only.
-        const visible = this.notifications.slice(0, MAX_RENDERED_NOTIFICATIONS);
-
         // Group unread notifications ahead of read ones. The feed is strictly
         // chronological, so with a mix of seen and unseen rows a new
         // notification could be interleaved with old read ones and buried
@@ -653,9 +647,15 @@ var NotificationManager = window.NotificationManager || {
         // exact feed order *within* each group, and the stored feed is
         // untouched — unread counts, markRead and deep links still read the
         // chronological array.
-        const groupedUnread = visible.filter(n => !n.read);
-        const groupedRead = visible.filter(n => n.read);
-        visible.splice(0, visible.length, ...groupedUnread, ...groupedRead);
+        const groupedUnread = this.notifications.filter(n => !n.read);
+        const groupedRead = this.notifications.filter(n => n.read);
+        // Take the mount window from the grouped list. Slicing the raw feed
+        // first mounted the newest 30 rows and grouped only those, so with a
+        // backlog of newer read rows every unread row stayed unmounted: the
+        // unread block rendered empty while the badge still counted them.
+        // The cap is unchanged (at most MAX_RENDERED_NOTIFICATIONS rows);
+        // only which rows it keeps is now decided after grouping.
+        const visible = groupedUnread.concat(groupedRead).slice(0, MAX_RENDERED_NOTIFICATIONS);
 
         // addNotification / markRead / markAllRead / load (and duplicate gateway
         // packets) all call here, and most of them leave the mounted window
