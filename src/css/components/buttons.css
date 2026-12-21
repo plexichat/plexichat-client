@@ -30,12 +30,17 @@
 }
 
 .btn:disabled {
-    opacity: 0.6;
+    /* No opacity fade: it multiplied the label into the page and dropped the
+       filled variants as low as 1.88:1 (ghost 3.50:1 light / 4.34:1 dark).
+       The disabled ink/surface tokens keep the label at AA while the neutral
+       surface still reads as inactive on every variant. */
+    background: var(--surface-disabled, var(--bg-tertiary));
+    color: var(--text-disabled, var(--text-muted));
     cursor: not-allowed;
 
-    /* Opacity alone is not a non-colour cue: colour-blind / low-vision users
-       cannot distinguish a disabled action from an enabled one. A dashed
-       outline is a shape cue that survives without colour perception.
+    /* Muted colour alone is not a non-colour cue: colour-blind / low-vision
+       users cannot distinguish a disabled action from an enabled one. A
+       dashed outline is a shape cue that survives without colour perception.
        `outline` is layout-neutral (the base `.btn` has `border: none`) and
        scoped to `:disabled`, so the enabled button is untouched. */
     outline: 1px dashed var(--border-strong);

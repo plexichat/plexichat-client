@@ -26,7 +26,7 @@ Style these states for each component:
 
 *   Default and hover.
 *   Active and focus.
-*   Disabled (`:disabled` with `opacity: 0.6` and `cursor: not-allowed`).
+*   Disabled (`:disabled` with `--text-disabled` ink on `--surface-disabled`, a dashed outline and `cursor: not-allowed`; never an opacity fade, which composites the label below AA).
 *   `focus-visible` with `var(--focus-ring)` or `var(--ring)` for keyboard users.
 
 ## Theming

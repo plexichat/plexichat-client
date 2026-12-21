@@ -302,6 +302,17 @@
     --color-text: var(--text-primary);
     --color-text-secondary: var(--text-secondary);
     --color-text-muted: var(--text-muted);
+
+    /* Disabled controls. `.btn:disabled` used to attenuate the whole control
+       with `opacity: 0.6`, which composited the label into the page: the
+       filled variants fell as low as 1.88:1 and even the ghost label sat at
+       3.50:1 in the light theme (4.34:1 dark). Disabled controls are exempt
+       from SC 1.4.3, but the label is still the only thing naming the action,
+       and the fade also washed out the dashed state outline. Use full-alpha
+       tokens instead -- muted ink on the neutral tertiary surface, the pair
+       the composer send button and the suite ribbon already use. */
+    --surface-disabled: var(--bg-tertiary);
+    --text-disabled: var(--text-muted);
     --focus-ring: 0 0 0 2px var(--bg-primary), 0 0 0 4px var(--ring);
 }
 
