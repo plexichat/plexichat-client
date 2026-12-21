@@ -8,6 +8,7 @@ import { escapeHtml, escapeAttribute, escapeCssSelector, setSafeInnerHtml } from
 import { inertDialogSiblings } from '../../ui/dialog-inert.js';
 import { openModal, closeModal } from '../../ui/modal.js';
 import { stampCompactGroupLastRow } from './message-grouping.js';
+import { buildMessageLink } from './message-link.js';
 
 let convertModalRestoreInert = () => {};
 
@@ -153,6 +154,17 @@ const MessageActions = {
             }},
             { label: "Copy Text", action: "copy", icon: "copy", handler: () => { window.copyToClipboard(message.content || "", "Copied to clipboard"); } },
             { label: "Copy Message ID", action: "copy-id", icon: "hash", handler: () => { window.copyToClipboard(String(message.id), "Message ID copied"); } },
+            { label: "Copy Message Link", action: "copy-link", icon: "link", handler: () => {
+                const url = buildMessageLink(message, {
+                    serverId: message.server_id ?? AppState.currentServer?.id,
+                    channelId: message.channel_id ?? AppState.currentChannel?.id,
+                });
+                if (!url) {
+                    if (typeof window.showToast === "function") window.showToast("Unable to create message link", "error");
+                    return;
+                }
+                window.copyToClipboard(url, "Message link copied");
+            } },
             { separator: true },
             { label: isPinned ? "Unpin Message" : "Pin Message", action: "pin", icon: "push-pin", handler: () => isPinned ? (typeof window.unpinMessage === 'function' ? window.unpinMessage(message.id) : null) : (typeof window.pinMessage === 'function' ? window.pinMessage(message.id) : null) },
         ];
