@@ -21,26 +21,37 @@ function describedByWithout(field, errorId) {
 
 /**
  * Clear one field's invalid state, its aria-describedby link, its inline copy
- * and the correction listener. Safe to call when the field was never flagged.
- * @param {string} fieldId
+ * and the correction listener when the caller already holds the element.
+ * Used by the shared modal opener, which sweeps retained dialogs without
+ * assuming every flagged control has an id. Safe to call when the field was
+ * never flagged.
+ * @param {Element} field
  * @param {string} errorId
  */
-export function clearFieldError(fieldId, errorId) {
-    const field = document.getElementById?.(fieldId);
-    const error = document.getElementById?.(errorId);
-    const handler = field?.[FIELD_ERROR_HANDLER];
-    if (field && handler) {
+export function clearFieldErrorOn(field, errorId) {
+    if (!field) return;
+    const error = field.ownerDocument?.getElementById?.(errorId);
+    const handler = field[FIELD_ERROR_HANDLER];
+    if (handler) {
         field.removeEventListener('input', handler);
         field.removeEventListener('change', handler);
         delete field[FIELD_ERROR_HANDLER];
     }
-    if (field) {
-        field.removeAttribute('aria-invalid');
-        const kept = describedByWithout(field, errorId);
-        if (kept.length) field.setAttribute('aria-describedby', kept.join(' '));
-        else field.removeAttribute('aria-describedby');
-    }
+    field.removeAttribute('aria-invalid');
+    const kept = describedByWithout(field, errorId);
+    if (kept.length) field.setAttribute('aria-describedby', kept.join(' '));
+    else field.removeAttribute('aria-describedby');
     if (error) error.textContent = '';
+}
+
+/**
+ * Clear one field's invalid state by id. Safe to call when the field was
+ * never flagged.
+ * @param {string} fieldId
+ * @param {string} errorId
+ */
+export function clearFieldError(fieldId, errorId) {
+    clearFieldErrorOn(document.getElementById?.(fieldId), errorId);
 }
 
 /**
