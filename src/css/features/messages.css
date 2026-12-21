@@ -1626,6 +1626,23 @@ body.compact-mode .message-avatar {
   align-self: flex-start;
   border-radius: var(--radius-sm);
   overflow: hidden;
+
+  /* Reserve the poster's box before its bytes arrive. With only the rules
+     above, the frame's width was the <img>'s intrinsic width: until the
+     poster loaded the whole card was one text line tall, then the row grew
+     to the full poster height and pushed every later message down (CLS on
+     every video/gifv link preview). A definite share of the row plus the
+     shared 16:9 video ratio gives the frame its final geometry from first
+     paint; the play badge overlays the reserved centre. */
+  width: 40%;
+  aspect-ratio: var(--aspect-video);
+}
+
+.message-embed .embed-video-poster img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .message-embed .embed-video-badge {
