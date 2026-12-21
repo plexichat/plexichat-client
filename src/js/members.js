@@ -411,8 +411,19 @@ function renderMembersList(serverId) {
         .filter(r => r.hoist && !r.is_default)
         .sort((a, b) => (b.position || 0) - (a.position || 0));
 
-    const online = members.filter(m => m.presence?.status === 'online' || m.presence?.status === 'idle' || m.presence?.status === 'dnd');
-    const offline = members.filter(m => !m.presence || m.presence.status === 'offline' || m.presence.status === 'invisible');
+    // One pass instead of two filter() passes over the whole roster. Index
+    // access with an `in` check keeps filter()'s hole semantics, so a sparse
+    // cached array cannot turn a hole into an undefined member row.
+    const online = [];
+    const offline = [];
+    for (let i = 0; i < members.length; i += 1) {
+        if (!(i in members)) continue;
+        const m = members[i];
+        const presence = m.presence;
+        const status = presence?.status;
+        if (status === 'online' || status === 'idle' || status === 'dnd') online.push(m);
+        else if (!presence || status === 'offline' || status === 'invisible') offline.push(m);
+    }
 
     // Build a flat, keyed row model in exactly the old visual order (role
     // groups, ungrouped online, offline) and let BoundedList mount only a
@@ -438,38 +449,53 @@ function renderMembersList(serverId) {
         const grouped = new Map();
         const ungrouped = [];
 
+        // One shared lookup from a member-held role id (raw or string form) to
+        // its index in hoistedRoles. The old per-member Set + hoisted scan was
+        // O(hoistedRoles + rolesPerMember) per online member and allocated a
+        // Set for every one of them; this is O(rolesPerMember) per member with
+        // no allocation, and the index is built once per render. Iterating in
+        // reverse keeps the earliest hoisted role for a duplicated key, so the
+        // first matching hoisted role still wins exactly as before.
+        const hoistedIndexByKey = new Map();
+        for (let i = hoistedRoles.length - 1; i >= 0; i -= 1) {
+            const role = hoistedRoles[i];
+            hoistedIndexByKey.set(role.id, i);
+            const asString = String(role.id);
+            if (asString !== role.id) hoistedIndexByKey.set(asString, i);
+        }
+
         online.forEach(member => {
             const rawRoles = member.roles || [];
-            // The old loop ran member.roles.includes() once or twice for EVERY
-            // hoisted role: O(hoistedRoles x rolesPerMember) index scans per
-            // online member, over the whole roster. Build one value-keyed index
-            // per member from the current roster entry instead, then consult it
-            // in O(1): O(hoistedRoles + rolesPerMember). Set.has() and includes()
-            // share SameValueZero matching, and hoistedRoles is still visited
-            // in order, so the first matching role still wins exactly as before.
-            // The Set is rebuilt on every render, so no stale/cross-user role
-            // data can leak in. Non-array legacy values keep the old path.
-            const roleIds = Array.isArray(rawRoles) ? new Set(rawRoles) : null;
-            let assigned = false;
-
-            for (const role of hoistedRoles) {
-                const match = roleIds
-                    ? (roleIds.has(role.id) || roleIds.has(String(role.id)))
-                    : (rawRoles.includes(role.id) || rawRoles.includes(String(role.id)));
-                if (match) {
-                    const key = String(role.id);
-                    let bucket = grouped.get(key);
-                    if (!bucket) {
-                        bucket = [];
-                        grouped.set(key, bucket);
+            let matchedIndex = -1;
+            if (Array.isArray(rawRoles)) {
+                for (let i = 0; i < rawRoles.length; i += 1) {
+                    const index = hoistedIndexByKey.get(rawRoles[i]);
+                    if (index !== undefined && (matchedIndex < 0 || index < matchedIndex)) {
+                        matchedIndex = index;
                     }
-                    bucket.push(member);
-                    assigned = true;
-                    break;
+                }
+                // Non-array legacy values keep the old includes() path.
+            } else {
+                for (let i = 0; i < hoistedRoles.length; i += 1) {
+                    const role = hoistedRoles[i];
+                    if (rawRoles.includes(role.id) || rawRoles.includes(String(role.id))) {
+                        matchedIndex = i;
+                        break;
+                    }
                 }
             }
 
-            if (!assigned) ungrouped.push(member);
+            if (matchedIndex < 0) {
+                ungrouped.push(member);
+                return;
+            }
+            const key = String(hoistedRoles[matchedIndex].id);
+            let bucket = grouped.get(key);
+            if (!bucket) {
+                bucket = [];
+                grouped.set(key, bucket);
+            }
+            bucket.push(member);
         });
 
         hoistedRoles.forEach(role => {
