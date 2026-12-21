@@ -22,6 +22,25 @@ function currentOrigin() {
     }
 }
 
+function hasServerId(server) {
+    return server != null
+        && server !== ''
+        && String(server) !== '0'
+        && String(server) !== 'home'
+        && String(server) !== 'null'
+        && String(server) !== 'undefined';
+}
+
+function channelRoute(server, channelId) {
+    return hasServerId(server)
+        ? `/app/servers/${encodePart(server)}/channels/${encodePart(channelId)}`
+        : `/app/dms/${encodePart(channelId)}`;
+}
+
+function linkBase(origin) {
+    return String(origin ?? currentOrigin()).replace(/\/+$/, '');
+}
+
 /**
  * Build a shareable URL for a message.
  *
@@ -42,17 +61,25 @@ export function buildMessageLink(message, { serverId, channelId, origin } = {}) 
     if (messageId == null || messageId === '' || channel == null || channel === '') return '';
 
     const server = serverId ?? message?.server_id;
-    const hasServer = server != null
-        && server !== ''
-        && String(server) !== '0'
-        && String(server) !== 'home'
-        && String(server) !== 'null'
-        && String(server) !== 'undefined';
-    const path = hasServer
-        ? `/app/servers/${encodePart(server)}/channels/${encodePart(channel)}`
-        : `/app/dms/${encodePart(channel)}`;
-    const base = String(origin ?? currentOrigin()).replace(/\/+$/, '');
-    return `${base}${path}?${MESSAGE_LINK_PARAM}=${encodePart(messageId)}`;
+    const path = channelRoute(server, channel);
+    return `${linkBase(origin)}${path}?${MESSAGE_LINK_PARAM}=${encodePart(messageId)}`;
+}
+
+/**
+ * Build a shareable URL for a channel.
+ * Returns an empty string when the channel id is missing.
+ *
+ * @param {Object} channel
+ * @param {Object} [options]
+ * @param {string|number} [options.serverId]
+ * @param {string} [options.origin]
+ * @returns {string}
+ */
+export function buildChannelLink(channel, { serverId, origin } = {}) {
+    const channelId = channel?.id ?? channel?.channel_id;
+    if (channelId == null || channelId === '') return '';
+    const server = serverId ?? channel?.server_id;
+    return `${linkBase(origin)}${channelRoute(server, channelId)}`;
 }
 
 /**

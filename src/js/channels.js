@@ -5,6 +5,7 @@
 import { bumpChannelStateVersion } from './modules/servers/channels-list-memo.js';
 import { slowmodeFieldValues } from './app/slowmode-validate.js';
 import { showConfirm } from './ui/confirm.js';
+import { buildChannelLink } from './modules/messages/message-link.js';
 
 // Gateway payload fields (`server_id`) are used as keys into the plain-object
 // maps below (AppState.channels). A hostile server_id equal to one of these
@@ -133,6 +134,16 @@ function showChannelContextMenu(e, channel) {
         { label: 'Edit Channel', action: 'edit', handler: () => openEditChannelModal(channel) },
         { label: 'Topic history', action: 'topic-history', icon: 'clock-counter-clockwise', handler: () => { window.openChannelTopicHistory?.(channel); } },
         { label: 'Create Invite', action: 'invite', handler: () => window.createChannelInvite(channel.id) },
+        { label: 'Copy Channel Link', action: 'copy-channel-link', icon: 'link', handler: () => {
+            const url = buildChannelLink(channel, {
+                serverId: channel.server_id ?? AppState.currentServer?.id,
+            });
+            if (!url) {
+                if (typeof window.showToast === 'function') window.showToast('Unable to create channel link', 'error');
+                return;
+            }
+            window.copyToClipboard(url, 'Channel link copied');
+        } },
         { label: 'Slowmode', action: 'slowmode', handler: () => { if (typeof window.showSlowmodeDialog === 'function') window.showSlowmodeDialog(channel.id); } },
         {
             label: bookmarked ? 'Remove channel shortcut' : 'Bookmark channel',

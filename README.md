@@ -45,7 +45,7 @@ You can do the following in the current client:
 - Use the app on mobile with a responsive menu.
 - Receive browser and in-app notifications with sounds.
 - Add emoji reactions, use Markdown, edit friend notes, and send feedback.
-- Copy a message link from the message menu and open the link to jump to that message.
+- Copy a message or channel link from the context menu. Open a message link to jump to that message.
 - Use the PlexiSuite apps: PlexiSum, PlexiStash, PlexiScribe, PlexiScript, and PlexiBoard.
 
 ## Requirements
