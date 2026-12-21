@@ -352,7 +352,11 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
         const statusElV = $('.plexistash-versions-status');
         listEl.innerHTML = '';
         if (!Array.isArray(versions) || !versions.length) {
-            statusElV.textContent = 'No versions yet';
+            // The empty panel below is itself a role=status region carrying the
+            // full message; mirroring a terse "No versions yet" into this
+            // retained status would make assistive tech announce one empty
+            // history twice. Leave the counter silent while the panel owns it.
+            if (statusElV.textContent) statusElV.textContent = '';
             listEl.appendChild(renderStashEmptyState({
                 variant: 'no-versions',
                 context: 'Versions you upload become restore points for this item.',
@@ -360,7 +364,8 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
             }));
             return;
         }
-        statusElV.textContent = `${versions.length} version${versions.length === 1 ? '' : 's'}`;
+        const countLabel = `${versions.length} version${versions.length === 1 ? '' : 's'}`;
+        if (statusElV.textContent !== countLabel) statusElV.textContent = countLabel;
         const history = createVersionHistory({
             versions,
             currentVersionId: state.item?.current_version_id,

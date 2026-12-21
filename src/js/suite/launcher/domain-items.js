@@ -324,6 +324,17 @@ export function renderDomainItems(appId, items, hasMore = false, page = 0) {
                     variant: 'no-items',
                     onAction: () => openFilePickerUpload(),
                 });
+            // The items host is the file manager's role=listbox, and a listbox
+            // may only own options/groups. The placeholder is a status region
+            // with a heading and a CTA button, so leaving it inside the
+            // listbox lets assistive tech drop the announcement (and the
+            // button) from the accessibility tree. There are no options to
+            // own while the placeholder shows, so drop the listbox semantics
+            // for this render; the next render with items rebinds them.
+            if (typeof host.getAttribute === 'function' && host.getAttribute('role') === 'listbox') {
+                host.removeAttribute('role');
+                host.removeAttribute('aria-multiselectable');
+            }
             host.appendChild(empty);
             updateStashSelectionUi();
             return;
