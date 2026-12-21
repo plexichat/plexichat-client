@@ -261,6 +261,16 @@ export function renderOfflineQueue({ queue, onRetryAll, onRetryOne, onReconnect,
         ]));
         if (renderKey === list._offlineQueueRenderKey && list.childElementCount > 0) return;
         list._offlineQueueRenderKey = renderKey;
+        // A rebuild replaces every row, including a Retry button that may hold
+        // keyboard focus: activating Retry flips its row to is-retrying, which
+        // changes renderKey, and the 15s poll tick can rebuild while focus sits
+        // on any row control. Removing the focused node dropped focus to
+        // <body>; remember which operation owned it and restore it below.
+        const active = typeof document !== 'undefined' ? document.activeElement : null;
+        const activeItem = active && typeof list.contains === 'function' && list.contains(active)
+            ? (active.closest?.('.poff-item') || null)
+            : null;
+        const focusedOpId = activeItem?.dataset?.id ?? null;
         list.innerHTML = '';
         for (const entry of pending) {
             const item = document.createElement('li');
@@ -280,6 +290,15 @@ export function renderOfflineQueue({ queue, onRetryAll, onRetryOne, onReconnect,
             retryOne.addEventListener('click', () => onRetryOne?.(entry.id));
             item.append(type, detail, retryOne);
             list.appendChild(item);
+        }
+        if (focusedOpId !== null) {
+            const row = Array.from(list.children).find(
+                (child) => String(child?.dataset?.id ?? '') === String(focusedOpId),
+            );
+            const control = row?.querySelector?.('.poff-retry-one') || null;
+            // The operation left the queue (completed or dropped): keep the
+            // keyboard user inside the named queue region instead of <body>.
+            (control || list).focus?.();
         }
     }
 

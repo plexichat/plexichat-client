@@ -11,6 +11,7 @@
 
 import { ClientFormulaRuntime } from './client-formulas.js';
 import { SumRealtime } from '../../shared/sum-realtime.js';
+import { isEditableTarget } from '../../../app/shortcut-guard.js';
 import '../../../../css/features/suite-workspace-fixes.css';
 import { createWorkspaceSurface } from './workspace/surface.js';
 import { installEditing } from './workspace/editing.js';
@@ -291,6 +292,10 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
     const keydownHandler = (event) => {
         if (state.disposed) return;
         if (!root.contains(event.target) && event.target !== document.body) return;
+        // A text field owns Ctrl+Z / Ctrl+Y: undo the text being typed, not the
+        // workbook operation. This capture listener used to pre-empt the
+        // formula bar, the name box and every dialog input inside the root.
+        if (isEditableTarget(event.target)) return;
         const key = event.key.toLowerCase();
         const mod = event.ctrlKey || event.metaKey;
         if (!mod || (key !== 'z' && key !== 'y')) return;

@@ -45,6 +45,7 @@ You can do the following in the current client:
 - Use the app on mobile with a responsive menu.
 - Receive browser and in-app notifications with sounds.
 - Add emoji reactions, use Markdown, edit friend notes, and send feedback.
+- Copy a message or channel link from the context menu. Open a message link to jump to that message.
 - Use the PlexiSuite apps: PlexiSum, PlexiStash, PlexiScribe, PlexiScript, and PlexiBoard.
 
 ## Requirements
@@ -67,7 +68,7 @@ You can do the following in the current client:
    npm install
    ```
 
-The app version is `1.0.0a155`. See `plexichat-client/package.json:3`.
+The app version is `1.0.0a156`. See `plexichat-client/package.json:3`.
 
 ## Develop
 
@@ -193,12 +194,12 @@ npm test
 ## Releases
 
 A release is a tag, not a merge. Tag a commit on `dev` with the shared version
-scheme (`1.0.0a155`, `1.0.0b1`, …) and push the tag:
+scheme (`1.0.0a156`, `1.0.0b1`, …) and push the tag:
 
 ```bash
 git checkout dev && git pull
-git tag -a 1.0.0a155 -m "1.0.0a155"
-git push origin 1.0.0a155
+git tag -a 1.0.0a156 -m "1.0.0a156"
+git push origin 1.0.0a156
 ```
 
 The tag pipeline merges `dev` into `master`, builds Vite, publishes the nginx

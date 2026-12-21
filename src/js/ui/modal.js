@@ -1,6 +1,6 @@
 import { escapeCssSelector, escapeHtml } from './sanitize.js';
 import { parseRetryAfterSeconds, formatCountdown, remainingSeconds } from '../cooldown-feedback.js';
-import { flagFieldError, clearFieldError } from '../app/form-field-errors.js';
+import { flagFieldError, clearFieldError, clearFieldErrorOn } from '../app/form-field-errors.js';
 
 // Elements that can receive keyboard focus, used by the Tab trap below.
 const FOCUSABLE_SELECTOR = [
@@ -89,6 +89,43 @@ export function stampModalChrome(modal) {
 }
 
 /**
+ * Sweep field-level validation state left on a retained dialog by a refused
+ * submit. flagFieldError() marks the control aria-invalid, links the error node
+ * through aria-describedby and installs a correction listener; closeModal()
+ * resets the form and clears the visible copy but none of that, so reopening
+ * the dialog announced the previous attempt's failure against an empty error
+ * region. Only links to error nodes inside this dialog are dropped -- static
+ * hints that share aria-describedby are preserved.
+ * @param {Element} modal
+ */
+function clearRetainedFieldErrors(modal) {
+    const errorIds = new Set();
+    // Register error nodes by contract, not just by the shared class:
+    // flagFieldError() marks whatever node it is given as role=alert, and
+    // dialogs that build their error nodes dynamically (or use a local class
+    // such as .field-error) are not in the markup the first open swept. A
+    // described-by target announced as an alert is field-error state; static
+    // hints carry no alert role and stay untouched.
+    modal
+        .querySelectorAll('.error-message[id], [id][role="alert"]')
+        .forEach((error) => errorIds.add(error.id));
+    if (errorIds.size === 0) return;
+    // Only fields a refused submit actually flagged carry stale state. A
+    // never-flagged field keeps its static aria-describedby link to the
+    // dialog's error region (role-name links role-error at all times), so
+    // sweeping every described-by control stripped the association before
+    // the form was even submitted.
+    modal.querySelectorAll('[aria-invalid="true"]').forEach((field) => {
+        const describedBy = (field.getAttribute('aria-describedby') || '')
+            .split(/\s+/)
+            .filter(Boolean);
+        describedBy.forEach((id) => {
+            if (errorIds.has(id)) clearFieldErrorOn(field, id);
+        });
+    });
+}
+
+/**
  * Open a modal by ID
  * @param {string} modalId - Modal ID
  */
@@ -96,6 +133,7 @@ export function openModal(modalId) {
     const modal = document.getElementById(modalId);
     if (modal) {
         stampModalChrome(modal);
+        clearRetainedFieldErrors(modal);
         // Remember where focus came from so closeModal can put it back. Without
         // this, closing a dialog dropped focus to <body> and keyboard users
         // had to tab from the top of the document to recover their place.

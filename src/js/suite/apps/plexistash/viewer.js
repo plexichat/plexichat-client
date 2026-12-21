@@ -23,7 +23,9 @@ import {
 } from './preview-controls.js';
 import { isFullscreen, setFullscreenPressed } from './fullscreen-aria.js';
 import { attachFocusTrap, captureFocusReturn } from './focus-trap.js';
+import { createOverlayLayer } from '../../shared/overlay-stack.js';
 import { inertDialogSiblings } from '../../../ui/dialog-inert.js';
+import { isEditableTarget } from '../../../app/shortcut-guard.js';
 
 // Opening a second file preview while the first is still resolving leaves two
 // ticket round trips in flight. Track the newest load so a stale response can
@@ -286,8 +288,14 @@ export function openStashViewer(item, {
     document.body.appendChild(overlay);
     const releaseTrap = attachFocusTrap(dialog);
     const restoreInert = inertDialogSiblings(overlay);
+    // The preview joins the shared suite overlay stack so a palette or
+    // cheatsheet stacked above it keeps Escape first.
+    const layer = createOverlayLayer('plexistash-viewer');
+    layer.open();
+    document.addEventListener('keydown', onKeydown, true);
 
     function close() {
+        layer.close();
         releaseTrap();
         restoreInert();
         document.removeEventListener('keydown', onKeydown, true);
@@ -302,12 +310,14 @@ export function openStashViewer(item, {
 
     function onKeydown(event) {
         if (event.key === 'Escape') {
-            event.preventDefault();
+            // Topmost-only: a suite palette or cheatsheet opened above this
+            // preview owns Escape, so the viewer stays open under it.
+            if (!layer.claimEscape(event)) return;
             close();
             return;
         }
         const target = event.target;
-        if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(String(target.tagName || ''))) return;
+        if (isEditableTarget(target)) return;
         // The thumbnail strip owns Arrow/Home/End while one of its tabs has
         // focus; the dialog shortcut layer must not navigate a second time.
         if (target && typeof target.closest === 'function'

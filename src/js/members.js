@@ -13,7 +13,6 @@ import {
     memberItemTabIndex,
     setMemberListTabStops,
 } from './ui/member-list-tabindex.js';
-import { resolveMemberActiveRowIndex } from './ui/member-list-tabindex.js';
 // The members sidebar header is retained from app.html; its painted count
 // and accessible name/live semantics are rewritten together on every render.
 import { syncMembersHeaderCount } from './members-header-count-aria.js';
@@ -50,6 +49,11 @@ import { escapeHtml, escapeAttribute, sanitizeCssColor } from './ui/sanitize.js'
 // focus into it, adds dialog semantics and traps Tab; closeModal restores
 // focus to the member control that opened it instead of dropping it on <body>.
 import { openModal, closeModal } from './ui/modal.js';
+// The tier-limits bubble is a separately rendered (structured HTML) tooltip,
+// but its placement clamp and its Escape / viewport-scroll dismissal are the
+// same behaviour as the shared tooltip in ui/tooltip.js. Reuse those helpers
+// instead of maintaining a second copy here.
+import { createTooltipDismissal, resolveTooltipPosition } from './ui/tooltip.js';
 
 function getSafeRoleColor(color) {
     return typeof color === 'string' && /^#[0-9A-Fa-f]{6}$/.test(color) ? color : '';
@@ -329,6 +333,11 @@ function memberRowId(member) {
     return String(member?.user_id ?? member?.id ?? '');
 }
 
+// Marks the small header entries in the flat member row model. Member rows are
+// the member objects themselves, so a server-supplied `type`/`label`/`color`
+// field on a member can never be mistaken for a header.
+const MEMBER_LIST_HEADER = Symbol('memberListHeader');
+
 // UX-145: selection path. Re-derive the single stop across the mounted
 // rows from the newly active member instead of leaving every row at 0.
 function selectMemberItem(member) {
@@ -411,22 +420,49 @@ function renderMembersList(serverId) {
         .filter(r => r.hoist && !r.is_default)
         .sort((a, b) => (b.position || 0) - (a.position || 0));
 
-    const online = members.filter(m => m.presence?.status === 'online' || m.presence?.status === 'idle' || m.presence?.status === 'dnd');
-    const offline = members.filter(m => !m.presence || m.presence.status === 'offline' || m.presence.status === 'invisible');
+    // One pass instead of two filter() passes over the whole roster. Index
+    // access with an `in` check keeps filter()'s hole semantics, so a sparse
+    // cached array cannot turn a hole into an undefined member row.
+    const online = [];
+    const offline = [];
+    for (let i = 0; i < members.length; i += 1) {
+        if (!(i in members)) continue;
+        const m = members[i];
+        const presence = m.presence;
+        const status = presence?.status;
+        if (status === 'online' || status === 'idle' || status === 'dnd') online.push(m);
+        else if (!presence || status === 'offline' || status === 'invisible') offline.push(m);
+    }
 
     // Build a flat, keyed row model in exactly the old visual order (role
     // groups, ungrouped online, offline) and let BoundedList mount only a
     // window of it. Headers are rows too, so the mounted-node cap covers
     // everything, not just the member items.
     const rows = [];
-    const pushHeader = (label, color, key) => rows.push({ type: 'header', label, color, key });
-    const pushMembers = (bucket) => bucket.forEach((member) => {
-        rows.push({
-            type: 'member',
-            member,
-            key: `member:${member.user_id ?? member.id ?? rows.length}`,
-        });
-    });
+    // Member rows are the member objects themselves; only headers get a
+    // wrapper. The per-row key string and the active-row flag are derived for
+    // the mounted window only: BoundedList mounts at most MAX_MOUNTED_ROWS
+    // (120) rows, so formatting a key and allocating a wrapper for every one of
+    // a 50k roster was pure waste on every roster/presence/role repaint.
+    const isHeaderRow = (row) => row != null && row[MEMBER_LIST_HEADER] === true;
+    const pushHeader = (label, color, key) => rows.push({ [MEMBER_LIST_HEADER]: true, label, color, key });
+    // Resolve the active row while the rows are pushed instead of scanning the
+    // finished model: same first-member fallback as resolveMemberActiveRowIndex.
+    const wantedActiveId = activeMemberId == null ? null : String(activeMemberId);
+    let firstMemberRow = -1;
+    let activeMemberRow = -1;
+    const pushMembers = (bucket) => {
+        for (let i = 0; i < bucket.length; i += 1) {
+            const member = bucket[i];
+            const index = rows.length;
+            if (firstMemberRow < 0) firstMemberRow = index;
+            if (wantedActiveId !== null && activeMemberRow < 0
+                && memberRowId(member) === wantedActiveId) {
+                activeMemberRow = index;
+            }
+            rows.push(member);
+        }
+    };
 
     // Group online members by hoisted role
     if (hoistedRoles.length > 0 && online.length > 0) {
@@ -438,38 +474,53 @@ function renderMembersList(serverId) {
         const grouped = new Map();
         const ungrouped = [];
 
+        // One shared lookup from a member-held role id (raw or string form) to
+        // its index in hoistedRoles. The old per-member Set + hoisted scan was
+        // O(hoistedRoles + rolesPerMember) per online member and allocated a
+        // Set for every one of them; this is O(rolesPerMember) per member with
+        // no allocation, and the index is built once per render. Iterating in
+        // reverse keeps the earliest hoisted role for a duplicated key, so the
+        // first matching hoisted role still wins exactly as before.
+        const hoistedIndexByKey = new Map();
+        for (let i = hoistedRoles.length - 1; i >= 0; i -= 1) {
+            const role = hoistedRoles[i];
+            hoistedIndexByKey.set(role.id, i);
+            const asString = String(role.id);
+            if (asString !== role.id) hoistedIndexByKey.set(asString, i);
+        }
+
         online.forEach(member => {
             const rawRoles = member.roles || [];
-            // The old loop ran member.roles.includes() once or twice for EVERY
-            // hoisted role: O(hoistedRoles x rolesPerMember) index scans per
-            // online member, over the whole roster. Build one value-keyed index
-            // per member from the current roster entry instead, then consult it
-            // in O(1): O(hoistedRoles + rolesPerMember). Set.has() and includes()
-            // share SameValueZero matching, and hoistedRoles is still visited
-            // in order, so the first matching role still wins exactly as before.
-            // The Set is rebuilt on every render, so no stale/cross-user role
-            // data can leak in. Non-array legacy values keep the old path.
-            const roleIds = Array.isArray(rawRoles) ? new Set(rawRoles) : null;
-            let assigned = false;
-
-            for (const role of hoistedRoles) {
-                const match = roleIds
-                    ? (roleIds.has(role.id) || roleIds.has(String(role.id)))
-                    : (rawRoles.includes(role.id) || rawRoles.includes(String(role.id)));
-                if (match) {
-                    const key = String(role.id);
-                    let bucket = grouped.get(key);
-                    if (!bucket) {
-                        bucket = [];
-                        grouped.set(key, bucket);
+            let matchedIndex = -1;
+            if (Array.isArray(rawRoles)) {
+                for (let i = 0; i < rawRoles.length; i += 1) {
+                    const index = hoistedIndexByKey.get(rawRoles[i]);
+                    if (index !== undefined && (matchedIndex < 0 || index < matchedIndex)) {
+                        matchedIndex = index;
                     }
-                    bucket.push(member);
-                    assigned = true;
-                    break;
+                }
+                // Non-array legacy values keep the old includes() path.
+            } else {
+                for (let i = 0; i < hoistedRoles.length; i += 1) {
+                    const role = hoistedRoles[i];
+                    if (rawRoles.includes(role.id) || rawRoles.includes(String(role.id))) {
+                        matchedIndex = i;
+                        break;
+                    }
                 }
             }
 
-            if (!assigned) ungrouped.push(member);
+            if (matchedIndex < 0) {
+                ungrouped.push(member);
+                return;
+            }
+            const key = String(hoistedRoles[matchedIndex].id);
+            let bucket = grouped.get(key);
+            if (!bucket) {
+                bucket = [];
+                grouped.set(key, bucket);
+            }
+            bucket.push(member);
         });
 
         hoistedRoles.forEach(role => {
@@ -497,10 +548,10 @@ function renderMembersList(serverId) {
     // UX-145: derive the active flag once per render from the retained
     // member id (null -> first member row) instead of tabIndex 0 on all.
     // A retained id from a previous roster (server/account switch or a member
-    // who left) can be absent here; the resolver falls back to the first member
-    // row so the mounted list always keeps one keyboard entry point.
-    const activeRowIndex = resolveMemberActiveRowIndex(rows, activeMemberId, memberRowId);
-    const rowIndexById = new Map(rows.map((row, index) => [row, index]));
+    // who left) can be absent here; the fallback to the first member row keeps
+    // one keyboard entry point. pushMembers() tracked both indexes while it
+    // built the row model, so the roster is never scanned a second time.
+    const activeRowIndex = activeMemberRow >= 0 ? activeMemberRow : firstMemberRow;
 
     // Read the focused row before the rebuild below replaces every node, then
     // put focus back on the same member after it. A no-op when focus is
@@ -526,9 +577,11 @@ function renderMembersList(serverId) {
             estimate: 44,
             buffer: 20,
             maxMounted: window.BoundedList.MAX_MOUNTED_ROWS,
-            getKey: (row) => row.key,
-            createItem: (row) => {
-                if (row.type === 'header') {
+            getKey: (row, index) => (isHeaderRow(row)
+                ? row.key
+                : `member:${row.user_id ?? row.id ?? index}`),
+            createItem: (row, index) => {
+                if (isHeaderRow(row)) {
                     const header = document.createElement('div');
                     header.className = 'members-header';
                     const title = document.createElement('h3');
@@ -541,9 +594,9 @@ function renderMembersList(serverId) {
                 }
                 // createMemberItem keeps every existing escaping/attribute guard.
                 return createMemberItem(
-                row.member,
+                row,
                 roleColorIndex,
-                rowIndexById.get(row) === activeRowIndex,
+                index === activeRowIndex,
             );
             },
         });
@@ -1288,11 +1341,8 @@ function handleMemberRemove(data) {
 
 // ==================== Tier Limits Tooltip ====================
 
-let tierTooltipEscapeAttached = false;
 let tierTooltipBadge = null;
-function onTierTooltipDocumentKeydown(event) {
-    if (event.key === 'Escape') hideTierLimitsTooltip();
-}
+const tierTooltipDismissal = createTooltipDismissal(() => hideTierLimitsTooltip());
 
 /**
  * Show tooltip with tier limits when hovering over a badge
@@ -1358,6 +1408,7 @@ function showTierLimitsTooltip(event, tierName, tierLimits) {
     `;
     
     document.body.appendChild(tooltip);
+    tierTooltipDismissal.attach();
 
     // The bubble only exists while it is visible. Wire the trigger link now
     // and drop it on hide so aria-describedby never references a missing node.
@@ -1367,27 +1418,17 @@ function showTierLimitsTooltip(event, tierName, tierLimits) {
         tierTooltipBadge = trigger;
     }
     
-    if (!tierTooltipEscapeAttached) {
-        document.addEventListener('keydown', onTierTooltipDocumentKeydown);
-        tierTooltipEscapeAttached = true;
-    }
-    
-    // Position the tooltip
+    // Position the tooltip below the badge, clamped into the viewport with the
+    // same resolver the shared tooltip uses (10px edge inset here).
     const rect = event.target.getBoundingClientRect();
     const tooltipRect = tooltip.getBoundingClientRect();
-    
-    let left = rect.left + (rect.width / 2) - (tooltipRect.width / 2);
-    let top = rect.bottom + 8;
-    
-    // Keep tooltip within viewport
-    if (left < 10) left = 10;
-    if (left + tooltipRect.width > window.innerWidth - 10) {
-        left = window.innerWidth - tooltipRect.width - 10;
-    }
-    if (top + tooltipRect.height > window.innerHeight - 10) {
-        top = rect.top - tooltipRect.height - 8;
-    }
-    
+    const { left, top } = resolveTooltipPosition(
+        { left: rect.left, top: rect.top, width: rect.width, height: rect.height, bottom: rect.bottom },
+        { width: tooltipRect.width, height: tooltipRect.height },
+        'bottom',
+        { width: window.innerWidth, height: window.innerHeight },
+        10,
+    );
     tooltip.style.left = `${left}px`;
     tooltip.style.top = `${top}px`;
     tooltip.classList.add('visible');
@@ -1397,6 +1438,7 @@ function showTierLimitsTooltip(event, tierName, tierLimits) {
  * Hide the tier limits tooltip
  */
 function hideTierLimitsTooltip() {
+    tierTooltipDismissal.detach();
     if (tierTooltipBadge) {
         const kept = (tierTooltipBadge.getAttribute('aria-describedby') || '')
             .split(/\s+/)
@@ -1408,10 +1450,6 @@ function hideTierLimitsTooltip() {
     const tooltip = document.getElementById('tier-limits-tooltip');
     if (tooltip) {
         tooltip.remove();
-    }
-    if (tierTooltipEscapeAttached) {
-        document.removeEventListener('keydown', onTierTooltipDocumentKeydown);
-        tierTooltipEscapeAttached = false;
     }
 }
 

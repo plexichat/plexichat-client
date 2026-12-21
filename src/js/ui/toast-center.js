@@ -95,6 +95,8 @@ export function createToastManager(options = {}) {
 
     function makeTimer(toast, duration) {
         if (toast.timer) clearTimeout(toast.timer);
+        toast.timer = null;
+        if (toast.dismissing) return; // a dismissed toast is never re-armed
         const ms = Number(duration);
         if (!Number.isFinite(ms) || ms <= 0) return; // 0 / Infinity = sticky
         toast.timer = setTimeout(() => {
@@ -192,10 +194,29 @@ export function createToastManager(options = {}) {
         toast.progressWrap = progressWrap;
         toast.progressBar = progressBar;
 
-        element.addEventListener('mouseenter', () => toast.timer && clearTimeout(toast.timer));
-        element.addEventListener('mouseleave', () => makeTimer(toast, options.duration ?? DEFAULT_DURATION));
-        element.addEventListener('focusin', () => toast.timer && clearTimeout(toast.timer));
-        element.addEventListener('focusout', () => makeTimer(toast, options.duration ?? DEFAULT_DURATION));
+        // Pause the auto-dismiss clock while the toast is hovered or contains
+        // focus, tracking the two sources separately: mouseleave must not
+        // resume the clock while a keyboard user is still inside the toast (or
+        // vice versa), or the focused node is removed mid-interaction
+        // (WCAG 2.2.1). Resume with a fresh full delay.
+        let focusInside = false;
+        let pointerInside = false;
+        const pauseTimer = () => {
+            if (toast.timer) clearTimeout(toast.timer);
+            toast.timer = null;
+        };
+        const resumeTimer = () => {
+            if (focusInside || pointerInside) pauseTimer();
+            else makeTimer(toast, options.duration ?? DEFAULT_DURATION);
+        };
+        element.addEventListener('mouseenter', () => { pointerInside = true; pauseTimer(); });
+        element.addEventListener('mouseleave', () => { pointerInside = false; resumeTimer(); });
+        element.addEventListener('focusin', () => { focusInside = true; pauseTimer(); });
+        element.addEventListener('focusout', (event) => {
+            if (event.relatedTarget && element.contains(event.relatedTarget)) return;
+            focusInside = false;
+            resumeTimer();
+        });
 
         // Keyboard-reachable close button plus the shared Escape handler.
         // Role/aria-live, the announcer and the auto-dismiss timer are unchanged

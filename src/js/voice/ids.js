@@ -89,12 +89,13 @@ export function stringifySnowflakeIds(value) {
 /**
  * Log-safe view of a voice gateway frame.
  *
- * VOICE_SERVER_UPDATE frames arrive over the websocket carrying the ICE list
- * handed to RTCPeerConnection. Each TURN entry holds short-lived `username` /
- * `credential` secrets minted for this session; logging the raw frame
- * (CWE-532) hands them to any script or extension running in the page. Return
- * a shallow copy with those fields masked. The original object is never
- * mutated, so the caller can still pass the real values to WebRTC.
+ * VOICE_SERVER_UPDATE frames arrive over the websocket carrying the media-plane
+ * `token` and the ICE list handed to RTCPeerConnection. The `token` is a bearer
+ * capability for the voice/media plane, and each TURN entry holds short-lived
+ * `username` / `credential` secrets minted for this session; logging the raw
+ * frame (CWE-532) hands them to any script or extension running in the page.
+ * Return a shallow copy with those fields masked. The original object is never
+ * mutated, so the caller can still use the real values.
  * @param {*} data
  * @returns {*} a copy safe to hand to console
  */
@@ -104,12 +105,18 @@ export function stringifySnowflakeIds(value) {
  * username/credential fields; logging that URL verbatim discloses the
  * short-lived credential (CWE-532). Replace the scheme-to-@ userinfo with a
  * marker and keep host/port/query for debugging. The original is untouched.
+ *
+ * Use the LAST '@' of the authority: TURN URLs are assembled from operator
+ * config verbatim, so a raw '@' can appear inside the userinfo itself (an
+ * email-style TURN account, or a password containing '@'). Splitting at the
+ * first one left the rest of the userinfo -- the password included -- readable
+ * in the log view. A host cannot contain '@', so the last one delimits it.
  * @param {*} url
  * @returns {*} a log-safe URL
  */
 function redactIceUrlForLog(url) {
     if (typeof url !== 'string') return url;
-    var at = url.indexOf('@');
+    var at = url.lastIndexOf('@');
     if (at === -1) return url;
     var colon = url.indexOf(':');
     var scheme = colon === -1 ? '' : url.slice(0, colon + 1);
@@ -119,6 +126,12 @@ function redactIceUrlForLog(url) {
 export function redactVoiceCredentialsForLog(data) {
     if (!data || typeof data !== 'object') return data;
     const safe = { ...data };
+    // The voice server token authenticates media-plane operations for this
+    // session (the backend persists it in its media-token registry), so it is a
+    // bearer credential even though the client does not currently read it.
+    if (Object.prototype.hasOwnProperty.call(safe, 'token')) {
+        safe.token = '[REDACTED]';
+    }
     if (Array.isArray(data.ice_servers)) {
         safe.ice_servers = data.ice_servers.map((entry) => {
             if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return entry;

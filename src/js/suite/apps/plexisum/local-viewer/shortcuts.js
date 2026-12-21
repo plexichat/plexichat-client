@@ -7,6 +7,8 @@
  * whole surface is testable in happy-dom.
  */
 
+import { inertDialogSiblings } from '../../../../ui/dialog-inert.js';
+
 const MODIFIER_ORDER = ['Ctrl', 'Alt', 'Shift', 'Meta'];
 
 /**
@@ -78,7 +80,21 @@ export function comboFromEvent(event) {
 function isTextTarget(target) {
     if (!target) return false;
     const tag = String(target.tagName || '').toUpperCase();
-    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable === true;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+    if (target.isContentEditable === true) return true;
+    // `isContentEditable` is not exposed by every target (plain objects,
+    // embedded views) and an empty `contenteditable` attribute is spec-true.
+    // Walk to the nearest editable host and read the attribute directly, the
+    // same way the shared shortcut guard does.
+    let host = typeof target.closest === 'function'
+        ? target.closest('[contenteditable]')
+        : null;
+    if (!host && typeof target.getAttribute === 'function') host = target;
+    if (!host) return false;
+    const raw = host.getAttribute('contenteditable');
+    if (raw === null || raw === undefined) return false;
+    const value = String(raw).toLowerCase();
+    return value === 'true' || value === '' || value === 'plaintext-only';
 }
 
 export function createShortcutRegistry() {
@@ -138,15 +154,26 @@ export function createShortcutRegistry() {
     }
 
     function handleKey(event) {
-        const combo = comboFromEvent(event);
-        const bucket = byCombo.get(combo);
+        const binding = resolve(event);
+        if (!binding) return null;
+        event.preventDefault();
+        if (typeof event.stopPropagation === 'function') event.stopPropagation();
+        binding.handler(event);
+        return binding;
+    }
+
+    /**
+     * First dispatchable binding for this event, without running it. Shared by
+     * handleKey and by surfaces that suppress dispatch but still need to know
+     * whether the chord belongs to the registry (the modal shortcut-help
+     * overlay must consume its chords, not leak them to the browser defaults).
+     */
+    function resolve(event) {
+        const bucket = byCombo.get(comboFromEvent(event));
         if (!bucket) return null;
         for (const binding of bucket) {
-            if (isTextTarget(event.target) && !binding.allowInInput) continue;
             if (typeof binding.handler !== 'function') continue;
-            event.preventDefault();
-            if (typeof event.stopPropagation === 'function') event.stopPropagation();
-            binding.handler(event);
+            if (isTextTarget(event.target) && !binding.allowInInput) continue;
             return binding;
         }
         return null;
@@ -168,7 +195,7 @@ export function createShortcutRegistry() {
         return true;
     }
 
-    return { register, unregister, handleKey, list, byId, invoke, bindings, byCombo };
+    return { register, unregister, handleKey, resolve, list, byId, invoke, bindings, byCombo };
 }
 
 const HELP_COMBO = 'Shift+/';
@@ -188,7 +215,11 @@ export const RIBBON_SHORTCUTS = [
     { id: 'snapshot', combo: 'Ctrl+Shift+T', label: 'Take snapshot' },
     { id: 'conflicts', combo: 'Ctrl+Shift+R', label: 'Review conflicts' },
     { id: 'search', combo: 'Ctrl+H', label: 'Search and replace' },
-    { id: 'help', combo: HELP_COMBO, label: 'Keyboard shortcuts', group: 'Help', allowInInput: true },
+    // Help stays out of text fields on purpose: `?` is a printable character,
+    // and the registry cancels the event for every binding it dispatches. With
+    // allowInInput the formula bar (and every dialog input) could never type a
+    // question mark -- pressing it opened this overlay and swallowed the key.
+    { id: 'help', combo: HELP_COMBO, label: 'Keyboard shortcuts', group: 'Help' },
 ];
 
 /**
@@ -269,7 +300,12 @@ export function installShortcuts(ctx) {
         const prior = doc.activeElement;
         const helpOpener = (prior && prior !== doc.body && prior.isConnected !== false) ? prior : null;
         const overlay = doc.createElement('div');
+        let restoreInert = () => {};
         function dismissHelp() {
+            // Release the page before handing focus back: the opener may have
+            // been inerted while the dialog was open.
+            restoreInert();
+            restoreInert = () => {};
             overlay.remove();
             if (helpOpener && helpOpener.isConnected !== false && typeof helpOpener.focus === 'function') {
                 helpOpener.focus();
@@ -324,11 +360,31 @@ export function installShortcuts(ctx) {
         });
         doc.body.appendChild(overlay);
         close.focus();
+        // Declared modal (role=dialog, aria-modal=true): make the page behind
+        // it inert so Tab cannot walk out and assistive tech cannot reach it.
+        // Focus moved in first, so the still-focused opener is never inside
+        // inert content. dismissHelp() restores on every close path.
+        restoreInert = inertDialogSiblings(overlay);
         return overlay;
+    }
+
+    /** True while the modal shortcut-help overlay is mounted. */
+    function helpOverlayOpen(doc = globalThis.document) {
+        return Boolean(doc && typeof doc.querySelector === 'function'
+            && doc.querySelector('.plexisum-shortcut-help'));
     }
 
     function onKeydown(event) {
         if (event.defaultPrevented) return;
+        // The help overlay is a modal dialog. While it is open a ribbon chord
+        // must not run the workspace behind it (Ctrl+S downloaded the workbook,
+        // Ctrl+H opened search-replace under the dialog). Consume a chord the
+        // registry owns so the browser default does not fire either; Escape and
+        // the Close button stay with the overlay's own handlers.
+        if (helpOverlayOpen()) {
+            if (registry.resolve(event)) event.preventDefault();
+            return;
+        }
         registry.handleKey(event);
     }
     document.addEventListener('keydown', onKeydown, true);

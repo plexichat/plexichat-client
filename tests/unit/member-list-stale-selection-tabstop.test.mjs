@@ -40,15 +40,12 @@ test('a roster with no member rows still yields -1 (nothing to focus)', () => {
   assert.equal(resolveMemberActiveRowIndex([{ type: 'header' }], 'gone', idOf), -1);
 });
 
-test('members.js render path uses the stale-safe resolver', () => {
+test('members.js render path keeps the stale-safe first-member fallback', () => {
   const src = readFileSync(new URL(
     '../../src/js/members.js', import.meta.url), 'utf8');
   assert.equal(src.includes(
-    "import { resolveMemberActiveRowIndex } from './ui/member-list-tabindex.js';"), true,
-    'resolver is imported');
-  assert.equal(src.includes(
-    'const activeRowIndex = resolveMemberActiveRowIndex(rows, activeMemberId, memberRowId);'), true,
-    'render derives the active flag through the stale-safe resolver');
-  assert.equal(src.includes('rowIndexById.get(row) === activeRowIndex,'), true,
-    'createItem still receives the resolved active index');
+    'const activeRowIndex = activeMemberRow >= 0 ? activeMemberRow : firstMemberRow;'), true,
+    'render falls back to the first member row instead of a -1 index');
+  assert.equal(src.includes('index === activeRowIndex,'), true,
+    'createItem receives the resolved active index');
 });

@@ -127,6 +127,74 @@ export function resolveTooltipCaret(anchor, bubble, position, placement, inset =
 }
 
 /**
+ * Wire the scroll and Escape dismissals shared by every fixed-position
+ * tooltip bubble.
+ *
+ * A tooltip bubble is placed once from its trigger's viewport rect, so any
+ * scroll (page or nested scroller - a wheel scroll fires no mouseleave) leaves
+ * it pinned over unrelated content at stale coordinates. Escape has the same
+ * problem from the keyboard side: a hover-opened bubble usually leaves focus
+ * on <body>, so a listener on the trigger alone never sees the key (WCAG
+ * 1.4.13).
+ *
+ * Both listeners are attached only while the bubble can be on screen, are
+ * idempotent, and are removed together by `detach()`, so no caller can leak
+ * one. Scroll is capture-phase on window so nested scrollers count, and
+ * passive because it never calls preventDefault. `attachScroll` /
+ * `attachEscape` are separate because a caller may want a pending hover-delay
+ * show cancelled by scroll before the bubble is actually visible.
+ *
+ * @param {() => void} onDismiss - Hides the bubble; must be safe to call when
+ *  nothing is shown.
+ * @returns {{attach: () => void, attachScroll: () => void, attachEscape: () => void, detach: () => void}}
+ */
+export function createTooltipDismissal(onDismiss) {
+    let scrollAttached = false;
+    let escapeAttached = false;
+
+    function dismissOnScroll() {
+        onDismiss();
+    }
+
+    function dismissOnEscape(event) {
+        if (event.key === 'Escape') onDismiss();
+    }
+
+    function attachScroll() {
+        if (scrollAttached) return;
+        window.addEventListener('scroll', dismissOnScroll, { capture: true, passive: true });
+        scrollAttached = true;
+    }
+
+    function attachEscape() {
+        if (escapeAttached) return;
+        document.addEventListener('keydown', dismissOnEscape);
+        escapeAttached = true;
+    }
+
+    function detach() {
+        if (scrollAttached) {
+            window.removeEventListener('scroll', dismissOnScroll, { capture: true });
+            scrollAttached = false;
+        }
+        if (escapeAttached) {
+            document.removeEventListener('keydown', dismissOnEscape);
+            escapeAttached = false;
+        }
+    }
+
+    return {
+        attach() {
+            attachScroll();
+            attachEscape();
+        },
+        attachScroll,
+        attachEscape,
+        detach,
+    };
+}
+
+/**
  * Attach a tooltip to a trigger element.
  *
  * @param {Element} target - Trigger (typically an icon-only button).
@@ -166,7 +234,7 @@ export function attachTooltip(target, text, options = {}) {
 
     let timer = null;
     let visible = false;
-    let docKeydownAttached = false;
+    const dismissal = createTooltipDismissal(() => hide());
 
     function position() {
         if (typeof target.getBoundingClientRect !== 'function') return;
@@ -195,32 +263,24 @@ export function attachTooltip(target, text, options = {}) {
     function show() {
         if (timer !== null) { clearTimeout(timer); timer = null; }
         if (visible) return;
+        // Scroll is armed before the hover delay so a pending show is
+        // cancelled instead of opening at pre-scroll coordinates.
+        dismissal.attachScroll();
         timer = setTimeout(() => {
             timer = null;
             visible = true;
             tooltip.hidden = false;
             position();
-            // A hover-triggered tooltip is announced while the pointer stays on
-            // the trigger, so focus is usually still on <body>. Listening only
-            // on `target` left those tooltips undismissable by Escape (WCAG
-            // 1.4.13). Attach a document-level listener for as long as the
-            // bubble is visible and remove it as soon as it hides.
-            if (!docKeydownAttached) {
-                document.addEventListener('keydown', onDocumentKeydown);
-                docKeydownAttached = true;
-            }
+            dismissal.attachEscape();
         }, Math.max(0, Number(delay) || 0));
     }
 
     function hide() {
         if (timer !== null) { clearTimeout(timer); timer = null; }
+        dismissal.detach();
         if (!visible) return;
         visible = false;
         tooltip.hidden = true;
-        if (docKeydownAttached) {
-            document.removeEventListener('keydown', onDocumentKeydown);
-            docKeydownAttached = false;
-        }
     }
 
     function onKeydown(event) {
@@ -228,10 +288,6 @@ export function attachTooltip(target, text, options = {}) {
             event.preventDefault();
             hide();
         }
-    }
-
-    function onDocumentKeydown(event) {
-        if (event.key === 'Escape' && visible) hide();
     }
 
     target.addEventListener('mouseenter', show);
@@ -245,10 +301,7 @@ export function attachTooltip(target, text, options = {}) {
         if (cleaned) return;
         cleaned = true;
         if (timer !== null) clearTimeout(timer);
-        if (docKeydownAttached) {
-            document.removeEventListener('keydown', onDocumentKeydown);
-            docKeydownAttached = false;
-        }
+        dismissal.detach();
         target.removeEventListener('mouseenter', show);
         target.removeEventListener('focus', show);
         target.removeEventListener('mouseleave', hide);

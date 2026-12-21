@@ -7,6 +7,7 @@ import { loadCurrentUser } from './user-panel.js';
 import { readStorage } from '../storage.js';
 import { revokeAvatarCaches } from '../ui/avatar.js';
 import { clearResponseCache } from '../api/cache.js';
+import { parseLinkedMessageId } from '../modules/messages/message-link.js';
 
 // Deep links feed decodeURIComponent and then network calls. A malformed
 // percent escape threw out of startup, and an unbounded add_friend / invite
@@ -58,6 +59,8 @@ export async function handleInitialRoute() {
   const urlParams = new URLSearchParams(window.location.search);
   const addFriendId = boundedParam(urlParams.get("add_friend"));
   const inviteCode = boundedParam(urlParams.get("invite"));
+  // A shared message link opens its channel and then jumps to the message.
+  const linkedMessageId = parseLinkedMessageId(window.location.search);
 
   if (addFriendId) {
     // Handle add friend from QR code
@@ -116,6 +119,9 @@ export async function handleInitialRoute() {
         );
         if (channel) {
           await window.selectChannel(channel.id);
+          if (linkedMessageId && typeof window.scrollToMessage === "function") {
+            window.scrollToMessage(linkedMessageId);
+          }
         } else {
           window.showToast("Channel not found or you do not have access", "error");
         }
@@ -131,6 +137,9 @@ export async function handleInitialRoute() {
     if (route.channel_id) {
       // Select specific DM channel
       await window.selectChannel(route.channel_id);
+      if (linkedMessageId && typeof window.scrollToMessage === "function") {
+        window.scrollToMessage(linkedMessageId);
+      }
     } else {
       await autoOpenLastChat();
     }

@@ -2,7 +2,7 @@
 import { escapeHtml } from '../ui/sanitize.js';
 import { buildForwardTargetOptions } from './forward-options.js';
 import { openModal, closeModal } from '../ui/modal.js';
-import { flagFieldError } from '../app/form-field-errors.js';
+import { flagFieldError, clearFieldError } from '../app/form-field-errors.js';
 
 // Server-controlled author names, message bodies and channel/recipient names
 // land in the innerHTML templates below. Use the statically imported escaper,
@@ -73,7 +73,7 @@ export async function showForwardModal(message) {
                     <div id="forward-error" class="error-message" role="alert" aria-live="assertive"></div>
                 </div>
                 <div class="modal-actions">
-                    <button class="btn btn-secondary" data-close aria-label="Close">Cancel</button>
+                    <button class="btn btn-secondary" data-close>Cancel</button>
                     <button class="btn btn-primary" id="confirm-forward-btn">Forward</button>
                 </div>
             </div>
@@ -82,6 +82,13 @@ export async function showForwardModal(message) {
         modal.querySelector('.modal-overlay').addEventListener('click', close);
         modal.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', close));
     }
+
+    // The dialog is retained across opens. A previous attempt may have left its
+    // failure in the assertive #forward-error region and kept the target select
+    // flagged with aria-invalid/aria-describedby; tabbing to that select would
+    // re-read the stale error. Clear the message, the flag and the link before
+    // the new open.
+    clearFieldError('forward-target', 'forward-error');
 
     const preview = modal.querySelector('#forward-preview');
     preview.innerHTML = `

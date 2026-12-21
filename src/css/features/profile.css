@@ -10,6 +10,17 @@
        fixed-position modal to a narrow strip on the left. */
     width: 100%;
     max-width: none;
+
+    /* The card is filled asynchronously (username, pronouns, id, status,
+       badges, actions, private note). The shared .modal centres its content,
+       so every field that landed after the loading paint grew the card and
+       moved its top edge - and the banner, avatar, close control and loading
+       line already on screen - up by half the growth. Anchor this card's top
+       at the offset a full-height (90vh) card would have been centred at, so
+       late fields only extend downward. */
+    align-items: flex-start;
+    padding-top: calc(var(--safe-area-top) + 5vh);
+    padding-top: calc(var(--safe-area-top) + 5dvh);
 }
 
 .modal-profile .modal-content {

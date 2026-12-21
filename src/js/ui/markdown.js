@@ -289,7 +289,21 @@ export function scrollToMessage(messageId) {
         // Use the statically imported escaper, not the mutable window bridge:
         // a clobbered bridge would make this selector attacker-controlled.
         const safeId = escapeCssSelector(messageId);
-        const el = document.querySelector(`[data-message-id="${safeId}"]`);
+        let el = document.querySelector(`[data-message-id="${safeId}"]`);
+        // Long channels mount only a window of rows, so an older target can be
+        // absent from the DOM even though it is loaded. Ask the virtual list to
+        // rebuild its window around the target once before treating the id as
+        // missing; revealMessage is a no-op for ordinary lists and for ids that
+        // are not in the loaded channel (the miss path below still applies).
+        if (!el && typeof window !== 'undefined' && window.MessageVirtualList
+            && typeof window.MessageVirtualList.revealMessage === 'function'
+            && typeof document.getElementById === 'function') {
+            const list = document.getElementById('messages-list');
+            if (list) {
+                window.MessageVirtualList.revealMessage(list, messageId);
+                el = document.querySelector(`[data-message-id="${safeId}"]`);
+            }
+        }
         if (!el) return false;
 
         // CSS @media rules cannot override a JS scroll behavior option. Fall

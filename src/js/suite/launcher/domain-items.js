@@ -12,8 +12,9 @@ import { artifactIconForApp } from './catalog.js';
 import { appLabelFor } from './catalog.js';
 import { setLauncherViewMode } from './preferences.js';
 import { setStashViewMode } from '../apps/plexistash/stash-home.js';
+import { renderStashEmptyState } from '../apps/plexistash/empty-states.js';
 import { renderSortControls } from './sort-controls.js';
-import { getFilters, matchesFilters, renderFilterBar, setFilters } from './filter-bar.js';
+import { getFilters, hasActiveFilters, matchesFilters, renderFilterBar, setFilters } from './filter-bar.js';
 import {
     createFilterPresetStore,
     renderPresetBar,
@@ -294,25 +295,60 @@ export function renderDomainItems(appId, items, hasMore = false, page = 0) {
         items = items.filter((item) => matchesFilters(item, getFilters('plexistash')));
     }
     if (!items.length) {
+        if (appId === 'plexistash') {
+            // The Stash home used to paint "No matching Stash items" even for
+            // an empty vault, and always offered Upload -- even when a search,
+            // a filter-bar predicate or a collection scope was what emptied
+            // the list. Reuse the file manager's shared empty-state panel so
+            // the copy and the action match the actual state; it is also a
+            // role="status" region, so the result is announced.
+            const search = elements().search;
+            const query = String(search?.value || '').trim();
+            const filtered = Boolean(query) ||
+                hasActiveFilters(getFilters('plexistash')) ||
+                Boolean(state.stashFilter?.collectionId) ||
+                Boolean(state.stashFilter?.serverId) ||
+                state.stashFilter?.scope === 'pinned';
+            const empty = filtered
+                ? renderStashEmptyState({
+                    variant: 'no-results',
+                    query,
+                    onAction: () => {
+                        setFilters('plexistash', {});
+                        state.stashFilter = { scope: '', pinned: false, collectionId: null, serverId: '' };
+                        if (search) search.value = '';
+                        void loadDomainHome('plexistash', null, state.routeGeneration, null);
+                    },
+                })
+                : renderStashEmptyState({
+                    variant: 'no-items',
+                    onAction: () => openFilePickerUpload(),
+                });
+            // The items host is the file manager's role=listbox, and a listbox
+            // may only own options/groups. The placeholder is a status region
+            // with a heading and a CTA button, so leaving it inside the
+            // listbox lets assistive tech drop the announcement (and the
+            // button) from the accessibility tree. There are no options to
+            // own while the placeholder shows, so drop the listbox semantics
+            // for this render; the next render with items rebinds them.
+            if (typeof host.getAttribute === 'function' && host.getAttribute('role') === 'listbox') {
+                host.removeAttribute('role');
+                host.removeAttribute('aria-multiselectable');
+            }
+            host.appendChild(empty);
+            updateStashSelectionUi();
+            return;
+        }
         const empty = document.createElement('div');
         empty.className = 'plexistash-empty plexisuite-empty-state';
-        empty.appendChild(createIcon(appId === 'plexistash' ? 'vault' : 'table'));
+        empty.appendChild(createIcon('table'));
         const heading = document.createElement('strong');
-        heading.textContent = appId === 'plexistash' ? 'No matching Stash items' : 'No matching workbooks';
+        heading.textContent = 'No matching workbooks';
         const detail = document.createElement('span');
         detail.textContent = appId === 'plexisum'
             ? 'Sum turns Plexichat conversations into collaborative spreadsheets. Create your first workbook to get started.'
             : 'Try a different search or create something new.';
         empty.append(heading, detail);
-        if (appId === 'plexistash') {
-            const upload = document.createElement('button');
-            upload.type = 'button';
-            upload.className = 'btn btn-primary';
-            upload.append(createIcon('upload-simple'));
-            upload.appendChild(document.createTextNode(' Upload files'));
-            upload.addEventListener('click', () => openFilePickerUpload());
-            empty.appendChild(upload);
-        }
         if (appId === 'plexisum') {
             const actions = document.createElement('div');
             actions.className = 'plexisuite-empty-actions';

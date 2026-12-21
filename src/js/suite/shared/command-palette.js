@@ -17,6 +17,7 @@
  */
 
 import { listSuiteActions } from './actions.js';
+import { createOverlayLayer } from './overlay-stack.js';
 import { isEditableTarget } from '../../app/shortcut-guard.js';
 import { inertDialogSiblings } from '../../ui/dialog-inert.js';
 import {
@@ -198,6 +199,10 @@ export function createCommandPalette({
     };
     if (!root || !doc) return empty;
 
+    // The palette is one layer in the shared suite overlay stack: Escape is
+    // only its own while no cheatsheet (or other surface) is stacked above.
+    const layer = createOverlayLayer('suite-command-palette');
+
     let isOpen = false;
     let matches = [];
     let activeIndex = 0;
@@ -354,6 +359,7 @@ export function createCommandPalette({
     const close = (restoreFocus = false, { releaseGuard = true } = {}) => {
         if (!isOpen) return;
         isOpen = false;
+        layer.close();
         // Drop the Back guard on every ordinary close path (Escape, Tab,
         // outside click, toggle, destroy): its marker entry is popped
         // without replaying navigation. On a Back dismissal the guard has
@@ -405,6 +411,7 @@ export function createCommandPalette({
             return;
         }
         isOpen = true;
+        layer.open();
         previousFocus = doc.activeElement || null;
         root.classList.remove('hidden');
         input.value = '';
@@ -451,7 +458,7 @@ export function createCommandPalette({
             event.preventDefault();
             runActive();
         } else if (event.key === 'Escape') {
-            event.preventDefault();
+            if (!layer.claimEscape(event)) return;
             close(true);
         } else if (event.key === 'Tab') {
             // Dismiss on Tab and let the browser move focus on normally.

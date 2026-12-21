@@ -456,10 +456,17 @@ body.mobile-layout .thread-drawer {
 }
 
 /* While the keyboard is open mobile.js hides the bottom nav, so drop its
-   reserved space and let the drawer reclaim it. */
+   reserved space and let the drawer reclaim it. The panels are still pinned
+   to the layout viewport's bottom edge (`bottom: 0` above), and the keyboard
+   only shrinks the visual viewport: mobile.js measures that overlap and
+   publishes it as --keyboard-height, so lift the bottom edge by the same
+   amount too. Otherwise the reply form (the drawer's last input row) and the
+   action bar stay behind the keyboard, where they cannot be reached. The
+   message list keeps its own scrollport, so no row is lost. */
 body.mobile-layout.keyboard-visible .threads-pane,
 body.mobile-layout.keyboard-visible .thread-drawer {
     padding-bottom: 0;
+    bottom: var(--keyboard-height, 0);
 }
 
 /* ==================== Inactive invite rows ==================== */

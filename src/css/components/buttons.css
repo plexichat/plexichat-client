@@ -30,16 +30,34 @@
 }
 
 .btn:disabled {
-    opacity: 0.6;
+    /* No opacity fade: it multiplied the label into the page and dropped the
+       filled variants as low as 1.88:1 (ghost 3.50:1 light / 4.34:1 dark).
+       The disabled ink/surface tokens keep the label at AA while the neutral
+       surface still reads as inactive on every variant. */
+    background: var(--surface-disabled, var(--bg-tertiary));
+    color: var(--text-disabled, var(--text-muted));
     cursor: not-allowed;
 
-    /* Opacity alone is not a non-colour cue: colour-blind / low-vision users
-       cannot distinguish a disabled action from an enabled one. A dashed
-       outline is a shape cue that survives without colour perception.
+    /* Muted colour alone is not a non-colour cue: colour-blind / low-vision
+       users cannot distinguish a disabled action from an enabled one. A
+       dashed outline is a shape cue that survives without colour perception.
        `outline` is layout-neutral (the base `.btn` has `border: none`) and
        scoped to `:disabled`, so the enabled button is untouched. */
     outline: 1px dashed var(--border-strong);
     outline-offset: -1px;
+}
+
+/* prefers-contrast: more -- opacity attenuation removes the very contrast the
+   user asked for, and a disabled primary button would otherwise keep its
+   accent fill at full strength. Keep the dashed outline as the state cue (a
+   shape, not a colour), drop the fade, and repaint the control with neutral
+   surface/ink tokens so it still reads as disabled while staying legible. */
+@media (prefers-contrast: more) {
+    .btn:disabled {
+        opacity: 1;
+        background: var(--bg-tertiary);
+        color: var(--text-secondary);
+    }
 }
 
 

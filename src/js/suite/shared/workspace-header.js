@@ -13,6 +13,7 @@ import {
     registerHistoryDismiss,
     unregisterHistoryDismiss,
 } from '../../ui/history-dismiss.js';
+import { createOverlayLayer } from './overlay-stack.js';
 
 /** Shared history-dismiss registry key for the export dropdown. */
 const HISTORY_DISMISS_KEY = 'suite-export-dropdown';
@@ -92,9 +93,14 @@ export function renderExportDropdown(formats, onExport) {
 
     // A role="menu" must be dismissible with Escape and hand focus back to
     // the trigger. The keydown listener lives only while the menu is open, so
-    // repeated open/close cycles cannot accumulate handlers.
+    // repeated open/close cycles cannot accumulate handlers. It joins the
+    // shared suite overlay stack: while the command palette or cheatsheet is
+    // stacked above, Escape belongs to that surface, not to this menu.
+    const menuLayer = createOverlayLayer('suite-export-menu');
+
     function onKeydown(event) {
         if (event.key !== 'Escape' || menu.classList.contains('hidden')) return;
+        if (!menuLayer.claimEscape(event)) return;
         closeMenu(true);
     }
 
@@ -104,6 +110,7 @@ export function renderExportDropdown(formats, onExport) {
     // already cleared the registry, so unregistering is a no-op there. Pick
     // paths pass releaseGuard:false and release after the export runs.
     function closeMenu(restoreFocus = false, { releaseGuard = true } = {}) {
+        menuLayer.close();
         if (releaseGuard) unregisterHistoryDismiss(HISTORY_DISMISS_KEY);
         menu.classList.add('hidden');
         toggle.setAttribute('aria-expanded', 'false');
@@ -113,6 +120,7 @@ export function renderExportDropdown(formats, onExport) {
     }
 
     function openMenu() {
+        menuLayer.open();
         menu.classList.remove('hidden');
         toggle.setAttribute('aria-expanded', 'true');
         document.addEventListener('click', onDocClick, true);

@@ -145,8 +145,17 @@ export function warmSumUniverChunk({ immediate = false } = {}) {
 
 export function setStatus(element, message, role = 'status') {
     if (!element) return;
-    element.textContent = message;
-    element.setAttribute('role', role);
+    // Every caller owns a retained live region (the launcher status spans are
+    // role=status/aria-live=polite). Assigning identical text still replaces
+    // the region's text node, which makes assistive tech re-announce the same
+    // result on every re-render of an unchanged surface (WCAG 4.1.3), so only
+    // paint when the copy or the role actually changes.
+    const text = String(message ?? '');
+    if (element.textContent !== text) element.textContent = text;
+    const currentRole = typeof element.getAttribute === 'function'
+        ? element.getAttribute('role')
+        : role;
+    if (currentRole !== role) element.setAttribute('role', role);
 }
 
 export function normalizeApps(serverApps, offlineFallback = false) {

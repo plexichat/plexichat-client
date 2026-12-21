@@ -139,6 +139,13 @@
          * scroll handler needs to update it later. `createElement` must have
          * the (message, messages, globalIndex, handlers) signature shared by
          * MessageRenderer and MessageUI.
+         *
+         * Repaints (presence ticks, reaction events, read markers...) used to
+         * rebuild every mounted row even when nothing render-relevant changed.
+         * A caller that can describe a row's render inputs (`options.rowSignature`)
+         * opts into a dirty check with `options.reuseUnchanged`: unchanged rows
+         * keep their exact node, and a repaint where every row is unchanged
+         * touches no DOM at all.
          */
         renderWindow(list, messages, createElement, viewport = {}, options = {}) {
             const all = Array.isArray(messages) ? messages : [];
@@ -149,24 +156,97 @@
             const priorScroll = this.captureScroll(container);
 
             const window = this.computeWindow(all.length, viewport, options);
-            const fragment = document.createDocumentFragment();
-            fragment.appendChild(this._makeSpacer('top', window.padTop, window.estimate));
+            const lastReadIndex = Number(options.lastReadIndex) >= 0 ? Number(options.lastReadIndex) : -1;
 
-            // Scroll-driven swaps can reuse the rows that stay inside the
-            // window: shifting the slice by one row used to rebuild every
-            // mounted row even though all but one were unchanged. A reused row
-            // keeps its exact node, listeners and media state. Repaints do not
-            // opt in (they may have changed message content in place).
-            const reusable = options.reuseNodes === true && list ? new Map() : null;
+            // A row may only be reused when the caller can prove its inputs
+            // did not change. The signature function is the same one the
+            // non-virtual patch path uses, so the two paths agree on what
+            // "unchanged" means. `reuseKey` identifies the signature formula;
+            // `handlersKey` the event-handler closure baked into the row.
+            const rowSignature = typeof options.rowSignature === 'function' ? options.rowSignature : null;
+            const handlersKey = (options.handlers && options.handlers.setupMessageEventHandlers) || null;
+            const prev = list && list._virtual ? list._virtual : null;
+            const prevOptions = prev && prev.options ? prev.options : null;
+            const dirtyReuse = !!(rowSignature && prev && prevOptions
+                && options.reuseUnchanged === true
+                && options.reuseKey
+                && prevOptions.reuseKey === options.reuseKey
+                && prevOptions.handlersKey === handlersKey
+                && String(prev.channelId ?? '') === String(options.channelId ?? '')
+                && prev.container === container
+                && prev.window
+                && prev.window.estimate === window.estimate);
+
+            // Scroll-driven swaps reuse rows by id: shifting the slice by one
+            // row should not rebuild every mounted row. Repaints additionally
+            // check the render signature when the caller supplied one.
+            const reusable = (options.reuseNodes === true || dirtyReuse) && list ? new Map() : null;
+            const mountedIds = [];
             if (reusable) {
                 list.querySelectorAll('.message').forEach((node) => {
                     const id = node.dataset ? node.dataset.messageId : null;
-                    if (id != null && id !== '') reusable.set(String(id), node);
+                    if (id != null && id !== '') {
+                        mountedIds.push(String(id));
+                        reusable.set(String(id), {
+                            node,
+                            signature: dirtyReuse ? (node._signature ?? null) : null,
+                            checkSignature: dirtyReuse,
+                        });
+                    }
                 });
             }
+
+            // Signatures are only needed when a repaint can actually reuse a
+            // row: the initial mount and scroll swaps do not pay for them.
+            // One pass fills the array; the skip check and the build loop then
+            // share it instead of hashing every row twice.
+            const signatures = dirtyReuse ? new Array(window.renderCount) : null;
+            if (signatures) {
+                for (let i = window.startIndex; i < window.endIndex; i += 1) {
+                    signatures[i - window.startIndex] = rowSignature(all[i], all, i);
+                }
+            }
+
+            // Fully unchanged repaint: same slice, same rows in the same
+            // order, same signatures. Skip the DOM entirely (this keeps focus,
+            // media state and listeners on every row). The context still has
+            // to be refreshed because the caller may hand us a new array or
+            // options object.
+            if (dirtyReuse && prevOptions.lastReadIndex === lastReadIndex
+                && prev.window.padTop === window.padTop
+                && prev.window.padBottom === window.padBottom
+                && mountedIds.length === window.renderCount) {
+                let unchanged = true;
+                for (let i = window.startIndex; i < window.endIndex; i += 1) {
+                    const id = String(all[i] && all[i].id);
+                    const entry = reusable.get(id);
+                    if (!entry || mountedIds[i - window.startIndex] !== id
+                        || entry.node._signature !== signatures[i - window.startIndex]) {
+                        unchanged = false;
+                        break;
+                    }
+                }
+                if (unchanged) {
+                    list._virtual = {
+                        container,
+                        messages: all,
+                        createElement,
+                        options: Object.assign({}, options, { container, handlersKey, lastReadIndex }),
+                        window,
+                        channelId: options.channelId,
+                    };
+                    return Object.assign({}, window, {
+                        scrollRestored: priorScroll,
+                        reused: window.renderCount,
+                        skipped: true,
+                    });
+                }
+            }
+
+            const fragment = document.createDocumentFragment();
+            fragment.appendChild(this._makeSpacer('top', window.padTop, window.estimate));
             let reused = 0;
 
-            const lastReadIndex = Number(options.lastReadIndex) >= 0 ? Number(options.lastReadIndex) : -1;
             let dividerInserted = false;
             for (let i = window.startIndex; i < window.endIndex; i += 1) {
                 if (!dividerInserted && lastReadIndex >= 0 && i > lastReadIndex) {
@@ -178,17 +258,24 @@
                     fragment.appendChild(divider);
                     dividerInserted = true;
                 }
+                const signature = signatures ? signatures[i - window.startIndex] : null;
                 let el = null;
                 if (reusable) {
                     const message = all[i];
                     const key = message && message.id != null ? String(message.id) : '';
-                    if (key && reusable.has(key)) {
-                        el = reusable.get(key);
+                    const entry = key ? reusable.get(key) : null;
+                    if (entry && (!entry.checkSignature || entry.signature === signature)) {
+                        el = entry.node;
                         reusable.delete(key);
                         reused += 1;
                     }
                 }
-                if (!el) el = createElement(all[i], all, i, options.handlers);
+                if (!el) {
+                    el = createElement(all[i], all, i, options.handlers);
+                    // Remember the inputs the row was built from so the next
+                    // repaint can keep it when they are unchanged.
+                    if (el && signature != null) el._signature = signature;
+                }
                 if (el) fragment.appendChild(el);
             }
             fragment.appendChild(this._makeSpacer('bottom', window.padBottom, window.estimate));
@@ -201,7 +288,7 @@
                 container,
                 messages: all,
                 createElement,
-                options: Object.assign({}, options, { container }),
+                options: Object.assign({}, options, { container, handlersKey, lastReadIndex }),
                 window,
                 channelId: options.channelId,
             };
@@ -239,6 +326,52 @@
                 Object.assign({}, context.options, { reuseNodes: true }),
             );
             return Object.assign({ changed: true }, result);
+        },
+
+        /**
+         * Bring a message id into the mounted window so a jump can find it.
+         *
+         * Long channels mount only the visible slice (plus buffer), but the
+         * shared jump helper -- pinned messages, search results, reply links,
+         * bookmarks, deep links, reminders, notifications -- runs its
+         * querySelector against the DOM. A target outside the slice could
+         * therefore never be found, so every jump to an older message ended in
+         * the not-found notice after a retry. Resolve the id against the
+         * channel array and rebuild the window anchored at the row's estimated
+         * offset: the slice math then guarantees the row is inside
+         * [start, end) even when the row cap or the end of the list clamps it,
+         * and the caller's scrollIntoView centers it on its real height.
+         *
+         * Returns the computed window (with the target index) or null when the
+         * list is not windowed or the id is not in the loaded channel, so
+         * callers keep their existing miss path.
+         */
+        revealMessage(list, messageId) {
+            const context = list && list._virtual;
+            if (!context || messageId == null) return null;
+            const all = Array.isArray(context.messages) ? context.messages : [];
+            const target = String(messageId);
+            let index = -1;
+            for (let i = 0; i < all.length; i += 1) {
+                if (String(all[i] && all[i].id) === target) { index = i; break; }
+            }
+            if (index < 0) return null;
+            const container = context.container || (list.parentElement || null);
+            if (!container) return null;
+            const viewport = this.measure(container);
+            const estimate = Number(context.window && context.window.estimate)
+                || this.MESSAGE_HEIGHT_ESTIMATE;
+            const anchored = Math.max(0, index * estimate);
+            container.scrollTop = anchored;
+            viewport.scrollTop = anchored;
+            const result = this.renderWindow(
+                list,
+                all,
+                context.createElement,
+                viewport,
+                Object.assign({}, context.options, { reuseNodes: true }),
+            );
+            return Object.assign({ index }, result);
         },
 
         /** Drop any virtual context (used when a channel is torn down). */

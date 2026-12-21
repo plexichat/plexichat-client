@@ -8,6 +8,8 @@
  * the viewer dialog and any future inline preview surface.
  */
 
+import { isEditableTarget } from '../../../app/shortcut-guard.js';
+
 export const MIN_ZOOM = 0.5;
 export const MAX_ZOOM = 3;
 export const ZOOM_STEP = 0.25;
@@ -39,6 +41,7 @@ export const PREVIEW_SHORTCUTS = Object.freeze({
  */
 export function resolvePreviewShortcut(event = {}) {
     if (event.ctrlKey || event.metaKey || event.altKey) return null;
+    if (isEditableTarget(event.target)) return null;
     const raw = String(event.key ?? '');
     if (Object.prototype.hasOwnProperty.call(PREVIEW_SHORTCUTS, raw)) {
         return PREVIEW_SHORTCUTS[raw];

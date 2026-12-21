@@ -92,3 +92,32 @@ test('grouping preserves recency within each group and does not mutate the feed'
     assert.equal(manager.notifications[2].id, 'read-b');
     assert.equal(manager.notifications[3].id, 'unread-b');
 });
+
+test('unread rows outside the newest mount window are still grouped into view', () => {
+    reset();
+    const el = list();
+    // 40 stored rows: the 30 newest are read, the 10 oldest are unread. The
+    // renderer mounts at most 30 rows; slicing the feed *before* grouping
+    // mounted only read rows, so the unread block was empty even though the
+    // badge still counted 10 unread notifications.
+    manager.notifications = Array.from({ length: 40 }, (_, i) => ({
+        id: `row-${i}`,
+        title: `Row ${i}`,
+        content_preview: '',
+        read: i < 30,
+        created_at: 10000 - i,
+    }));
+    manager.unreadCount = 10;
+    manager.renderNotifications();
+
+    const rows = [...el.querySelectorAll('.notification-item')];
+    const flags = rows.map(item => item.classList.contains('unread'));
+    assert.equal(flags.length, 30, 'the mount cap still applies');
+    assert.equal(flags.filter(Boolean).length, 10, 'every unread row is mounted despite the backlog of newer read rows');
+    assert.equal(flags[0], true, 'the unread block leads the list');
+
+    const ids = rows.map(item => item.dataset.id);
+    assert.equal(ids[0], 'row-30', 'recency within the unread group is preserved');
+    assert.equal(ids[9], 'row-39');
+    assert.equal(ids[10], 'row-0', 'read rows fill the rest of the window newest-first');
+});

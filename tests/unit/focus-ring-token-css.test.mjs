@@ -21,31 +21,74 @@ function css(relative) {
     return readFileSync(new URL(relative, ROOT), 'utf8');
 }
 
-/** Declaration block of the rule introduced by `anchor` (brace-balanced). */
-function ruleBody(source, anchor) {
-    const at = source.indexOf(anchor);
-    assert.ok(at !== -1, `missing focus rule: ${anchor}`);
-    const open = source.indexOf('{', at);
-    assert.ok(open !== -1, `missing declaration block: ${anchor}`);
+/** Split a selector list on commas at parenthesis depth zero. */
+function splitSelectors(prelude) {
+    const parts = [];
     let depth = 0;
-    for (let i = open; i < source.length; i += 1) {
-        if (source[i] === '{') depth += 1;
-        else if (source[i] === '}') {
-            depth -= 1;
-            if (depth === 0) return source.slice(open + 1, i);
+    let start = 0;
+    for (let i = 0; i < prelude.length; i += 1) {
+        if (prelude[i] === '(') depth += 1;
+        else if (prelude[i] === ')') depth -= 1;
+        else if (prelude[i] === ',' && depth === 0) {
+            parts.push(prelude.slice(start, i).trim());
+            start = i + 1;
         }
     }
-    throw new Error(`unbalanced declaration block: ${anchor}`);
+    parts.push(prelude.slice(start).trim());
+    return parts.filter(Boolean);
+}
+
+/** Style rules with their full at-rule context (outermost first). */
+function rulesWithContext(source) {
+    const plain = source.replace(/\/\*[\s\S]*?\*\//g, '');
+    const rules = [];
+    const stack = [];
+    let prelude = '';
+    let i = 0;
+    while (i < plain.length) {
+        const ch = plain[i];
+        if (ch === ';') { prelude = ''; i += 1; continue; }
+        if (ch === '}') { stack.pop(); prelude = ''; i += 1; continue; }
+        if (ch !== '{') { prelude += ch; i += 1; continue; }
+        const head = prelude.trim().replace(/\s+/g, ' ');
+        prelude = '';
+        if (head.startsWith('@')) { stack.push(head); i += 1; continue; }
+        let depth = 0;
+        let close = i;
+        for (; close < plain.length; close += 1) {
+            if (plain[close] === '{') depth += 1;
+            else if (plain[close] === '}') {
+                depth -= 1;
+                if (depth === 0) break;
+            }
+        }
+        assert.equal(depth, 0, `unbalanced block for ${head}`);
+        rules.push({ selectors: splitSelectors(head), context: [...stack], body: plain.slice(i + 1, close) });
+        i = close + 1;
+    }
+    return rules;
+}
+
+/**
+ * Body of the one top-level rule whose selector list contains `selector`.
+ * A forced-colors redraw of the same selector is a different rule with a
+ * non-empty context, so it can neither satisfy nor shadow the base check.
+ */
+function ruleBody(source, selector) {
+    const matches = rulesWithContext(source)
+        .filter((rule) => rule.context.length === 0 && rule.selectors.includes(selector));
+    assert.equal(matches.length, 1, `expected exactly one top-level rule for ${selector}`);
+    return matches[0].body;
 }
 
 const TEXT_INPUT_RULES = [
-    ['components/inputs.css', '.form-group input:focus-visible,'],
-    ['components/modals.css', '.pcx-prompt-input:focus-visible {'],
-    ['components/modals-deferred.css', '#report-message-modal .form-input:focus-visible,'],
-    ['components/dialog-stack.css', '.pcx-dialog-input:focus-visible {'],
-    ['components/validated-fields.css', '.pcx-vfield-control:focus-visible {'],
-    ['features/servers.css', '.form-select:focus-visible {'],
-    ['features/servers.css', '.permissions-toolbar input:focus-visible {'],
+    ['components/inputs.css', '.form-group input:focus-visible'],
+    ['components/modals.css', '.pcx-prompt-input:focus-visible'],
+    ['components/modals-deferred.css', '#report-message-modal .form-input:focus-visible'],
+    ['components/dialog-stack.css', '.pcx-dialog-input:focus-visible'],
+    ['components/validated-fields.css', '.pcx-vfield-control:focus-visible'],
+    ['features/servers.css', '.form-select:focus-visible'],
+    ['features/servers.css', '.permissions-toolbar input:focus-visible'],
 ];
 
 test('every text-input focus rule draws the shared --focus-ring token', () => {
@@ -84,4 +127,25 @@ test('global keyboard ring is 2px --ring and forced-colors keeps a CanvasText ou
         reset,
         /@media \(forced-colors: active\)\s*\{\s*:focus-visible\s*\{\s*outline:\s*2px solid CanvasText !important;/,
     );
+});
+
+test('the focus-rule scan attributes rules to their full at-rule context (self-test)', () => {
+    const synthetic = [
+        '/* .a:focus-visible { box-shadow: none; } */',
+        '@media (forced-colors: active) {',
+        '    .a:focus-visible { outline: 2px solid CanvasText; }',
+        '}',
+        '@media (width <= 600px) {',
+        '    .a:focus-visible, .b:focus-visible { box-shadow: var(--focus-ring); }',
+        '}',
+        '.a:focus-visible, .b:focus-visible { box-shadow: var(--focus-ring); }',
+    ].join('\n');
+    const body = ruleBody(synthetic, '.a:focus-visible');
+    assert.match(body, /var\(--focus-ring\)/,
+        'the top-level grouped rule is the one inspected');
+    assert.doesNotMatch(body, /CanvasText/,
+        'the forced-colors redraw does not shadow the base rule');
+    assert.throws(() => ruleBody(synthetic, '.missing:focus-visible'),
+        /exactly one top-level rule/,
+        'an absent selector is reported, not silently matched in a nested block');
 });

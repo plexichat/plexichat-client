@@ -8,6 +8,7 @@
  */
 
 import { el, icon } from './dom.js';
+import { isEditableTarget } from '../../../app/shortcut-guard.js';
 
 /** @type {{id: string, label: string, icon: string, shortcut: string}[]} */
 export const BOARD_TOOLS = Object.freeze([
@@ -36,10 +37,10 @@ export function toolForShortcut(key) {
 
 /** True when a keyboard event originated in a text-entry target. */
 export function isTypingTarget(target) {
-    if (!target || !target.tagName) return false;
-    const tag = String(target.tagName).toLowerCase();
-    if (tag === 'input' || tag === 'textarea' || tag === 'select') return true;
-    return Boolean(target.isContentEditable || target.getAttribute?.('contenteditable') === 'true');
+    // One shared definition: text fields plus every editable contenteditable
+    // value (true, empty and plaintext-only), including targets that do not
+    // expose isContentEditable.
+    return isEditableTarget(target);
 }
 
 /**

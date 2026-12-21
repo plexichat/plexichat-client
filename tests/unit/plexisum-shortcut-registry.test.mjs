@@ -93,3 +93,34 @@ test('shortcut help overlay lists groups and closes on Escape', () => {
     assert.equal(window.document.body.contains(overlay), false);
     api.disposeShortcuts();
 });
+
+test('the shipped ribbon catalogue never steals ? from a text field', () => {
+    const toolbar = window.document.createElement('div');
+    window.document.body.appendChild(toolbar);
+    const api = {};
+    installShortcuts({ api, toolbar });
+
+    const input = window.document.createElement('input');
+    input.type = 'text';
+    window.document.body.appendChild(input);
+    input.focus();
+
+    // Real dispatch through the document-level capture listener installed by
+    // installShortcuts: `?` is Shift+/, and a help binding marked
+    // allowInInput cancelled the key and opened the help overlay instead of
+    // letting the formula bar or a dialog field receive the character.
+    const typing = new window.KeyboardEvent('keydown', {
+        key: '?', shiftKey: true, bubbles: true, cancelable: true,
+    });
+    input.dispatchEvent(typing);
+
+    assert.equal(typing.defaultPrevented, false, 'the text field keeps the ? key');
+    assert.equal(
+        window.document.querySelector('.plexisum-shortcut-help'),
+        null,
+        'typing ? must not open the help overlay',
+    );
+    api.disposeShortcuts();
+    input.remove();
+    toolbar.remove();
+});

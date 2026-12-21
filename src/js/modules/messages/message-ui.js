@@ -369,7 +369,19 @@ const messageUi = (function () {
                     messages,
                     (msg, all, index, h) => this.createMessageElement(msg, all, index, h),
                     window.MessageVirtualList.measure(container),
-                    { handlers, lastReadIndex, channelId, container },
+                    {
+                        handlers,
+                        lastReadIndex,
+                        channelId,
+                        container,
+                        // A repaint of a virtualized channel used to rebuild
+                        // every mounted row. The row signature is the same one
+                        // patchMessages() trusts, so unchanged rows are kept
+                        // and a fully unchanged repaint skips the DOM.
+                        rowSignature: (msg, all, index) => this.messageSignature(msg, this._shouldCompactAt(all, index)),
+                        reuseUnchanged: true,
+                        reuseKey: 'message-ui/row-signature/v1',
+                    },
                 );
             }
             if (window.MessageVirtualList) window.MessageVirtualList.clear(list);

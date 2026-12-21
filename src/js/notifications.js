@@ -638,12 +638,6 @@ var NotificationManager = window.NotificationManager || {
         // functions and re-open the sink. The aliases below are thin memoizers
         // that still call the statically imported escapers, so escaping cannot
         // be weakened at runtime (the cache key is the raw input value).
-        // Only the newest window is mounted. `_pruneToNewest` keeps the feed
-        // sorted newest-first, so slicing the head selects the same rows the
-        // full render used to show (the tail was never on screen). `slice`
-        // returns a fresh array, so the partition below is presentation-only.
-        const visible = this.notifications.slice(0, MAX_RENDERED_NOTIFICATIONS);
-
         // Group unread notifications ahead of read ones. The feed is strictly
         // chronological, so with a mix of seen and unseen rows a new
         // notification could be interleaved with old read ones and buried
@@ -653,9 +647,15 @@ var NotificationManager = window.NotificationManager || {
         // exact feed order *within* each group, and the stored feed is
         // untouched — unread counts, markRead and deep links still read the
         // chronological array.
-        const groupedUnread = visible.filter(n => !n.read);
-        const groupedRead = visible.filter(n => n.read);
-        visible.splice(0, visible.length, ...groupedUnread, ...groupedRead);
+        const groupedUnread = this.notifications.filter(n => !n.read);
+        const groupedRead = this.notifications.filter(n => n.read);
+        // Take the mount window from the grouped list. Slicing the raw feed
+        // first mounted the newest 30 rows and grouped only those, so with a
+        // backlog of newer read rows every unread row stayed unmounted: the
+        // unread block rendered empty while the badge still counted them.
+        // The cap is unchanged (at most MAX_RENDERED_NOTIFICATIONS rows);
+        // only which rows it keeps is now decided after grouping.
+        const visible = groupedUnread.concat(groupedRead).slice(0, MAX_RENDERED_NOTIFICATIONS);
 
         // addNotification / markRead / markAllRead / load (and duplicate gateway
         // packets) all call here, and most of them leave the mounted window
@@ -684,6 +684,32 @@ var NotificationManager = window.NotificationManager || {
             // browsers. Keep the reader's place: a new notification or a mark
             // read re-render should not yank the feed back to the top.
             const previousScrollTop = Number(list.scrollTop) || 0;
+            // The same rebuild also detaches the focused row, and focus falls
+            // back to <body>: a keyboard user who activated an unread row
+            // (mark-read re-groups it into the read block) or who was arrowing
+            // through rows when a gateway update rebuilt the window is
+            // stranded outside the dropdown. Remember whether a row held focus
+            // and its slot, then land focus on the row that slides into that
+            // slot -- the refocus* convention used by the other bounded lists
+            // -- or keep a focus stop on the list when no row remains. A
+            // rebuild that happens while the dropdown is closed (row
+            // navigation hides it before markRead re-renders) must never pull
+            // focus back in.
+            const active = document.activeElement;
+            const hadFocus = !!(active && active.classList
+                && active.classList.contains('notification-item')
+                && list.contains(active));
+            const focusSlot = hadFocus
+                ? Array.from(list.querySelectorAll('.notification-item')).indexOf(active)
+                : -1;
+            // The dropdown lookup only runs on the rare rebuild that had a
+            // focused row: the avatar pass below is the hot path and must keep
+            // its single getElementById budget.
+            const restoreFocus = () => {
+                if (!hadFocus) return false;
+                const dropdown = document.getElementById('notification-dropdown');
+                return !dropdown || !dropdown.classList.contains('hidden');
+            };
             if (visible.length === 0) {
                 if (this._loadFailed) {
                     // Error is not emptiness: offer a real recovery action
@@ -696,6 +722,12 @@ var NotificationManager = window.NotificationManager || {
                 }
                 list._notificationRenderKey = renderKey;
                 list.scrollTop = previousScrollTop;
+                if (restoreFocus()) {
+                    // The focused row was dropped with the feed: keep a focus
+                    // stop on the scroll region rather than <body>.
+                    if (!list.hasAttribute('tabindex')) list.setAttribute('tabindex', '-1');
+                    list.focus();
+                }
                 return;
             }
 
@@ -791,6 +823,17 @@ var NotificationManager = window.NotificationManager || {
                     open();
                 });
             });
+
+            if (restoreFocus()) {
+                const items = Array.from(list.querySelectorAll('.notification-item'));
+                const target = items[Math.min(Math.max(focusSlot, 0), items.length - 1)];
+                if (target) {
+                    target.focus();
+                } else {
+                    if (!list.hasAttribute('tabindex')) list.setAttribute('tabindex', '-1');
+                    list.focus();
+                }
+            }
         }
 
         // Avatars are idempotent (the loader dedupes by url), so refreshing them

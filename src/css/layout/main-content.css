@@ -221,10 +221,17 @@
 .skeleton-channel-medium { width: 60%; }
 .skeleton-channel-long { width: 40%; }
 
+/* The message shimmer is swapped for real `.message` rows inside the same
+   `.messages-list` flex column. Mirror the final row's box (6px vertical
+   padding, 12px gap, no shrink): the placeholder's 8px padding made eight
+   skeleton rows reserve 32px more than the rows they replaced, so the list
+   jumped when the channel painted, and a shrinkable flex item could compress
+   placeholders the real rows never compress. */
 .skeleton-message-row {
     display: flex;
     gap: 12px;
-    padding: 8px 20px;
+    padding: 6px 20px;
+    flex-shrink: 0;
 }
 
 .skeleton-message-row.flex-row-reverse {

@@ -302,6 +302,17 @@
     --color-text: var(--text-primary);
     --color-text-secondary: var(--text-secondary);
     --color-text-muted: var(--text-muted);
+
+    /* Disabled controls. `.btn:disabled` used to attenuate the whole control
+       with `opacity: 0.6`, which composited the label into the page: the
+       filled variants fell as low as 1.88:1 and even the ghost label sat at
+       3.50:1 in the light theme (4.34:1 dark). Disabled controls are exempt
+       from SC 1.4.3, but the label is still the only thing naming the action,
+       and the fade also washed out the dashed state outline. Use full-alpha
+       tokens instead -- muted ink on the neutral tertiary surface, the pair
+       the composer send button and the suite ribbon already use. */
+    --surface-disabled: var(--bg-tertiary);
+    --text-disabled: var(--text-muted);
     --focus-ring: 0 0 0 2px var(--bg-primary), 0 0 0 4px var(--ring);
 }
 
@@ -537,4 +548,33 @@
 /* ==================== Font Size Variable Support ==================== */
 body {
     font-size: var(--font-size-base, 14px);
+}
+
+/* ==================== User contrast preference ====================
+   `prefers-contrast: more` is an explicit request for stronger separation
+   between ink, boundaries and surfaces. The palettes above are tuned for the
+   normal case: muted ink clears AA, but the hairline boundaries sit at
+   1.09-1.74:1 against the page surface (WCAG 2.2 SC 1.4.11 asks for 3:1 on
+   the boundaries that identify controls), and --border-subtle is only an
+   alias of --border. Promote the weak tokens to their strongest existing
+   sibling while the preference is active:
+
+   - muted ink becomes secondary ink: timestamps, placeholders and disabled
+     labels all read --text-muted, and that ink must stay legible on every
+     surface (including --bg-hover) once the user asks for more contrast;
+   - both boundary tokens become muted ink, which clears 3:1 on every theme
+     surface instead of staying a near-invisible hairline.
+
+   `prefers-contrast: less` is deliberately not handled: the normal palette
+   already sits at the WCAG AA floor, so softening it would push text and
+   boundaries below the minimum instead of merely reducing decorative
+   contrast. This block must stay after the theme blocks above -- it targets
+   `:root` at the same specificity as the `[data-theme]` blocks, so source
+   order is what lets the preference win. */
+@media (prefers-contrast: more) {
+    :root {
+        --text-muted: var(--text-secondary);
+        --border-subtle: var(--text-muted);
+        --border: var(--text-muted);
+    }
 }
