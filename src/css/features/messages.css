@@ -1081,6 +1081,16 @@ body.compact-mode .message-avatar {
   border: none;
 }
 
+/* Media attachment cards get a definite width. The preview frame below sizes
+   itself to the card, and a `fit-content` card would otherwise keep being
+   sized by the media's intrinsic dimensions -- the source of the CLS this
+   frame exists to remove. Inline image embeds keep their natural size. */
+.attachment-image:not(.inline-image),
+.attachment-video {
+  width: 400px;
+  max-width: 100%;
+}
+
 /* Image attachments render a report control in `.attachment-actions-overlay`.
    `.attachment` is a column flex card, so without a positioned overlay rule the
    control became a normal in-flow flex row between the preview and the footer:
@@ -1141,6 +1151,33 @@ body.compact-mode .message-avatar {
    background-size: 800px 100%;
    animation: shimmer 1.4s ease-in-out infinite;
    border-radius: var(--radius-sm);
+}
+
+/* Reserve the media frame before the bytes arrive. With only the max-width/
+   max-height above, a media attachment was a 200x150 loading chip that grew to
+   the media's intrinsic box when it loaded: +150px for an 800x600 image and
+   +200px for a 600x900 portrait (which hit the 350px cap), pushing every later
+   message down. The card now has a definite width, so the preview can fill it
+   at a default 4:3 ratio (the common photo shape): the frame's geometry is
+   final from first paint. Video previews use the shared 16:9 --aspect-video
+   ratio. max-height stays as the bound so portrait media cannot dominate, and
+   object-fit: contain still shows the whole image inside the reserved frame. */
+.attachment-image:not(.inline-image) .attachment-preview,
+.attachment-video .attachment-preview {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+}
+
+.attachment-video .attachment-preview {
+  aspect-ratio: var(--aspect-video);
+}
+
+/* The loading chip's 200x150 minimums predate the reserved frame and would
+   override it at narrow widths (a 230px-wide 16:9 video frame is 129px tall). */
+.attachment-image:not(.inline-image) .attachment-preview.loading,
+.attachment-video .attachment-preview.loading {
+  min-width: 0;
+  min-height: 0;
 }
 
 .attachment-footer {
