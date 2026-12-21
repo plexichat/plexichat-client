@@ -89,12 +89,13 @@ export function stringifySnowflakeIds(value) {
 /**
  * Log-safe view of a voice gateway frame.
  *
- * VOICE_SERVER_UPDATE frames arrive over the websocket carrying the ICE list
- * handed to RTCPeerConnection. Each TURN entry holds short-lived `username` /
- * `credential` secrets minted for this session; logging the raw frame
- * (CWE-532) hands them to any script or extension running in the page. Return
- * a shallow copy with those fields masked. The original object is never
- * mutated, so the caller can still pass the real values to WebRTC.
+ * VOICE_SERVER_UPDATE frames arrive over the websocket carrying the media-plane
+ * `token` and the ICE list handed to RTCPeerConnection. The `token` is a bearer
+ * capability for the voice/media plane, and each TURN entry holds short-lived
+ * `username` / `credential` secrets minted for this session; logging the raw
+ * frame (CWE-532) hands them to any script or extension running in the page.
+ * Return a shallow copy with those fields masked. The original object is never
+ * mutated, so the caller can still use the real values.
  * @param {*} data
  * @returns {*} a copy safe to hand to console
  */
@@ -119,6 +120,12 @@ function redactIceUrlForLog(url) {
 export function redactVoiceCredentialsForLog(data) {
     if (!data || typeof data !== 'object') return data;
     const safe = { ...data };
+    // The voice server token authenticates media-plane operations for this
+    // session (the backend persists it in its media-token registry), so it is a
+    // bearer credential even though the client does not currently read it.
+    if (Object.prototype.hasOwnProperty.call(safe, 'token')) {
+        safe.token = '[REDACTED]';
+    }
     if (Array.isArray(data.ice_servers)) {
         safe.ice_servers = data.ice_servers.map((entry) => {
             if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return entry;

@@ -76,3 +76,24 @@ test('string urls with inline credentials are masked without mutating the frame'
     assert.equal(safe.ice_servers[0].urls, 'turns:[REDACTED]@turn.example.org:5349');
     assert.equal(frame.ice_servers[0].urls, inline, 'original frame untouched');
 });
+
+// The same VOICE_SERVER_UPDATE frame also carries a media-plane `token`
+// (the backend's VoiceServerInfo mints it for the SFU). It is a bearer
+// capability, so masking only the ICE credentials still echoed the voice
+// session token to the console.
+const VOICE_TOKEN = 'voice-media-token-4Qm7Lp2Xc9Vb';
+
+test('the voice server bearer token is masked in the log-safe view', () => {
+    const frame = {
+        endpoint: 'wss://voice.example.org',
+        token: VOICE_TOKEN,
+        session_id: 'voice-session-1',
+        ice_servers: [{ urls: 'stun:stun.example.org:3478' }],
+    };
+    const safe = redactVoiceCredentialsForLog(frame);
+    assert.equal(JSON.stringify(safe).includes(VOICE_TOKEN), false, 'voice server token leaked into log view');
+    assert.equal(safe.token, '[REDACTED]');
+    assert.equal(safe.endpoint, 'wss://voice.example.org', 'non-secret field preserved');
+    assert.equal(safe.session_id, 'voice-session-1');
+    assert.equal(frame.token, VOICE_TOKEN, 'original frame untouched');
+});
