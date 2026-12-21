@@ -51,34 +51,41 @@ function blockEnd(text, open) {
 
 /** Declaration body of the first exact `selector { ... }` rule. */
 function blockFor(css, selector) {
-    const plain = withoutComments(css);
-    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const re = new RegExp(`(?:^|\\n)\\s*${escaped}\\s*\\{`);
-    const match = re.exec(plain);
-    assert.ok(match, `missing CSS rule: ${selector}`);
-    const open = plain.indexOf('{', match.index + match[0].length - 1);
-    return plain.slice(open + 1, blockEnd(plain, open));
+    const matches = allRules(css).filter((rule) => rule.selector === selector);
+    assert.ok(matches.length > 0, `missing CSS rule: ${selector}`);
+    return matches[0].body;
 }
 
-/** Selector and declaration body of every top-level rule (at-rules included as one rule). */
+/**
+ * Every style rule with its full at-rule context (outermost first).
+ *
+ * The previous walker stopped at an at-rule and returned the whole block as
+ * one pseudo-rule, so a declaration nested in @media was invisible to the
+ * selector filters below. Keeping the stack attributes each rule to every
+ * enclosing at-rule instead.
+ */
 function allRules(css) {
     const plain = withoutComments(css);
     const rules = [];
+    const stack = [];
+    let prelude = '';
     let i = 0;
     while (i < plain.length) {
-        const open = plain.indexOf('{', i);
-        if (open === -1) break;
-        const close = blockEnd(plain, open);
-        rules.push({
-            selector: plain.slice(i, open).trim().replace(/\s+/g, ' '),
-            body: plain.slice(open + 1, close),
-        });
+        const ch = plain[i];
+        if (ch === ';') { prelude = ''; i += 1; continue; }
+        if (ch === '}') { stack.pop(); prelude = ''; i += 1; continue; }
+        if (ch !== '{') { prelude += ch; i += 1; continue; }
+        const selector = prelude.trim().replace(/\s+/g, ' ');
+        prelude = '';
+        if (selector.startsWith('@')) { stack.push(selector); i += 1; continue; }
+        const close = blockEnd(plain, i);
+        rules.push({ selector, body: plain.slice(i + 1, close), atRules: [...stack] });
         i = close + 1;
     }
     return rules;
 }
 
-/** Top-level rules whose selector mentions every needle. */
+/** Rules whose selector mentions every needle, in any at-rule context. */
 function rulesFor(css, ...needles) {
     return allRules(css).filter((rule) => needles.every((needle) => rule.selector.includes(needle)));
 }
@@ -141,16 +148,41 @@ test('the keyboard-open drawer is lifted above the keyboard', () => {
         'the lift belongs to the open drawer, not the off-canvas resting state');
 });
 
+/** Settings rules that read --keyboard-height outside the keyboard-open scope. */
+function unscopedKeyboardConsumers(css) {
+    return allRules(css).filter((rule) =>
+        rule.body.includes('var(--keyboard-height')
+        && rule.selector.includes('settings')
+        && !/body\.settings-page\.mobile-layout\.keyboard-visible/.test(rule.selector));
+}
+
 test('every keyboard-height consumer in the settings rules is keyboard-scoped', () => {
-    for (const rule of allRules(RESPONSIVE)) {
-        if (!rule.body.includes('var(--keyboard-height')) continue;
-        if (!rule.selector.includes('settings')) continue;
-        assert.match(
-            rule.selector,
-            /body\.settings-page\.mobile-layout\.keyboard-visible/,
-            `settings rule may only read --keyboard-height under the keyboard-open scope, got: ${rule.selector}`,
-        );
-    }
+    assert.deepEqual(
+        unscopedKeyboardConsumers(RESPONSIVE).map((rule) => rule.selector),
+        [],
+        'settings rules may only read --keyboard-height under the keyboard-open scope',
+    );
+});
+
+test('the keyboard-consumer scan sees rules nested inside at-rules (self-test)', () => {
+    const synthetic = [
+        '@media (width <= 768px) {',
+        '    body.settings-page.mobile-layout .settings-main {',
+        '        max-height: calc(100dvh - var(--keyboard-height, 0px));',
+        '    }',
+        '}',
+        '@media (width <= 768px) {',
+        '    body.settings-page.mobile-layout.keyboard-visible .settings-main {',
+        '        max-height: calc(100dvh - var(--keyboard-height, 0px));',
+        '    }',
+        '}',
+    ].join('\n');
+    const offenders = unscopedKeyboardConsumers(synthetic);
+    assert.equal(offenders.length, 1,
+        'a media-nested unscoped consumer is scanned, not skipped as opaque at-rule text');
+    assert.match(offenders[0].selector, /\.settings-main/);
+    assert.deepEqual(offenders[0].atRules, ['@media (width <= 768px)'],
+        'the offender keeps the full at-rule context that hid it before');
 });
 
 test('the resting settings geometry is untouched', () => {
