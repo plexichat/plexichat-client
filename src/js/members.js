@@ -50,6 +50,11 @@ import { escapeHtml, escapeAttribute, sanitizeCssColor } from './ui/sanitize.js'
 // focus into it, adds dialog semantics and traps Tab; closeModal restores
 // focus to the member control that opened it instead of dropping it on <body>.
 import { openModal, closeModal } from './ui/modal.js';
+// The tier-limits bubble is a separately rendered (structured HTML) tooltip,
+// but its placement clamp and its Escape / viewport-scroll dismissal are the
+// same behaviour as the shared tooltip in ui/tooltip.js. Reuse those helpers
+// instead of maintaining a second copy here.
+import { createTooltipDismissal, resolveTooltipPosition } from './ui/tooltip.js';
 
 function getSafeRoleColor(color) {
     return typeof color === 'string' && /^#[0-9A-Fa-f]{6}$/.test(color) ? color : '';
@@ -1318,32 +1323,8 @@ function handleMemberRemove(data) {
 
 // ==================== Tier Limits Tooltip ====================
 
-let tierTooltipEscapeAttached = false;
 let tierTooltipBadge = null;
-let tierTooltipScrollAttached = false;
-function onTierTooltipDocumentKeydown(event) {
-    if (event.key === 'Escape') hideTierLimitsTooltip();
-}
-
-// The bubble is position:fixed at coordinates taken once from the badge's
-// rect, so a scroll leaves it pinned over unrelated content (a wheel scroll
-// does not fire mouseleave). Capture on window catches page and nested
-// scrollers alike.
-function onTierTooltipViewportScroll() {
-    hideTierLimitsTooltip();
-}
-
-function listenForTierTooltipScroll() {
-    if (tierTooltipScrollAttached) return;
-    window.addEventListener('scroll', onTierTooltipViewportScroll, { capture: true, passive: true });
-    tierTooltipScrollAttached = true;
-}
-
-function stopListeningForTierTooltipScroll() {
-    if (!tierTooltipScrollAttached) return;
-    window.removeEventListener('scroll', onTierTooltipViewportScroll, { capture: true });
-    tierTooltipScrollAttached = false;
-}
+const tierTooltipDismissal = createTooltipDismissal(() => hideTierLimitsTooltip());
 
 /**
  * Show tooltip with tier limits when hovering over a badge
@@ -1409,7 +1390,7 @@ function showTierLimitsTooltip(event, tierName, tierLimits) {
     `;
     
     document.body.appendChild(tooltip);
-    listenForTierTooltipScroll();
+    tierTooltipDismissal.attach();
 
     // The bubble only exists while it is visible. Wire the trigger link now
     // and drop it on hide so aria-describedby never references a missing node.
@@ -1419,27 +1400,17 @@ function showTierLimitsTooltip(event, tierName, tierLimits) {
         tierTooltipBadge = trigger;
     }
     
-    if (!tierTooltipEscapeAttached) {
-        document.addEventListener('keydown', onTierTooltipDocumentKeydown);
-        tierTooltipEscapeAttached = true;
-    }
-    
-    // Position the tooltip
+    // Position the tooltip below the badge, clamped into the viewport with the
+    // same resolver the shared tooltip uses (10px edge inset here).
     const rect = event.target.getBoundingClientRect();
     const tooltipRect = tooltip.getBoundingClientRect();
-    
-    let left = rect.left + (rect.width / 2) - (tooltipRect.width / 2);
-    let top = rect.bottom + 8;
-    
-    // Keep tooltip within viewport
-    if (left < 10) left = 10;
-    if (left + tooltipRect.width > window.innerWidth - 10) {
-        left = window.innerWidth - tooltipRect.width - 10;
-    }
-    if (top + tooltipRect.height > window.innerHeight - 10) {
-        top = rect.top - tooltipRect.height - 8;
-    }
-    
+    const { left, top } = resolveTooltipPosition(
+        { left: rect.left, top: rect.top, width: rect.width, height: rect.height, bottom: rect.bottom },
+        { width: tooltipRect.width, height: tooltipRect.height },
+        'bottom',
+        { width: window.innerWidth, height: window.innerHeight },
+        10,
+    );
     tooltip.style.left = `${left}px`;
     tooltip.style.top = `${top}px`;
     tooltip.classList.add('visible');
@@ -1449,7 +1420,7 @@ function showTierLimitsTooltip(event, tierName, tierLimits) {
  * Hide the tier limits tooltip
  */
 function hideTierLimitsTooltip() {
-    stopListeningForTierTooltipScroll();
+    tierTooltipDismissal.detach();
     if (tierTooltipBadge) {
         const kept = (tierTooltipBadge.getAttribute('aria-describedby') || '')
             .split(/\s+/)
@@ -1461,10 +1432,6 @@ function hideTierLimitsTooltip() {
     const tooltip = document.getElementById('tier-limits-tooltip');
     if (tooltip) {
         tooltip.remove();
-    }
-    if (tierTooltipEscapeAttached) {
-        document.removeEventListener('keydown', onTierTooltipDocumentKeydown);
-        tierTooltipEscapeAttached = false;
     }
 }
 
