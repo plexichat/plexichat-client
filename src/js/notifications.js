@@ -354,6 +354,23 @@ var NotificationManager = window.NotificationManager || {
         }
     },
     
+    // The bell's dropdown is an absolutely positioned popover under
+    // `.notification-bell` on desktop, but `body.mobile-layout` turns it into
+    // a fixed full-width drawer. It must not stay inside the sticky
+    // `.content-header` there: that header is a stacking context (--z-sticky
+    // plus its backdrop-filter), so the drawer's --z-overlay tier would be
+    // trapped under the bottom nav (--z-nav) no matter what z-index the drawer
+    // declared, and `position: fixed` would be sized against the header
+    // instead of the viewport. Re-home it on <body> while the mobile layout is
+    // active, and put it back under the bell for the anchored desktop popover
+    // before the next reveal.
+    _mountNotificationDropdown(dropdown) {
+        if (!dropdown) return;
+        const bell = document.getElementById('notifications-btn')?.closest('.notification-bell');
+        const host = document.body.classList.contains('mobile-layout') ? document.body : bell;
+        if (host && dropdown.parentElement !== host) host.appendChild(dropdown);
+    },
+
     setupUI() {
         const btn = document.getElementById('notifications-btn');
         const dropdown = document.getElementById('notification-dropdown');
@@ -372,6 +389,7 @@ var NotificationManager = window.NotificationManager || {
 
         btn?.addEventListener('click', async (e) => {
             e.stopPropagation();
+            this._mountNotificationDropdown(dropdown);
             const hidden = dropdown?.classList.toggle('hidden');
             btn.setAttribute('aria-expanded', String(!hidden));
             if (hidden) {
