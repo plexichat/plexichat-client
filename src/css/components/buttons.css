@@ -42,6 +42,19 @@
     outline-offset: -1px;
 }
 
+/* prefers-contrast: more -- opacity attenuation removes the very contrast the
+   user asked for, and a disabled primary button would otherwise keep its
+   accent fill at full strength. Keep the dashed outline as the state cue (a
+   shape, not a colour), drop the fade, and repaint the control with neutral
+   surface/ink tokens so it still reads as disabled while staying legible. */
+@media (prefers-contrast: more) {
+    .btn:disabled {
+        opacity: 1;
+        background: var(--bg-tertiary);
+        color: var(--text-secondary);
+    }
+}
+
 
 /* The chat composer's submit button (`.icon-btn.send-btn`, see app.html) is
    disabled while a send is in flight, but — unlike `.btn` above — it had no
