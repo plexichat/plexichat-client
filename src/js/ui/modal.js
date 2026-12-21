@@ -100,7 +100,15 @@ export function stampModalChrome(modal) {
  */
 function clearRetainedFieldErrors(modal) {
     const errorIds = new Set();
-    modal.querySelectorAll('.error-message[id]').forEach((error) => errorIds.add(error.id));
+    // Register error nodes by contract, not just by the shared class:
+    // flagFieldError() marks whatever node it is given as role=alert, and
+    // dialogs that build their error nodes dynamically (or use a local class
+    // such as .field-error) are not in the markup the first open swept. A
+    // described-by target announced as an alert is field-error state; static
+    // hints carry no alert role and stay untouched.
+    modal
+        .querySelectorAll('.error-message[id], [id][role="alert"]')
+        .forEach((error) => errorIds.add(error.id));
     if (errorIds.size === 0) return;
     modal.querySelectorAll('[aria-invalid="true"], [aria-describedby]').forEach((field) => {
         const describedBy = (field.getAttribute('aria-describedby') || '')
