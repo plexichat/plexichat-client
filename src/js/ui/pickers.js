@@ -732,6 +732,8 @@ export const StickerPicker = {
     /** Per-data-set id index; rebuilt on every render, never shared across swaps. */
     _stickerIndex: null,
     _stickerIndexSource: null,
+    /** Document-level Escape fallback, kept across repeated listener setup. */
+    _onDocumentKeydown: null,
 
     init() {
         this.element = document.getElementById('sticker-picker');
@@ -967,6 +969,16 @@ export const StickerPicker = {
                 }
             }
         }, true);
+
+        // Same non-modal popover contract as the emoji picker above: Tab can
+        // move focus out of the panel, where this.element's keydown handler
+        // never sees Escape. Keep a document-level fallback alive so the open
+        // picker stays dismissible, but gate it on the picker being open and
+        // yield to a modal dialog stacked above it (ui/modal.js owns Escape
+        // there). Storing the bound listener keeps repeated setup calls from
+        // stacking duplicates.
+        this._onDocumentKeydown = this._onDocumentKeydown || ((e) => this._handleDocumentKeydown(e));
+        document.addEventListener('keydown', this._onDocumentKeydown);
     },
 
     show(x, y, callback, serverId = null) {
@@ -1006,6 +1018,27 @@ export const StickerPicker = {
     _focusActiveTab() {
         const tab = this.element?.querySelector?.('.emoji-tab[tabindex="0"]');
         if (tab && typeof tab.focus === 'function') tab.focus();
+    },
+
+    /**
+     * Escape fallback for when focus has left the panel.
+     *
+     * Mirrors EmojiPicker._handleDocumentKeydown(): the panel keydown handler
+     * owns Escape while focus is inside it, this document-level twin covers
+     * the non-modal case after Tab moves focus into the page. It never acts
+     * while the picker is closed, and yields to a modal dialog on top so
+     * unrelated Escape contexts are untouched.
+     */
+    _handleDocumentKeydown(e) {
+        if (!e || e.key !== 'Escape') return;
+        if (!this.element || this.element.classList.contains('hidden')) return;
+        // Focus is still inside the panel: its own handler already ran.
+        if (typeof this.element.contains === 'function' && e.target && this.element.contains(e.target)) return;
+        // A modal dialog on top owns Escape; do not close the picker under it.
+        if (typeof document.querySelector === 'function'
+            && document.querySelector('.modal:not(.hidden), .pcx-dialog')) return;
+        if (typeof e.preventDefault === 'function') e.preventDefault();
+        this.hide();
     },
 
     _restoreFocus() {
