@@ -130,3 +130,72 @@ test('attachFormulaErrorTooltips shows a tooltip only for error cells and can ju
     assert.equal(document.querySelector('.plexisum-formula-error-tooltip'), null, 'no tooltip for healthy cell');
     dispose();
 });
+
+// The formula-error tooltip is position:fixed at coordinates taken once from
+// the cell's rect. Scrolling the grid moves the cell but not the bubble, and a
+// wheel scroll fires no mouseout, so it stayed pinned over unrelated cells
+// until Escape or a pointer move. The shared tooltip (ui/tooltip.js) and the
+// tier-limits tooltip (members.js) carry the same regression tests.
+function errorGrid() {
+    document.body.innerHTML = '';
+    const grid = document.createElement('div');
+    const bad = document.createElement('div');
+    bad.dataset.cell = '0';
+    grid.appendChild(bad);
+    document.body.appendChild(grid);
+    const cells = new Map([[0, { value_type: 'formula', formula: 'A1/B1', computed: { error: '#DIV/0!' } }]]);
+    return { grid, bad, cells };
+}
+
+test('a visible formula error tooltip is dismissed when the grid scrolls', () => {
+    const { grid, bad, cells } = errorGrid();
+    const dispose = attachFormulaErrorTooltips(grid, { cells });
+    hover(bad);
+    assert.ok(document.querySelector('.plexisum-formula-error-tooltip'), 'tooltip shown');
+
+    grid.dispatchEvent(new window.Event('scroll'));
+    assert.equal(document.querySelector('.plexisum-formula-error-tooltip'), null,
+        'scroll removes the stale bubble');
+    dispose();
+});
+
+test('scrolling inside the tooltip scrollport keeps the explanation open', () => {
+    const { grid, bad, cells } = errorGrid();
+    const dispose = attachFormulaErrorTooltips(grid, { cells });
+    hover(bad);
+    const tooltip = document.querySelector('.plexisum-formula-error-tooltip');
+    assert.ok(tooltip);
+
+    tooltip.dispatchEvent(new window.Event('scroll'));
+    assert.equal(document.querySelector('.plexisum-formula-error-tooltip'), tooltip,
+        'reading the scrollable explanation does not dismiss it');
+    dispose();
+});
+
+test('the scroll listener is detached when the tooltip hides', () => {
+    const { grid, bad, cells } = errorGrid();
+    let added = 0;
+    let removed = 0;
+    const add = window.addEventListener.bind(window);
+    const remove = window.removeEventListener.bind(window);
+    window.addEventListener = (type, listener, options) => {
+        if (type === 'scroll') added += 1;
+        return add(type, listener, options);
+    };
+    window.removeEventListener = (type, listener, options) => {
+        if (type === 'scroll') removed += 1;
+        return remove(type, listener, options);
+    };
+
+    try {
+        const dispose = attachFormulaErrorTooltips(grid, { cells });
+        hover(bad);
+        assert.equal(added, 1, 'one capture scroll listener while visible');
+        grid.dispatchEvent(new window.Event('scroll'));
+        assert.equal(removed, 1, 'the scroll listener is removed on dismissal');
+        dispose();
+    } finally {
+        window.addEventListener = add;
+        window.removeEventListener = remove;
+    }
+});

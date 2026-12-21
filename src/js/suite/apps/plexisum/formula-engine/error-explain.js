@@ -427,6 +427,7 @@ export function attachFormulaErrorTooltips(container, { cells, getCell, keyFor, 
     let describedCell = null;
     let describedId = null;
     let docKeydownAttached = false;
+    let scrollDismissAttached = false;
 
     /** Remove the aria-describedby link added for the current tooltip. */
     function unlink() {
@@ -444,7 +445,32 @@ export function attachFormulaErrorTooltips(container, { cells, getCell, keyFor, 
         if (event.key === 'Escape' && tooltip) hide();
     }
 
+    // The bubble is position:fixed at coordinates taken once from the cell's
+    // rect, so scrolling the grid leaves it pinned over unrelated cells (a
+    // wheel scroll fires no mouseout). Capture on window catches page and
+    // nested grid scrollers alike. A scroll inside the tooltip's own
+    // max-height scrollport is the user reading the explanation, not moving
+    // its anchor, so it must not dismiss.
+    function onViewportScroll(event) {
+        if (tooltip && event.target && typeof tooltip.contains === 'function'
+            && tooltip.contains(event.target)) return;
+        hide();
+    }
+
+    function listenForScroll() {
+        if (scrollDismissAttached) return;
+        window.addEventListener('scroll', onViewportScroll, { capture: true, passive: true });
+        scrollDismissAttached = true;
+    }
+
+    function stopListeningForScroll() {
+        if (!scrollDismissAttached) return;
+        window.removeEventListener('scroll', onViewportScroll, { capture: true });
+        scrollDismissAttached = false;
+    }
+
     function hide() {
+        stopListeningForScroll();
         if (docKeydownAttached) {
             document.removeEventListener('keydown', onDocumentKeydown);
             docKeydownAttached = false;
@@ -490,6 +516,7 @@ export function attachFormulaErrorTooltips(container, { cells, getCell, keyFor, 
             },
         });
         document.body.appendChild(tooltip);
+        listenForScroll();
 
         // A screen reader focused on the error cell must hear the explanation,
         // not just see it on hover. Link the role="tooltip" bubble with
