@@ -194,6 +194,19 @@
     height: 10px;
 }
 
+/* Windows High Contrast / `forced-colors: active`: each loading dot is a disc
+   painted only with an author loader background and a border-radius - it has
+   no border, outline or text of its own. forced-colors collapses that fill to
+   the system Canvas colour, so the whole indicator vanishes and a loading
+   state reads as an empty box. Repaint the dots with the CanvasText system ink
+   so they stay visible on the canvas; the bounce animation, sizes and the
+   normal-theme loader palette are untouched. */
+@media (forced-colors: active) {
+    .pcx-dots span {
+        background: CanvasText;
+    }
+}
+
 .pcx-sweep .trail {
     stroke-dasharray: 40 60;
     stroke-dashoffset: 0;
