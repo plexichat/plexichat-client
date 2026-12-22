@@ -1,6 +1,6 @@
 // Voice state and the method groups merged onto VoiceManager by voice.js.
 // Voice UI, recording and participant menus.
-import { inertDialogSiblings } from '../ui/dialog-inert.js';
+import { openModal, closeModal } from '../ui/modal.js';
 import { isEditableTarget } from '../app/shortcut-guard.js';
 import { fetchIceConfig } from './ice-fetch.js';
 import { createVoiceQualityAnnouncer, VOICE_QUALITY_LIVE_REGION_ID } from './media-permission.js';
@@ -43,7 +43,7 @@ _showRecordingConsentModal() {
         modal.className = 'modal recording-consent-modal';
         modal.innerHTML = `
             <div class="modal-overlay"></div>
-            <div class="modal-content modal-content-has-body" role="dialog" aria-modal="true" aria-labelledby="recording-consent-title">
+            <div class="modal-content modal-content-has-body">
                 <div class="modal-header">
                     <h2 id="recording-consent-title"><i class="ph ph-warning"></i> Recording in Progress</h2>
                 </div>
@@ -59,8 +59,17 @@ _showRecordingConsentModal() {
             </div>
         `;
         document.body.appendChild(modal);
-        const restoreInert = inertDialogSiblings(modal);
-        const dismiss = () => { restoreInert(); modal.remove(); };
+        // Consent needs an explicit Yes / No / Leave choice, so the dialog is a
+        // hard stop for Escape -- but it still belongs to the shared modal
+        // stack: openModal() moves focus inside before the page behind it is
+        // inerted, traps Tab, and closeModal() returns focus to the opener.
+        // The hand-rolled inert + remove pair this replaces did none of that.
+        modal.setAttribute('data-persistent', 'true');
+        openModal('recording-consent-modal');
+        const dismiss = () => {
+            closeModal('recording-consent-modal');
+            modal.remove();
+        };
 
         modal.querySelector('#recording-consent-yes').addEventListener('click', () => {
             this._consented = true;
