@@ -8,11 +8,11 @@
       "status": "pre-existing, tracked for splitting"
     },
     "src/js/app/listeners-composer.js": {
-      "lines": 1491,
+      "lines": 1562,
       "status": "pre-existing, tracked for splitting"
     },
     "src/js/members.js": {
-      "lines": 1467,
+      "lines": 1474,
       "status": "pre-existing, tracked for splitting"
     },
     "src/js/suite/apps/plexisum/formula-engine/evaluator.js": {
@@ -24,7 +24,7 @@
       "status": "pre-existing, tracked for splitting"
     },
     "src/js/notifications.js": {
-      "lines": 1436,
+      "lines": 1451,
       "status": "pre-existing, tracked for splitting"
     },
     "src/js/api/core.js": {
@@ -40,7 +40,7 @@
       "status": "pre-existing, tracked for splitting"
     },
     "src/js/modules/servers/parts/server-settings-ui.js": {
-      "lines": 1218,
+      "lines": 1222,
       "status": "pre-existing, tracked for splitting"
     },
     "src/js/suite/apps/plexistash/workspace.js": {

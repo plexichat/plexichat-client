@@ -309,7 +309,7 @@ function createRoleModal() {
                 showRoleError('Role name is required');
                 // Send the user to the field they must fix; a disabled name
                 // (the default @everyone role) cannot take focus.
-                if (!nameInput.disabled) nameInput.focus();
+                if (!nameInput.disabled && typeof nameInput.focus === 'function') nameInput.focus();
                 return;
             }
         }
