@@ -16,8 +16,16 @@
     margin-bottom: var(--space-sm);
 }
 
-.settings-card p {
+/* The help badge is a <p> too, but it is a control with its own themed
+   fill/ink pair (settings.css `.setting-tooltip`). This generic rule is more
+   specific (0,1,1 vs 0,1,0), so it repainted the badge glyph with
+   --text-secondary over the --text-muted fill -- 1.53:1 in the light theme.
+   Leave the badge's own colours alone; the margin still applies. */
+.settings-card p:not(.setting-tooltip) {
     color: var(--text-secondary);
+}
+
+.settings-card p {
     margin-bottom: var(--space-md);
 }
 
