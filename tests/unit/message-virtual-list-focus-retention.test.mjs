@@ -98,7 +98,7 @@ test('a repaint that rebuilds the focused row hands focus to the rebuilt row', (
         Object.assign({ estimate: ESTIMATE, buffer: 5 }, options));
 
     const rebuilt = list.querySelector('[data-message-id="m-10"]');
-    assert.notEqual(rebuilt, row, 'premise: the focused row was rebuilt');
+    assert.equal(rebuilt !== row, true, 'premise: the focused row was rebuilt');
     assert.equal(document.activeElement === rebuilt, true,
         'focus follows the message into its rebuilt row instead of <body>');
 });
