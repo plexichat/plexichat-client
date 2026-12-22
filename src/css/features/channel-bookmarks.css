@@ -84,12 +84,21 @@
 }
 
 /* The remove affordance stays out of the way until the row is hovered or
-   keyboard-focused, but it is always in the tab order and announced. */
+   keyboard-focused, but it is always in the tab order and announced.
+
+   WCAG 2.5.8: the icon-only remove control was sized only by its ~14px
+   glyph plus the 2px/4px padding, so roughly 22px wide. The surrounding
+   row is itself a pointer target, so the spacing exception cannot apply.
+   Grow the invisible hit box to 24x24 with the existing --space-6 token;
+   the transparent fill, borderless chrome, muted ink and padding rhythm
+   are unchanged, so the resting appearance of the row is identical. */
 .channel-shortcut-remove {
     flex-shrink: 0;
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    min-width: var(--space-6);
+    min-height: var(--space-6);
     padding: 2px 4px;
     border: 0;
     border-radius: var(--radius-sm);
