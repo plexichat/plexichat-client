@@ -314,6 +314,12 @@ body.settings-page.mobile-layout #applications-list .application-actions {
   color: var(--text-muted);
 }
 
+/* Artifact settings selects were written against the old dark-only palette
+   (#111827 fill, #374151 edge, #e6e6e6 ink): in the light theme they painted
+   black controls on the white settings panel while every sibling field stayed
+   light. Use the same field tokens as `.form-group` selects so they follow the
+   active theme; --text-muted is the edge token that clears 3:1 (SC 1.4.11)
+   against the fill in every theme. */
 #plexiscribe-section select,
 #plexiscript-section select,
 #whiteboard-section select,
@@ -321,10 +327,10 @@ body.settings-page.mobile-layout #applications-list .application-actions {
 #plexistash-section select {
   width: 100%;
   padding: 6px 10px;
-  border: 1px solid #374151;
+  border: 1px solid var(--text-muted);
   border-radius: 4px;
-  background: #111827;
-  color: #e6e6e6;
+  background: var(--bg-primary);
+  color: var(--text-primary);
   font-size: 0.8125rem;
 }
 

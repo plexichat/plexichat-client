@@ -65,9 +65,26 @@ test('the shared full-width themed select rule covers every artifact section', (
         );
     }
     assert.match(selectRule.block, /width:\s*100%\s*;/, 'select width must stay full');
-    assert.match(selectRule.block, /border:\s*1px solid #374151\s*;/, 'themed border must stay');
-    assert.match(selectRule.block, /background:\s*#111827\s*;/, 'themed background must stay');
-    assert.match(selectRule.block, /color:\s*#e6e6e6\s*;/, 'themed ink must stay');
+    assert.match(
+        selectRule.block,
+        /border:\s*1px solid var\(--text-muted\)\s*;/,
+        'the edge must use the theme-aware field border token',
+    );
+    assert.match(
+        selectRule.block,
+        /background:\s*var\(--bg-primary\)\s*;/,
+        'the fill must follow the active theme surface token',
+    );
+    assert.match(
+        selectRule.block,
+        /color:\s*var\(--text-primary\)\s*;/,
+        'the ink must follow the active theme text token',
+    );
+    assert.doesNotMatch(
+        selectRule.block,
+        /#[0-9a-f]{3,8}\b/i,
+        'no hardcoded dark-only palette may survive in the shared select rule',
+    );
 });
 
 test('block labels and field spacing cover every artifact section', () => {
