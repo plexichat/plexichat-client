@@ -28,20 +28,28 @@ export function inertDialogSiblings(element, marker = DIALOG_INERT_MARKER) {
     const changed = [];
     for (const sibling of Array.from(parent.children)) {
         if (sibling === element || sibling.hasAttribute(marker)) continue;
+        // Remember what was already there. A lower layer (the shared modal
+        // stack, or another dialog) may own the same protections, so restoring
+        // must not hand the page back to the user while that layer is open.
+        changed.push({
+            sibling,
+            wasInert: sibling.hasAttribute('inert'),
+            priorAriaHidden: sibling.getAttribute('aria-hidden'),
+        });
         sibling.setAttribute(marker, '');
         sibling.setAttribute('inert', '');
         sibling.setAttribute('aria-hidden', 'true');
-        changed.push(sibling);
     }
     let restored = false;
     return () => {
         if (restored) return;
         restored = true;
-        for (const sibling of changed) {
+        for (const { sibling, wasInert, priorAriaHidden } of changed) {
             if (!sibling.hasAttribute(marker)) continue;
             sibling.removeAttribute(marker);
-            sibling.removeAttribute('inert');
-            sibling.removeAttribute('aria-hidden');
+            if (!wasInert) sibling.removeAttribute('inert');
+            if (priorAriaHidden === null) sibling.removeAttribute('aria-hidden');
+            else sibling.setAttribute('aria-hidden', priorAriaHidden);
         }
     };
 }
