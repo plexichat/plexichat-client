@@ -156,6 +156,12 @@ export function showSuiteShell() {
     shell.setAttribute('aria-hidden', 'false');
     chat?.classList.add('hidden');
     chat?.setAttribute('aria-hidden', 'true');
+    // The visible view owns the document's single main landmark and the skip
+    // link target: chat is hidden behind the suite shell, so point the skip
+    // link at the suite view's main landmark instead of the hidden chat main.
+    if (chat) {
+        document.querySelector('.skip-link')?.setAttribute('href', '#plexisuite-shell');
+    }
     launcherButton?.setAttribute('aria-expanded', 'true');
 }
 
@@ -284,6 +290,9 @@ export function closeSuiteShell(updateLocation = true) {
     shell?.setAttribute('aria-hidden', 'true');
     chat?.classList.remove('hidden');
     chat?.setAttribute('aria-hidden', 'false');
+    if (chat) {
+        document.querySelector('.skip-link')?.setAttribute('href', '#main-content');
+    }
     launcherButton?.setAttribute('aria-expanded', 'false');
     state.activeAppId = null;
     restoreChatContext(route);
