@@ -750,6 +750,13 @@ body.compact-mode .message-avatar {
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   overflow-x: auto;
+
+  /* Code reads in logical order. Without this the block inherits the page
+     direction, and under dir=rtl the bidi algorithm reverses the whole line:
+     `let s = "مرحبا (test)";` renders as `;")test( ابحرم" = let s` -- the
+     trailing semicolon jumps to the left edge and the quotes swap sides.
+     RTL runs inside a line still keep their own right-to-left order. */
+  direction: ltr;
 }
 
 .md-code-block code {
