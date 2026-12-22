@@ -60,6 +60,18 @@
     color: var(--text-muted);
 }
 
+/* The failed-load line keeps the retry action beside its message instead of
+   letting the button wrap onto its own line. */
+.search-modal-content .saved-searches-empty-error {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+}
+
+.search-modal-content .saved-searches-empty-error p {
+    margin: 0;
+}
+
 .search-modal-content .saved-search-item {
     display: inline-flex;
     align-items: stretch;

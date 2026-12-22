@@ -346,13 +346,22 @@ export function installMessageSearchUi(api) {
                 // a load for a different account must drop the previous
                 // account's entries before it awaits.
                 let savedSearchOwner = null;
+                // The tray's list request is async. Until it settles the tray
+                // must not claim "No saved searches yet." -- and a failed
+                // request must never claim it either. That false empty line
+                // reads as "this account has none" while the real answer is
+                // still unknown, the same failure/emptiness conflation the
+                // other list surfaces avoid. 'idle' exists only before the
+                // first request, which starts on the same tick as creation.
+                let savedSearchLoadState = 'idle';
                 const savedSearchListEl = modal.querySelector('#saved-searches-list');
                 const savedSearchStatusEl = modal.querySelector('#saved-searches-status');
                 const saveSearchBtn = modal.querySelector('#search-save');
                 // Localizable copy for this surface (same convention as
                 // SEARCH_ERROR_MESSAGE above).
                 const SAVED_SEARCH_COPY = {
-                    empty: 'No saved searches yet.',
+                    loading: 'Loading saved searches…',
+                    empty: 'No saved searches yet. Run a search, then use Save search to keep it here.',
                     loadError: 'Could not load saved searches.',
                     saveError: 'Could not save this search.',
                     deleteError: 'Could not delete that saved search.',
@@ -393,10 +402,38 @@ export function installMessageSearchUi(api) {
                         ? '.saved-search-delete'
                         : '.saved-search-run';
                     if (savedSearchItems.length === 0) {
-                        setSafeInnerHtml(
-                            savedSearchListEl,
-                            `<p class="saved-searches-empty">${escapeHtml(SAVED_SEARCH_COPY.empty)}</p>`,
-                        );
+                        if (savedSearchLoadState === 'error') {
+                            // A failed load is not an empty account: name the
+                            // failure and keep a way back instead of the
+                            // misleading empty line.
+                            setSafeInnerHtml(
+                                savedSearchListEl,
+                                `<div class="saved-searches-empty saved-searches-empty-error"><p>${escapeHtml(SAVED_SEARCH_COPY.loadError)}</p><button type="button" class="btn btn-secondary btn-sm saved-searches-retry" aria-label="Retry loading saved searches">Retry</button></div>`,
+                            );
+                            savedSearchListEl.querySelector('.saved-searches-retry')?.addEventListener('click', () => {
+                                // The retry button is replaced by the next
+                                // render, so park focus on whatever survives:
+                                // a loaded entry, a fresh retry, or the input.
+                                void loadSavedSearches().then(() => {
+                                    const next = savedSearchListEl.querySelector('.saved-search-run')
+                                        || savedSearchListEl.querySelector('.saved-searches-retry')
+                                        || (saveSearchBtn && !saveSearchBtn.hidden ? saveSearchBtn : input);
+                                    next?.focus?.();
+                                });
+                            });
+                        } else if (savedSearchLoadState === 'ready') {
+                            setSafeInnerHtml(
+                                savedSearchListEl,
+                                `<p class="saved-searches-empty">${escapeHtml(SAVED_SEARCH_COPY.empty)}</p>`,
+                            );
+                        } else {
+                            // idle/loading: honest placeholder, never painted
+                            // as a settled result.
+                            setSafeInnerHtml(
+                                savedSearchListEl,
+                                `<p class="saved-searches-empty saved-searches-loading" aria-busy="true">${escapeHtml(SAVED_SEARCH_COPY.loading)}</p>`,
+                            );
+                        }
                     } else {
                         setSafeInnerHtml(savedSearchListEl, savedSearchItems.map((item) => {
                             const id = escapeAttribute(String(item.id ?? ''));
@@ -426,10 +463,12 @@ export function installMessageSearchUi(api) {
                     if (!api || typeof api.listSavedSearches !== 'function') {
                         savedSearchItems = [];
                         savedSearchOwner = account;
+                        savedSearchLoadState = 'ready';
                         renderSavedSearches();
                         return;
                     }
                     const token = ++savedSearchLoadToken;
+                    savedSearchLoadState = 'loading';
                     // Same-tab account switch: the tray still holds the
                     // previous account's rows until the new list lands, so
                     // they stay visible, runnable and deletable in the
@@ -441,6 +480,10 @@ export function installMessageSearchUi(api) {
                         savedSearchItems = [];
                         savedSearchOwner = null;
                         renderSavedSearches();
+                    } else if (savedSearchItems.length === 0) {
+                        // Nothing to preserve: swap the empty line for the
+                        // loading one (a rows-bearing reload stays untouched).
+                        renderSavedSearches();
                     }
                     try {
                         const result = await api.listSavedSearches();
@@ -448,15 +491,28 @@ export function installMessageSearchUi(api) {
                         // never paint the previous account's entries.
                         if (token !== savedSearchLoadToken || account !== searchAccount()) return;
                         if (result?.error) {
+                            savedSearchLoadState = 'error';
+                            renderSavedSearches();
                             setSavedSearchStatus(SAVED_SEARCH_COPY.loadError);
                             return;
                         }
                         const rows = result?.saved_searches;
                         savedSearchItems = Array.isArray(rows) ? rows : [];
                         savedSearchOwner = account;
+                        savedSearchLoadState = 'ready';
                         renderSavedSearches();
+                        // Announce the settled empty state once through the
+                        // tray's polite status region; a populated tray clears
+                        // that copy so it cannot linger after rows arrive.
+                        if (savedSearchItems.length === 0) {
+                            setSavedSearchStatus(SAVED_SEARCH_COPY.empty);
+                        } else if (savedSearchStatusEl?.textContent === SAVED_SEARCH_COPY.empty) {
+                            setSavedSearchStatus('');
+                        }
                     } catch {
                         if (token === savedSearchLoadToken) {
+                            savedSearchLoadState = 'error';
+                            renderSavedSearches();
                             setSavedSearchStatus(SAVED_SEARCH_COPY.loadError);
                         }
                     }
