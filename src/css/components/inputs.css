@@ -461,6 +461,37 @@ textarea:read-only {
     accent-color: var(--accent);
 }
 
+/* ==================== Checkbox Row ====================
+   The read-receipts choice in the Create Channel modal is authored as
+   `label.checkbox-row` around its native checkbox, but no rule ever matched
+   that class. The generic `.form-group input` text-field chrome then forced
+   the box to `width: 100%` while the UA kept it 13px tall: the checkbox
+   stretched across the whole row (860px in Chromium), missed the 24x24
+   target-size floor, and the label text wrapped onto the line below it.
+   `.form-group label` also painted the row as a section label (block,
+   semibold, secondary ink, 6px bottom margin) instead of a clickable choice.
+   Mirror the `.checkbox-group` treatment: one flex row with a fixed 24x24
+   accent box. `label.checkbox-row` ties the section-label specificity and
+   wins on source order; the input rule outranks the generic form-group rule. */
+label.checkbox-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    margin-bottom: 0;
+    font-weight: var(--weight-normal);
+    color: var(--text-primary);
+    cursor: pointer;
+}
+
+.checkbox-row input[type="checkbox"] {
+    width: 24px;
+    height: 24px;
+    min-width: 24px;
+    min-height: 24px;
+    flex-shrink: 0;
+    accent-color: var(--accent);
+}
+
 /* ==================== Color Input ==================== */
 input[type="color"] {
     width: 60px;
