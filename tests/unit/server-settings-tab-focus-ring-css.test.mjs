@@ -99,8 +99,8 @@ test('the inset ring avoids the 2px-packed active sibling painting over an outwa
     assert.equal(/box-shadow:\s*inset 0 0 0 2px/.test(active), false,
         'the resting active tab carries no focus ring to clobber');
     const activeFocus = blockFor(css, '.server-settings-nav .settings-tab.active:focus-visible');
-    assert.match(activeFocus, /box-shadow:\s*inset 3px 0 0 currentcolor, inset 0 0 0 2px var\(--ring, var\(--accent\)\)\s*;/,
-        'the active tab keeps its inset left bar, listed first, under the ring');
+    assert.match(activeFocus, /box-shadow:\s*inset 3px 0 0 currentcolor, inset 0 0 0 2px var\(--color-primary-contrast\)\s*;/,
+        'the active tab keeps its inset left bar, listed first, under the on-accent ring');
 });
 
 test('the focus rule follows .active so the ring beats the active inset shadow', () => {

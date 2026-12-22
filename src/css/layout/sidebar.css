@@ -877,14 +877,22 @@
    arm. This is the rail sibling of the PlexiStash view-item fix
    (994fd4a0): the same 2px --ring marker as an inset shadow inside the
    tab. The active tab's inset left bar is restated first in its
-   `:focus-visible` rule so the ring does not clobber the selection cue. */
+   `:focus-visible` rule so the ring does not clobber the selection cue.
+   On the active tab the ring must not be --ring: --ring aliases --accent in
+   every dark theme, and the active tab's fill *is* --accent, so the marker
+   painted in the same colour as the surface it sits on (1.00:1 in dark,
+   midnight, abyss, forest, ocean, sunset and nord; only the light theme's
+   deepened --accent-ink ring was visible). Use the on-accent ink the label
+   already consumes -- it is the AA contrast pair for this fill in every
+   theme -- so keyboard focus stays perceivable on the selected tab, which
+   is the roving tabindex's only Tab stop. */
 .server-settings-nav .settings-tab:focus-visible {
     outline: none;
     box-shadow: inset 0 0 0 2px var(--ring, var(--accent));
 }
 
 .server-settings-nav .settings-tab.active:focus-visible {
-    box-shadow: inset 3px 0 0 currentcolor, inset 0 0 0 2px var(--ring, var(--accent));
+    box-shadow: inset 3px 0 0 currentcolor, inset 0 0 0 2px var(--color-primary-contrast);
 }
 
 .server-settings-nav .settings-divider {
