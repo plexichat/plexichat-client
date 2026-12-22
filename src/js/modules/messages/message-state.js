@@ -344,6 +344,16 @@ window.MessageState = window.MessageState || (function() {
             // will own the list; older loads never reach this point late.
             this._captureActiveScroll(scopeAtStart);
             const scrollTarget = this._scrollTargetFor(scopeAtStart, cid);
+            // The first paint of this load can mount the virtual window
+            // directly at the restore target. Without it the window is built
+            // from the outgoing channel's offset and rebuilt once the restore
+            // scroll lands, doubling the row work on every distant switch.
+            let restoreTargetPending = true;
+            const paint = (force) => {
+                const target = restoreTargetPending ? scrollTarget : undefined;
+                restoreTargetPending = false;
+                renderCallback(cid, force, target);
+            };
             const applyScroll = () => {
                 // Claim the list only now that this load actually paints, and
                 // remember which offset the queued restore is about to
@@ -366,7 +376,7 @@ window.MessageState = window.MessageState || (function() {
             const list = (typeof document !== 'undefined') && document.getElementById('messages-list');
             if ((AppState.messages[cid] || []).length > 0) {
                 if (isCurrent()) {
-                    renderCallback(cid);
+                    paint(false);
                     this._setupScrollBack(cid);
                     applyScroll();
                 }
@@ -389,7 +399,7 @@ window.MessageState = window.MessageState || (function() {
                     if (cached.length > 0) {
                         AppState.messages[cid] = cached;
                         if (isCurrent()) {
-                            renderCallback(cid);
+                            paint(false);
                             this._setupScrollBack(cid);
                             applyScroll();
                         }
@@ -435,7 +445,7 @@ window.MessageState = window.MessageState || (function() {
                 return;
             }
 
-            renderCallback(cid, true);
+            paint(true);
             applyScroll();
             this._setupScrollBack(cid);
         },

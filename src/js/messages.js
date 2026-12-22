@@ -85,7 +85,12 @@ import { stampCompactGroupLastRow } from './modules/messages/message-grouping.js
     // Core Message Loading Bridge
     window.loadMessages = (channelId) => state.loadMessages(
         channelId, 
-        (id, force) => ui.renderMessages(id, { setupMessageEventHandlers: window.setupMessageEventHandlers }, force),
+        (id, force, restoreTarget) => ui.renderMessages(
+            id,
+            { setupMessageEventHandlers: window.setupMessageEventHandlers },
+            force,
+            restoreTarget,
+        ),
         (force) => scroller.scrollToBottom(force)
     );
 
