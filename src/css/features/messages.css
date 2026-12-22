@@ -687,6 +687,18 @@ body.compact-mode .message-avatar {
   animation: messageHighlight 2.5s ease-out;
 }
 
+/* Reduced motion: the accent flash is the only cue marking the message a
+   jump landed on, and the global clamp in base/reset.css reduces it to
+   0.01ms -- i.e. nothing. Keep a static accent background for the same 2.5s
+   window instead; ui/markdown.js drops the class when the cue ends. Paint
+   only: no layout, ink or focus change. */
+@media (prefers-reduced-motion: reduce) {
+  .message.highlight {
+    animation: none;
+    background-color: rgb(var(--accent-rgb), 0.3);
+  }
+}
+
 /* Rendered markdown inside message text */
 .message-text h1, .message-text h2, .message-text h3,
 .message-text h4, .message-text h5, .message-text h6 {
