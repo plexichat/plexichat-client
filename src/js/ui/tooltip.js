@@ -236,6 +236,33 @@ export function attachTooltip(target, text, options = {}) {
     let visible = false;
     const dismissal = createTooltipDismissal(() => hide());
 
+    // The bubble is positioned once from its trigger's rect. A re-render can
+    // remove the trigger without firing mouseleave or blur, which used to
+    // leave the bubble pinned over unrelated content until a scroll or
+    // Escape. Watch the document only while the bubble can be on screen:
+    // armed before the hover delay (so a pending show is cancelled too), and
+    // disconnected by hide() / cleanup so nothing leaks.
+    let removalObserver = null;
+    function watchTriggerRemoval() {
+        if (removalObserver) return;
+        // `window` is not always the global object in tests, so prefer the
+        // constructor reachable from it and fall back to the bare global.
+        const Observer = window.MutationObserver ||
+            (typeof MutationObserver === 'function' ? MutationObserver : null);
+        const root = document.documentElement;
+        if (!Observer || !root) return;
+        removalObserver = new Observer(() => {
+            if (!target.isConnected) hide();
+        });
+        removalObserver.observe(root, { childList: true, subtree: true });
+    }
+
+    function stopWatchingTriggerRemoval() {
+        if (!removalObserver) return;
+        removalObserver.disconnect();
+        removalObserver = null;
+    }
+
     function position() {
         if (typeof target.getBoundingClientRect !== 'function') return;
         const rect = target.getBoundingClientRect();
@@ -263,9 +290,10 @@ export function attachTooltip(target, text, options = {}) {
     function show() {
         if (timer !== null) { clearTimeout(timer); timer = null; }
         if (visible) return;
-        // Scroll is armed before the hover delay so a pending show is
-        // cancelled instead of opening at pre-scroll coordinates.
+        // Scroll and trigger removal are armed before the hover delay so a
+        // pending show is cancelled instead of opening at stale coordinates.
         dismissal.attachScroll();
+        watchTriggerRemoval();
         timer = setTimeout(() => {
             timer = null;
             visible = true;
@@ -277,6 +305,7 @@ export function attachTooltip(target, text, options = {}) {
 
     function hide() {
         if (timer !== null) { clearTimeout(timer); timer = null; }
+        stopWatchingTriggerRemoval();
         dismissal.detach();
         if (!visible) return;
         visible = false;
@@ -301,6 +330,7 @@ export function attachTooltip(target, text, options = {}) {
         if (cleaned) return;
         cleaned = true;
         if (timer !== null) clearTimeout(timer);
+        stopWatchingTriggerRemoval();
         dismissal.detach();
         target.removeEventListener('mouseenter', show);
         target.removeEventListener('focus', show);
