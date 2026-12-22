@@ -261,6 +261,29 @@ body.hide-timestamps:not(.mobile-layout) .message:focus-visible .message-hover-t
   cursor: default;
 }
 
+/* Windows High Contrast / `forced-colors: active`: every tick state is
+   distinguished only by an author ink token, and delivered and read share the
+   same double-check glyph. forced-colors collapses those inks to CanvasText,
+   so delivered and read render as the exact same tick (Chromium forced-colors
+   emulation produced identical pixels) even though read is the button that
+   opens the readers list. Remap the three states to distinct system inks -
+   GrayText for the de-emphasised sent tick, CanvasText for delivered, and
+   Highlight for the read receipt - matching the sibling presence/status
+   remaps. Normal theming is untouched. */
+@media (forced-colors: active) {
+  .status-icon.sent {
+    color: GrayText;
+  }
+
+  .status-icon.delivered {
+    color: CanvasText;
+  }
+
+  .status-icon.read {
+    color: Highlight;
+  }
+}
+
 /* Readers Modal Styles */
 .readers-modal .modal-content {
     max-width: 350px;
