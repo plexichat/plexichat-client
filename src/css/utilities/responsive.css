@@ -749,6 +749,14 @@ body.settings-page.mobile-layout .settings-main {
     overflow-y: auto;
     width: 100%;
     contain: layout paint;
+
+    /* The mobile header above is `position: sticky; top: 0` inside this
+       scrollport, so a control the browser scrolls into view on Tab lands
+       flush against the top edge and is painted over by the header band
+       (WCAG 2.4.11 Focus Not Obscured). Reserve exactly that band for
+       focus-driven scrolling: the 24px menu control plus both --space-md
+       paddings and the 1px bottom border. */
+    scroll-padding-top: calc(var(--space-6) + 2 * var(--space-md) + 1px);
 }
 
 body.settings-page.mobile-layout .settings-section {
