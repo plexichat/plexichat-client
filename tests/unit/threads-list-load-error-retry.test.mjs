@@ -124,7 +124,7 @@ test('Retry re-runs the request in place and renders the rows on success', async
     assert.equal(calls, 2, 'Retry issued exactly one new request');
     assert.match(list().textContent, /Loaded thread/);
     assert.equal(list().querySelector('.threads-list-retry'), null, 'the error row is gone after success');
-    assert.equal(document.activeElement, list(), 'focus is parked on the surviving list region');
+    assert.equal(document.activeElement === list(), true, 'focus is parked on the surviving list region');
 });
 
 test('a Retry that fails again keeps a focused Retry control', async () => {
@@ -139,7 +139,7 @@ test('a Retry that fails again keeps a focused Retry control', async () => {
     const secondRetry = list().querySelector('.threads-list-retry');
     assert.ok(secondRetry, 'the retryable row survives a repeated failure');
     assert.equal(calls, 2);
-    assert.equal(document.activeElement, secondRetry, 'focus follows the re-rendered Retry control');
+    assert.equal(document.activeElement === secondRetry, true, 'focus follows the re-rendered Retry control');
 });
 
 test('a settled empty load is the only path that says there are no threads', async () => {

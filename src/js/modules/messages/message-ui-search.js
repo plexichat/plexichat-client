@@ -55,11 +55,11 @@ function renderSearchEmptyState(container) {
     const filtered = SEARCH_FILTER_TOKEN.test(query);
     const message = filtered
         ? 'No messages match these filters.'
-        : `No messages found for “${escapeHtml(query)}”.`;
+        : `No messages found for “${query}”.`;
     const hint = filtered
         ? 'Remove a filter (from:, in:, has:, before:) or widen the scope.'
         : 'Try a shorter phrase or a wider scope.';
-    container.innerHTML = `<div class="empty-state search-empty-state"><p>${message}</p><p class="search-empty-hint">${hint}</p><button type="button" class="btn btn-secondary btn-sm" data-search-empty-clear>Clear search</button></div>`;
+    container.innerHTML = `<div class="empty-state search-empty-state"><p>${escapeHtml(message)}</p><p class="search-empty-hint">${escapeHtml(hint)}</p><button type="button" class="btn btn-secondary btn-sm" data-search-empty-clear>Clear search</button></div>`;
     container.querySelector('[data-search-empty-clear]')?.addEventListener('click', () => {
         if (input) input.value = '';
         const clearBtn = document.getElementById("search-clear");

@@ -14,12 +14,12 @@ const reports = fs.readFileSync(
 // a TypeError, leaving the list stale and the filter unresponsive. The handler
 // now answers the error first, the way the opening fetch already did.
 
-/** The body of the audit-log filter's change handler. */
+/** The body of the audit-log reload helper the change handler calls. */
 function changeHandler() {
-  const start = reports.indexOf("filter.addEventListener('change'");
-  assert.ok(start !== -1, 'the audit-log filter change handler is present');
-  const end = reports.indexOf('});', start);
-  assert.ok(end !== -1, 'the change handler has a body');
+  const start = reports.indexOf('const reloadAuditLogs = async () => {');
+  assert.ok(start !== -1, 'the audit-log reload helper is present');
+  const end = reports.indexOf('\n        };', start);
+  assert.ok(end !== -1, 'the reload helper has a body');
   return reports.slice(start, end);
 }
 
