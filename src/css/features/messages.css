@@ -933,8 +933,17 @@ body.compact-mode .message-avatar {
 }
 
 /* ==================== Stickers ==================== */
+
+/* Stickers are square and capped at 160px. The wrapper used to carry only
+   max-width/max-height, so it reserved nothing until the lazy image landed:
+   the row grew by the painted sticker (+130px at every viewport), and a
+   portrait image painted past the cap because max-height:100% resolved
+   against an auto-height wrapper. Reserve the square cap up front; the image
+   fills that frame and is contained, so non-square art cannot outgrow it. */
 .message-sticker {
+  width: 100%;
   max-width: 160px;
+  aspect-ratio: 1 / 1;
   max-height: 160px;
   margin-top: 8px;
   cursor: pointer;
@@ -946,6 +955,8 @@ body.compact-mode .message-avatar {
 }
 
 .message-sticker img {
+  width: 100%;
+  height: 100%;
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
@@ -1084,7 +1095,7 @@ body.compact-mode .message-avatar {
 /* Media attachment cards get a definite width. The preview frame below sizes
    itself to the card, and a `fit-content` card would otherwise keep being
    sized by the media's intrinsic dimensions -- the source of the CLS this
-   frame exists to remove. Inline image embeds keep their natural size. */
+   frame exists to remove. Inline image embeds reserve their own frame below. */
 .attachment-image:not(.inline-image),
 .attachment-video {
   width: 400px;
@@ -1176,6 +1187,30 @@ body.compact-mode .message-avatar {
    override it at narrow widths (a 230px-wide 16:9 video frame is 129px tall). */
 .attachment-image:not(.inline-image) .attachment-preview.loading,
 .attachment-video .attachment-preview.loading {
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Inline image URLs carry no metadata before their bytes arrive -- the
+   parser only has the URL, so the renderer cannot stamp width/height
+   attributes -- yet the 200x150 loading chip grew to the intrinsic box when
+   the image landed (the row grew +160.5 landscape / +200 portrait at 900px),
+   pushing every later message down. Give the inline card the same definite
+   width as a media attachment and reserve the 4:3 frame the chip already
+   implies; the 350px max-height stays as the bound and object-fit: contain
+   keeps portrait media fully visible inside the reserved frame. */
+.inline-image {
+  width: 400px;
+  max-width: 100%;
+}
+
+.inline-image .attachment-preview {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  max-height: 350px;
+}
+
+.inline-image .attachment-preview.loading {
   min-width: 0;
   min-height: 0;
 }
