@@ -305,7 +305,13 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    max-width: 160px;
+
+    /* Take the header's spare room and shrink below min-content, so the
+       ellipsis only engages when the title genuinely cannot fit. A fixed
+       160px cap clipped "Direct Messages" once WCAG 1.4.12 text spacing
+       widened it. */
+    flex: 1;
+    min-width: 0;
 }
 
 /* Channel header dropdown button */

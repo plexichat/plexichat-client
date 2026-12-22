@@ -54,7 +54,11 @@
     flex-direction: column;
     gap: var(--space-sm);
     padding: var(--space-md) var(--space-sm);
-    border-right: 1px solid var(--border);
+
+    /* Inline end, not physical right: under dir=rtl the rail sits on the
+       right of the frame, so the divider between it and the stage must flip
+       with it. */
+    border-inline-end: 1px solid var(--border);
 
     /* The primary rail carries navigation ink/controls over a 92% glass
        wash. Keep an opaque token fill first; the translucent declaration
@@ -127,7 +131,7 @@
     font: inherit;
     font-size: 0.925rem;
     font-weight: 500;
-    text-align: left;
+    text-align: start;
     text-decoration: none;
     cursor: pointer;
     transition:
@@ -151,9 +155,15 @@
 
     /* WCAG 1.4.1: fill + ink were the only normal-theme differences from any
        sibling rail item (the base rule sets `border: none`). Pin a 3px inset
-       left bar so the current app is marked by a persistent shape, not hue.
-       The forced-colors block below keeps its own CanvasText edge. */
+       inline-start bar so the current app is marked by a persistent shape, not
+       hue. The forced-colors block below keeps its own CanvasText edge. */
     box-shadow: inset 3px 0 0 var(--accent-ink);
+}
+
+/* The inset bar above has no logical form: mirror it to the other edge when
+   the writing direction flips (the rail is then on the right). */
+[dir="rtl"] .suite-rail-item.active {
+    box-shadow: inset -3px 0 0 var(--accent-ink);
 }
 
 /* Windows High Contrast / `forced-colors: active`: the active rail item is
@@ -247,7 +257,7 @@
 }
 
 .suite-topbar-actions {
-    margin-left: auto;
+    margin-inline-start: auto;
     display: flex;
     align-items: center;
     gap: var(--space-md);
@@ -375,9 +385,9 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 0 16px 0 4px;
-    margin-right: 4px;
-    border-right: 1px solid var(--border);
+    padding-inline: 4px 16px;
+    margin-inline-end: 4px;
+    border-inline-end: 1px solid var(--border);
     color: var(--text-primary);
     font-size: 0.9rem;
     font-weight: 600;
@@ -395,15 +405,15 @@
     justify-content: center;
     gap: 3px;
     padding: 0 14px;
-    border-right: 1px solid var(--border);
+    border-inline-end: 1px solid var(--border);
 }
 
 .suite-ribbon-group:last-child {
-    border-right: 0;
+    border-inline-end: 0;
 }
 
 .suite-ribbon-group-right {
-    margin-left: auto;
+    margin-inline-start: auto;
 }
 
 .suite-ribbon-label {
@@ -480,7 +490,7 @@
 .suite-settings-menu {
     position: absolute;
     top: calc(100% + 6px);
-    right: 0;
+    inset-inline-end: 0;
 
     /* The ribbon menu shares the root stacking context with the suite app
        panels (.plexistash-panel at --z-overlay, .plexisum-panel at --z-modal).
@@ -489,9 +499,10 @@
        levels while staying below tooltips and toasts. */
     z-index: var(--z-context-menu);
 
-    /* Right-anchored at `right: 0` with a 210px min-width and no left edge;
-       the mobile header can put its right edge near the viewport edge, so a
-       narrow viewport pushes the dropdown left edge off-screen. The bare
+    /* Anchored to the trigger's inline end (`inset-inline-end: 0`) with a
+       210px min-width and no inline-start edge; the mobile header can put
+       that edge near the viewport edge, so a narrow viewport pushes the
+       dropdown's opposite edge off-screen. The bare
        210px floor also defeated the max-width below a 226px viewport
        (min-width wins over max-width), and there was no max-height or
        scrollport: the nine rows plus the "App settings" heading and the
@@ -533,7 +544,7 @@
     color: var(--text-primary);
     font: inherit;
     font-size: 0.85rem;
-    text-align: left;
+    text-align: start;
     text-decoration: none;
     cursor: pointer;
 }
@@ -602,8 +613,7 @@
 .suite-page .plexisum-workspace.plexisuite-domain-workspace {
     padding: var(--space-sm);
     border-radius: 0;
-    border-left: 0;
-    border-right: 0;
+    border-inline: 0;
 }
 
 /* ---------- M365-style app picker (opened by the Plexichat mark) ---------- */
@@ -611,7 +621,11 @@
 .suite-app-picker {
     position: absolute;
     top: 14px;
-    left: 84px;
+
+    /* The picker belongs to the Plexichat mark at the head of the rail:
+       anchor it to the rail's inline-start edge so it follows the rail to
+       the right under dir=rtl instead of staying at the left viewport edge. */
+    inset-inline-start: 84px;
     z-index: var(--z-modal);
     display: flex;
     flex-direction: column;
@@ -682,7 +696,7 @@
     background: transparent;
     color: var(--text-primary);
     font: inherit;
-    text-align: left;
+    text-align: start;
     cursor: pointer;
 }
 
@@ -762,7 +776,7 @@
 @media (width <= 900px) {
     .suite-app-picker {
         top: 10px;
-        left: 68px;
+        inset-inline-start: 68px;
         width: min(540px, calc(100vw - 76px));
 
         /* Re-cap for the 10px anchor: viewport height minus top
@@ -778,8 +792,7 @@
 @media (width <= 560px) {
     .suite-app-picker {
         top: 64px;
-        right: 8px;
-        left: 8px;
+        inset-inline: 8px;
         width: auto;
 
         /* Re-cap for the 64px anchor: viewport height minus top
@@ -868,7 +881,7 @@
     color: var(--text-primary);
     font: inherit;
     font-size: var(--text-sm);
-    text-align: left;
+    text-align: start;
     cursor: pointer;
 }
 
@@ -882,10 +895,15 @@
    styled exactly like a hovered row -- only a border colour and a background
    colour changed, while the base row keeps a neutral 1px transparent border.
    A greyscale / colour-blind reader could not tell which option was active.
-   Pin an inset left bar as a shape cue that survives hue loss; every original
-   colour token above is left untouched. */
+   Pin an inset inline-start bar as a shape cue that survives hue loss; every
+   original colour token above is left untouched. */
 .suite-palette-item.active {
     box-shadow: inset 3px 0 0 var(--accent, #6366f1);
+}
+
+/* The inset bar has no logical form: mirror it when the direction flips. */
+[dir="rtl"] .suite-palette-item.active {
+    box-shadow: inset -3px 0 0 var(--accent, #6366f1);
 }
 
 /* Windows High Contrast / `forced-colors: active`: the active row is marked by
@@ -957,7 +975,7 @@
 
 .suite-palette-help dd::after {
     content: '·';
-    margin-left: var(--space-2xs);
+    margin-inline-start: var(--space-2xs);
 }
 .suite-palette-help dd:last-of-type::after { content: none; }
 
@@ -1178,7 +1196,7 @@
         padding: 6px var(--space-sm);
     }
 
-    .suite-ribbon-group-right { margin-left: 0; }
+    .suite-ribbon-group-right { margin-inline-start: 0; }
 
     .suite-app-picker {
         width: min(520px, calc(100vw - 76px));

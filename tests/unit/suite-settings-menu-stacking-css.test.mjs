@@ -50,7 +50,7 @@ test('the settings dropdown keeps its anchored, viewport-capped geometry', () =>
     const menu = blockFor(shell, '.suite-settings-menu');
     assert.match(menu, /position:\s*absolute\s*;/);
     assert.match(menu, /top:\s*calc\(100%\s*\+\s*6px\)\s*;/);
-    assert.match(menu, /right:\s*0\s*;/);
+    assert.match(menu, /inset-inline-end:\s*0\s*;/);
     assert.match(menu, /max-width:\s*calc\(100vw\s*-\s*16px\)/);
 });
 

@@ -261,6 +261,29 @@ body.hide-timestamps:not(.mobile-layout) .message:focus-visible .message-hover-t
   cursor: default;
 }
 
+/* Windows High Contrast / `forced-colors: active`: every tick state is
+   distinguished only by an author ink token, and delivered and read share the
+   same double-check glyph. forced-colors collapses those inks to CanvasText,
+   so delivered and read render as the exact same tick (Chromium forced-colors
+   emulation produced identical pixels) even though read is the button that
+   opens the readers list. Remap the three states to distinct system inks -
+   GrayText for the de-emphasised sent tick, CanvasText for delivered, and
+   Highlight for the read receipt - matching the sibling presence/status
+   remaps. Normal theming is untouched. */
+@media (forced-colors: active) {
+  .status-icon.sent {
+    color: GrayText;
+  }
+
+  .status-icon.delivered {
+    color: CanvasText;
+  }
+
+  .status-icon.read {
+    color: Highlight;
+  }
+}
+
 /* Readers Modal Styles */
 .readers-modal .modal-content {
     max-width: 350px;
@@ -664,6 +687,18 @@ body.compact-mode .message-avatar {
   animation: messageHighlight 2.5s ease-out;
 }
 
+/* Reduced motion: the accent flash is the only cue marking the message a
+   jump landed on, and the global clamp in base/reset.css reduces it to
+   0.01ms -- i.e. nothing. Keep a static accent background for the same 2.5s
+   window instead; ui/markdown.js drops the class when the cue ends. Paint
+   only: no layout, ink or focus change. */
+@media (prefers-reduced-motion: reduce) {
+  .message.highlight {
+    animation: none;
+    background-color: rgb(var(--accent-rgb), 0.3);
+  }
+}
+
 /* Rendered markdown inside message text */
 .message-text h1, .message-text h2, .message-text h3,
 .message-text h4, .message-text h5, .message-text h6 {
@@ -933,8 +968,17 @@ body.compact-mode .message-avatar {
 }
 
 /* ==================== Stickers ==================== */
+
+/* Stickers are square and capped at 160px. The wrapper used to carry only
+   max-width/max-height, so it reserved nothing until the lazy image landed:
+   the row grew by the painted sticker (+130px at every viewport), and a
+   portrait image painted past the cap because max-height:100% resolved
+   against an auto-height wrapper. Reserve the square cap up front; the image
+   fills that frame and is contained, so non-square art cannot outgrow it. */
 .message-sticker {
+  width: 100%;
   max-width: 160px;
+  aspect-ratio: 1 / 1;
   max-height: 160px;
   margin-top: 8px;
   cursor: pointer;
@@ -946,6 +990,8 @@ body.compact-mode .message-avatar {
 }
 
 .message-sticker img {
+  width: 100%;
+  height: 100%;
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
@@ -1081,6 +1127,16 @@ body.compact-mode .message-avatar {
   border: none;
 }
 
+/* Media attachment cards get a definite width. The preview frame below sizes
+   itself to the card, and a `fit-content` card would otherwise keep being
+   sized by the media's intrinsic dimensions -- the source of the CLS this
+   frame exists to remove. Inline image embeds reserve their own frame below. */
+.attachment-image:not(.inline-image),
+.attachment-video {
+  width: 400px;
+  max-width: 100%;
+}
+
 /* Image attachments render a report control in `.attachment-actions-overlay`.
    `.attachment` is a column flex card, so without a positioned overlay rule the
    control became a normal in-flow flex row between the preview and the footer:
@@ -1141,6 +1197,57 @@ body.compact-mode .message-avatar {
    background-size: 800px 100%;
    animation: shimmer 1.4s ease-in-out infinite;
    border-radius: var(--radius-sm);
+}
+
+/* Reserve the media frame before the bytes arrive. With only the max-width/
+   max-height above, a media attachment was a 200x150 loading chip that grew to
+   the media's intrinsic box when it loaded: +150px for an 800x600 image and
+   +200px for a 600x900 portrait (which hit the 350px cap), pushing every later
+   message down. The card now has a definite width, so the preview can fill it
+   at a default 4:3 ratio (the common photo shape): the frame's geometry is
+   final from first paint. Video previews use the shared 16:9 --aspect-video
+   ratio. max-height stays as the bound so portrait media cannot dominate, and
+   object-fit: contain still shows the whole image inside the reserved frame. */
+.attachment-image:not(.inline-image) .attachment-preview,
+.attachment-video .attachment-preview {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+}
+
+.attachment-video .attachment-preview {
+  aspect-ratio: var(--aspect-video);
+}
+
+/* The loading chip's 200x150 minimums predate the reserved frame and would
+   override it at narrow widths (a 230px-wide 16:9 video frame is 129px tall). */
+.attachment-image:not(.inline-image) .attachment-preview.loading,
+.attachment-video .attachment-preview.loading {
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Inline image URLs carry no metadata before their bytes arrive -- the
+   parser only has the URL, so the renderer cannot stamp width/height
+   attributes -- yet the 200x150 loading chip grew to the intrinsic box when
+   the image landed (the row grew +160.5 landscape / +200 portrait at 900px),
+   pushing every later message down. Give the inline card the same definite
+   width as a media attachment and reserve the 4:3 frame the chip already
+   implies; the 350px max-height stays as the bound and object-fit: contain
+   keeps portrait media fully visible inside the reserved frame. */
+.inline-image {
+  width: 400px;
+  max-width: 100%;
+}
+
+.inline-image .attachment-preview {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  max-height: 350px;
+}
+
+.inline-image .attachment-preview.loading {
+  min-width: 0;
+  min-height: 0;
 }
 
 .attachment-footer {
@@ -1578,12 +1685,27 @@ body.compact-mode .message-avatar {
    typical large OG image kept its intrinsic width: as an in-flow replaced
    element inside the shrinkable `.embed-body` flex item it overflowed the
    card and was cut off by `.message-embed`'s `overflow: hidden` on a narrow
-   screen (WCAG 1.4.10). Let the image scale to the card width and keep its
-   aspect ratio; the reserved thumbnail frame and video poster are untouched. */
+   screen (WCAG 1.4.10). It also had no reserved height: the card grew by the
+   image's full height on load -- +190px for a standard 1200x630 OG image and
+   +724px for a 600x1200 portrait one at a 900px viewport, pushing every later
+   message down (CLS on every link preview). Let the image scale to the card
+   width, and reserve the Open Graph large-card ratio (1200x630) on the wrapper
+   from first paint, capped so an unusually wide layout can never reserve an
+   unbounded frame. The image is contained in that frame, so the whole picture
+   (including non-standard portrait art) stays visible instead of being
+   cropped or growing the row. */
+.message-embed .embed-image {
+  aspect-ratio: 1200 / 630;
+  max-height: 320px;
+  overflow: hidden;
+}
+
 .message-embed .embed-image img {
   display: block;
   max-width: 100%;
   height: auto;
+  max-height: 100%;
+  object-fit: contain;
 }
 
 /* Server-invite embeds with no icon URL fall back to a colored square holding
@@ -1820,7 +1942,7 @@ body.compact-mode .message-avatar {
   border-radius: 10px;
   box-shadow: 0 10px 30px rgb(0, 0, 0, 0.35);
   padding: 6px;
-  z-index: 9999;
+  z-index: var(--z-context-menu);
 }
 
 .special-create-popup .special-create-item {

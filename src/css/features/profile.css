@@ -534,7 +534,7 @@
 /* ==================== Tier Limits Tooltip ==================== */
 .tier-limits-tooltip {
     position: fixed;
-    z-index: 10000;
+    z-index: var(--z-tooltip);
     background: var(--bg-primary);
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);

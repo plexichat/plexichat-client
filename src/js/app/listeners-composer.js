@@ -1331,6 +1331,77 @@ this.resultTotal = 0;
     }
   });
 
+  // === Drag-and-drop attachments ===
+  // Dropping a file on the composer used to fall through to the browser,
+  // which navigates away from the app and loses the draft -- or was claimed
+  // by the suite's document-level Stash dropzone, which told the user to
+  // "Open Stash" even though the drop landed on the message composer. The
+  // composer is itself a file target: route file drags through the same
+  // queue guard as paste and file-pick, keep text drags native, and stop the
+  // document-level handlers from also claiming the files.
+  const composerDropTarget =
+    document.getElementById("message-input-container") || messageInput;
+
+  function eventCarriesFiles(event) {
+    const transfer = event.dataTransfer;
+    if (!transfer) return false;
+    if (transfer.types && Array.from(transfer.types).includes("Files")) return true;
+    if (transfer.files && transfer.files.length) return true;
+    return Boolean(
+      transfer.items &&
+        Array.from(transfer.items).some((item) => item && item.kind === "file"),
+    );
+  }
+
+  function setDropActive(active) {
+    composerDropTarget?.classList?.toggle?.("drag-over", active);
+  }
+
+  composerDropTarget?.addEventListener("dragover", (e) => {
+    if (!eventCarriesFiles(e)) return;
+    // Required both to receive `drop` and to stop the browser opening the file.
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+    setDropActive(true);
+  });
+
+  composerDropTarget?.addEventListener("dragleave", (e) => {
+    // dragleave fires for every nested element the pointer crosses; only the
+    // exit from the composer itself ends the drop state.
+    if (e.relatedTarget && composerDropTarget.contains?.(e.relatedTarget)) return;
+    setDropActive(false);
+  });
+
+  composerDropTarget?.addEventListener("drop", (e) => {
+    setDropActive(false);
+    if (!eventCarriesFiles(e)) return;
+    e.preventDefault();
+    // The suite's document-level dropzones also listen for file drops; the
+    // files that land on the composer belong to its attachment queue.
+    e.stopPropagation();
+    const files = Array.from(e.dataTransfer?.files || []);
+    if (files.length === 0) {
+      window.showToast("No files to attach", "error");
+      return;
+    }
+    if (!AppState.currentChannel) {
+      window.showToast("Select a channel first", "error");
+      return;
+    }
+    if (!AppState.pendingAttachments) AppState.pendingAttachments = [];
+    let queued = 0;
+    for (const file of files) {
+      const queueError = queueAttachmentError(file);
+      if (queueError) {
+        window.showToast(queueError, "error");
+        continue;
+      }
+      AppState.pendingAttachments.push(file);
+      queued += 1;
+    }
+    if (queued > 0) renderAttachmentPreviews();
+  });
+
   // === Composer formatting toolbar (Markdown-first, Slack-style) ===
   const composerFmtButtons = document.querySelectorAll(".composer .fmt-btn");
 

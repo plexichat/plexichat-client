@@ -13,6 +13,7 @@ import { buildChannelItemIndex } from '../../../channel-item-index.js';
 
 import { normalizeUnreadCount } from '../../../unread-badge.js';
 import { channelMentionCount } from '../../../app/channel-switch-announce.js';
+import { syncViewTitle } from '../../../app/view-title.js';
 import { setChannelRowAccessibleLabel } from '../../../channel-row-accessible-label.js';
 
 import {
@@ -201,11 +202,9 @@ function updateTotalUnreadBadge() {
         channels: AppState.channels,
         notifTotal,
     }).total;
-    if (total > 0) {
-        document.title = `(${total}) Plexichat`;
-    } else {
-        document.title = 'Plexichat';
-    }
+    // The counter is only half of the tab title: the active view name is
+    // owned by the routing code (app/view-title.js composes both).
+    syncViewTitle(document, { unread: total });
 }
 
 // Server template definitions

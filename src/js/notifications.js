@@ -354,6 +354,23 @@ var NotificationManager = window.NotificationManager || {
         }
     },
     
+    // The bell's dropdown is an absolutely positioned popover under
+    // `.notification-bell` on desktop, but `body.mobile-layout` turns it into
+    // a fixed full-width drawer. It must not stay inside the sticky
+    // `.content-header` there: that header is a stacking context (--z-sticky
+    // plus its backdrop-filter), so the drawer's --z-overlay tier would be
+    // trapped under the bottom nav (--z-nav) no matter what z-index the drawer
+    // declared, and `position: fixed` would be sized against the header
+    // instead of the viewport. Re-home it on <body> while the mobile layout is
+    // active, and put it back under the bell for the anchored desktop popover
+    // before the next reveal.
+    _mountNotificationDropdown(dropdown) {
+        if (!dropdown) return;
+        const bell = document.getElementById('notifications-btn')?.closest('.notification-bell');
+        const host = document.body.classList.contains('mobile-layout') ? document.body : bell;
+        if (host && dropdown.parentElement !== host) host.appendChild(dropdown);
+    },
+
     setupUI() {
         const btn = document.getElementById('notifications-btn');
         const dropdown = document.getElementById('notification-dropdown');
@@ -372,6 +389,7 @@ var NotificationManager = window.NotificationManager || {
 
         btn?.addEventListener('click', async (e) => {
             e.stopPropagation();
+            this._mountNotificationDropdown(dropdown);
             const hidden = dropdown?.classList.toggle('hidden');
             btn.setAttribute('aria-expanded', String(!hidden));
             if (hidden) {
@@ -965,6 +983,16 @@ var NotificationManager = window.NotificationManager || {
         }
         try {
             const hadUnread = this.notifications.some(n => !n.read);
+            // What this request covers: the rows present when it was issued.
+            // A NOTIFICATION_CREATE can land while the PUT is in flight, and
+            // addNotification() already counted it -- the server never marked
+            // that row read. Clearing the whole feed here hid a fresh unread
+            // notification, persisted it as read, and left the badge
+            // disagreeing with the server's total_unread on the next load.
+            // Only the covered rows are confirmed by this response; a
+            // gateway all-read update clears the arrivals if the server did
+            // process them too.
+            const coveredIds = new Set(this.notifications.map(n => String(n.id)));
             // Same rule as markRead: only clear the badge once the server has
             // confirmed. An unchecked await cleared every row locally even when
             // the request failed, so the unread rows vanished until the next load.
@@ -989,8 +1017,13 @@ var NotificationManager = window.NotificationManager || {
             // The signed-in account changed while the request was in flight:
             // the new account's rows were never marked read on the server.
             if (owner !== syncNotificationFeedOwner()) return;
-            this.notifications.forEach(n => n.read = true);
-            this.unreadCount = 0;
+            this.notifications.forEach(n => {
+                if (coveredIds.has(String(n.id))) n.read = true;
+            });
+            // Keep counting anything that arrived while the request was in
+            // flight: the server-authoritative read-all cleared everything it
+            // knew about, and the remaining unread rows are the arrivals.
+            this.unreadCount = this.notifications.filter(n => !n.read).length;
             this._saveLocal();
             this.updateBadge();
             this.renderNotifications();

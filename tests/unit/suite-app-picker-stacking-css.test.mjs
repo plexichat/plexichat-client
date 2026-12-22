@@ -73,7 +73,7 @@ test('the app picker is an anchored popup in the root stacking context', () => {
   const picker = blockFor(shellCss, '.suite-app-picker');
   assert.match(picker, /position:\s*absolute\s*;/, 'the picker is anchored under .suite-frame');
   assert.match(picker, /top:\s*14px\s*;/, 'anchoring geometry is unchanged');
-  assert.match(picker, /left:\s*84px\s*;/, 'anchoring geometry is unchanged');
+  assert.match(picker, /inset-inline-start:\s*84px\s*;/, 'anchoring geometry is unchanged');
 });
 
 test('app surfaces the picker must cover sit at --z-overlay / --z-modal', () => {

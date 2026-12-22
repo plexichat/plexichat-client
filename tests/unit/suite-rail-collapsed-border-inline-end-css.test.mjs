@@ -67,8 +67,8 @@ test('collapsed rule still hides the rail and overrides the LTR base divider', (
   assert.match(rule, /width:\s*0\s*;/, 'rail still collapses to zero width');
   assert.match(rule, /overflow:\s*hidden\s*;/, 'rail still clips its contents');
   const base = ruleBody(CSS, BASE);
-  assert.match(base, /border-right:\s*1px solid var\(--border\)\s*;/,
-    'the LTR base divider is unchanged, so appearance is preserved');
+  assert.match(base, /border-inline-end:\s*1px solid var\(--border\)\s*;/,
+    'the base divider stays on the inline end, so LTR appearance is preserved');
   assert.equal(CSS.indexOf(COLLAPSED + ' {') > CSS.indexOf(BASE + ' {'), true,
     'the collapsed rule remains the later, higher-specificity override');
 });

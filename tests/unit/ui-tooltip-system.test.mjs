@@ -53,6 +53,24 @@ test('focus shows the tooltip, blur hides it, and ARIA links are set', async () 
     assert.equal(tooltip.hidden, true, 'hidden on blur');
 });
 
+test('an open tooltip is dismissed when its trigger leaves the DOM', async () => {
+    resetDom();
+    const button = iconButton();
+    track(attachTooltip(button, 'Info'));
+
+    button.dispatchEvent(new window.Event('focus'));
+    await flush();
+    const tooltip = document.querySelector('[role="tooltip"]');
+    assert.equal(tooltip.hidden, false, 'shown before the trigger is removed');
+
+    // Re-rendering lists and panels replace their rows wholesale; a bubble
+    // pinned to a detached trigger would otherwise float over unrelated
+    // content until a scroll or Escape.
+    button.remove();
+    await flush();
+    assert.equal(tooltip.hidden, true, 'removing the trigger must hide the bubble');
+});
+
 test('icon-only buttons get an accessible name that cleanup removes', () => {
     resetDom();
     const button = iconButton();

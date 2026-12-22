@@ -136,6 +136,7 @@ export function createToastManager(options = {}) {
             message: messageText, type: typeText, actionLabel: actionText,
             onAction: typeof onAction === 'function' ? onAction : null,
             ms: durationMs, announceFlip: false, restartTimer: null, handle: null,
+            paused: false,
         };
         // Pause the auto-dismiss clock while the toast is hovered or contains
         // focus, matching ui/toast.js and toast-center.js. Without this the
@@ -155,7 +156,9 @@ export function createToastManager(options = {}) {
             if (entry.ms > 0) entry.timer = setTimeout(() => dismiss(id), entry.ms);
         };
         const refreshPause = () => {
-            if (focusInside || pointerInside) clearTimer();
+            const paused = focusInside || pointerInside;
+            entry.paused = paused;
+            if (paused) clearTimer();
             else scheduleTimer();
         };
         // A deduped repeat re-enters refreshPause, so it restarts the clock
@@ -184,10 +187,22 @@ export function createToastManager(options = {}) {
         toasts.set(id, entry);
         scheduleTimer();
 
+        // A toast the user is hovering or that contains focus has its clock
+        // paused; evicting it would hide the message mid-read and strand
+        // keyboard focus on <body> (WCAG 2.2.1 / 2.4.3). Skip interactive
+        // entries (and stale disconnected ones are never protected), so
+        // overflow is bounded by the interaction sources and drains when
+        // they end.
         while (toasts.size > limit) {
-            const oldest = toasts.keys().next().value;
-            if (oldest === id) break;
-            dismiss(oldest);
+            let victimId;
+            for (const [candidateId, candidate] of toasts) {
+                if (candidateId === id) continue;
+                if (candidate.paused && candidate.element.isConnected) continue;
+                victimId = candidateId;
+                break;
+            }
+            if (victimId === undefined) break;
+            dismiss(victimId);
         }
 
         const handle = {

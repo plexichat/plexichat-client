@@ -57,7 +57,7 @@ test('plexiscript.css mounts a rule for the hover docs tooltip', () => {
     const rule = ruleFor('.plexiscript-hover-docs');
     assert.ok(rule.trim().length > 0, 'hover-docs rule body must be non-empty');
     assert.match(rule, /position:\s*fixed/, 'inline left/top only apply when the card is positioned');
-    assert.match(rule, /z-index:\s*100001/, 'card must layer above the IntelliSense popup');
+    assert.match(rule, /z-index:\s*var\(--z-suite-menu\)/, 'card must layer above the IntelliSense popup');
     assert.match(rule, /pointer-events:\s*none/, 'tooltip must not eat pointer events');
 });
 

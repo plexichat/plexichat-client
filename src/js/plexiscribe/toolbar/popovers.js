@@ -121,6 +121,29 @@ export function showPopover(anchor, contentNode) {
     pop.className = "plexiscribe-popover";
     pop.setAttribute("role", "dialog");
     pop.appendChild(contentNode);
+    // A dialog role must expose an accessible name. Prefer the popover's own
+    // visible heading (every panel except the symbol palette renders one);
+    // pickers without a single heading fall back to the trigger's accessible
+    // name so the dialog is never announced as an unnamed dialog.
+    var heading = contentNode && typeof contentNode.querySelector === "function"
+        ? contentNode.querySelector(".plexiscribe-popover-title")
+        : null;
+    var headingText = heading ? (heading.textContent || "").trim() : "";
+    if (heading && headingText) {
+        // Only one ribbon popover exists at a time (closePopover runs first),
+        // so a stable id is safe and stays valid while it is open.
+        if (!heading.id) heading.id = "plexiscribe-popover-title";
+        pop.setAttribute("aria-labelledby", heading.id);
+    } else {
+        var triggerLabel = "";
+        if (anchor && typeof anchor.getAttribute === "function") {
+            triggerLabel = (anchor.getAttribute("aria-label") || anchor.getAttribute("title") || "").trim();
+        }
+        if (!triggerLabel && anchor && typeof anchor.textContent === "string") {
+            triggerLabel = anchor.textContent.trim();
+        }
+        pop.setAttribute("aria-label", triggerLabel || "PlexiScribe popover");
+    }
     // The ribbon button that opened this popup must expose both the popup
     // role and its live open state, and name the whole popover it controls.
     // showPopover() is the single open path; closePopover() is the single

@@ -83,7 +83,7 @@ export function createLifecycle(ctx) {
 
    function _createFallbackModal(contentHtml) {
      var overlay = document.createElement('div');
-     overlay.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.6);z-index:99999;display:flex;align-items:center;justify-content:center;';
+     overlay.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.6);z-index:var(--z-modal,1000);display:flex;align-items:center;justify-content:center;';
      overlay.id = MODAL_ID + '-overlay';
 
       var modal = document.createElement('div');

@@ -9,6 +9,7 @@
  */
 
 import { openModal, closeModal } from '../ui/modal.js';
+import { flagFieldError, clearFieldError } from '../app/form-field-errors.js';
 
 const MODAL_ID = 'snippets-modal';
 const MAX_NAME_LENGTH = 80;
@@ -102,10 +103,12 @@ function ensureModal() {
                     <div class="form-group">
                         <label for="snippet-name-input">Name</label>
                         <input id="snippet-name-input" type="text" maxlength="${MAX_NAME_LENGTH}" autocomplete="off" required>
+                        <small class="field-error" id="snippet-name-error"></small>
                     </div>
                     <div class="form-group">
                         <label for="snippet-content-input">Content</label>
                         <textarea id="snippet-content-input" rows="4" maxlength="${MAX_CONTENT_LENGTH}" required></textarea>
+                        <small class="field-error" id="snippet-content-error"></small>
                     </div>
                     <div class="snippet-form-actions">
                         <button type="submit" class="btn btn-primary" id="snippet-save-btn">Save snippet</button>
@@ -233,6 +236,8 @@ function startEdit(snippet) {
     if (!modal) return;
     modal.querySelector('#snippet-name-input').value = snippet.name || '';
     modal.querySelector('#snippet-content-input').value = snippet.content || '';
+    clearFieldError('snippet-name-input', 'snippet-name-error');
+    clearFieldError('snippet-content-input', 'snippet-content-error');
     modal.querySelector('#snippets-form-title').textContent = 'Edit snippet';
     modal.querySelector('#snippet-save-btn').textContent = 'Update snippet';
     modal.querySelector('#snippet-cancel-btn').hidden = false;
@@ -244,6 +249,8 @@ function resetForm() {
     const modal = document.getElementById(MODAL_ID);
     if (!modal) return;
     modal.querySelector('#snippets-form')?.reset();
+    clearFieldError('snippet-name-input', 'snippet-name-error');
+    clearFieldError('snippet-content-input', 'snippet-content-error');
     modal.querySelector('#snippets-form-title').textContent = 'New snippet';
     modal.querySelector('#snippet-save-btn').textContent = 'Save snippet';
     modal.querySelector('#snippet-cancel-btn').hidden = true;
@@ -318,14 +325,17 @@ async function onSave() {
 
     const name = nameInput.value.trim();
     const content = contentInput.value;
+    // Client-side failures go through the shared field-error helper: the
+    // control is flagged aria-invalid, linked to a persistent inline reason
+    // via aria-describedby, announced once and focused, then cleared by the
+    // first correction. A transient toast left screen-reader users with no
+    // way back to the field and no state to clear.
     if (!name) {
-        toast('Give the snippet a name', 'error');
-        nameInput.focus();
+        flagFieldError('snippet-name-input', 'snippet-name-error', 'Give the snippet a name');
         return;
     }
     if (!content.trim()) {
-        toast('Snippet content cannot be empty', 'error');
-        contentInput.focus();
+        flagFieldError('snippet-content-input', 'snippet-content-error', 'Snippet content cannot be empty');
         return;
     }
 

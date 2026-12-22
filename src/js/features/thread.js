@@ -369,21 +369,38 @@ async function runThreadAction(call, message, tone = 'success') {
     return true;
 }
 
-export async function fetchThreadsForChannel(channelId) {
-    if (!channelId) return [];
+/**
+ * Fetch the active thread list and keep the failure distinguishable from an
+ * empty channel.
+ *
+ * The pane's empty state says "No threads yet.", so a swallowed request error
+ * made an offline tab or a 5xx look like an empty list. Callers that only want
+ * the rows keep using fetchThreadsForChannel(); the pane uses this result to
+ * paint a retryable error row instead.
+ *
+ * @param {string} channelId
+ * @returns {Promise<{threads: Array, error?: *}>}
+ */
+async function fetchThreadsResult(channelId) {
+    if (!channelId) return { threads: [] };
     // Never repopulate a previous account's cache: reconcile the owner before
     // the fetch below can write to _threadsCache / AppState.threads.
     syncThreadCacheOwner();
     try {
         const res = await PlexiAPI.listChannelThreads(channelId);
-        if (res.error) return [];
+        if (res && res.error) return { threads: [], error: res.error };
         const list = Array.isArray(res) ? res : (res.threads || res.results || []);
         _threadsCache[String(channelId)] = list;
         // cache to AppState for live-update
         AppState.threads = AppState.threads || {};
         AppState.threads[String(channelId)] = list;
-        return list;
-    } catch { return []; }
+        return { threads: list };
+    } catch (error) { return { threads: [], error }; }
+}
+
+export async function fetchThreadsForChannel(channelId) {
+    const { threads } = await fetchThreadsResult(channelId);
+    return threads;
 }
 
 export function getCachedThreads(channelId) {
@@ -471,10 +488,53 @@ export async function showThreadsPane() {
     threadsShowArchived = false;
     const archivedToggle = pane.querySelector('#threads-archived-toggle');
     if (archivedToggle) { archivedToggle.dataset.mode=''; archivedToggle.textContent='Show archived'; setArchivedPressed(archivedToggle, false); }
-    const listEl = pane.querySelector('#threads-list');
+    await loadThreadsList(channelId);
+}
+
+/**
+ * Load the active thread list into the pane.
+ *
+ * Keeps the three outcomes distinct: the request is visibly in flight, a
+ * failure is a retryable error row, and only a settled empty result reaches
+ * renderThreadsList()'s "No threads yet." copy. A response for a channel that
+ * is no longer open is dropped, matching the archived toggle.
+ *
+ * @param {string} channelId
+ * @param {HTMLElement} [listEl]
+ */
+async function loadThreadsList(channelId, listEl = document.getElementById('threads-list')) {
+    if (!listEl) return;
     listEl.innerHTML = '<div class="empty-state"><p>Loading threads…</p></div>';
-    const threads = await fetchThreadsForChannel(channelId);
-    renderThreadsList(threads);
+    const result = await fetchThreadsResult(channelId);
+    if (String(AppState.currentChannel?.id) !== String(channelId)) return;
+    if (result.error) { renderThreadsLoadError(channelId, listEl); return; }
+    renderThreadsList(result.threads);
+}
+
+/**
+ * Paint the failed-load row with an in-place Retry control.
+ *
+ * The list is already a polite live region, so the new copy is announced
+ * without an assertive alert. Retry re-runs loadThreadsList() and parks focus
+ * on whatever survives the re-render (the fresh Retry control after another
+ * failure, the list region after success), never on <body>.
+ *
+ * @param {string} channelId
+ * @param {HTMLElement} [listEl]
+ */
+function renderThreadsLoadError(channelId, listEl = document.getElementById('threads-list')) {
+    if (!listEl) return;
+    window.BoundedList.dispose(listEl);
+    listEl.innerHTML = '<div class="empty-state"><p>Could not load threads.</p><p class="threads-empty-hint">Check your connection and try again.</p><button type="button" class="btn btn-secondary btn-sm threads-list-retry">Retry</button></div>';
+    const retry = listEl.querySelector('.threads-list-retry');
+    retry?.addEventListener('click', async () => {
+        // The row belongs to the channel that was open when it failed; if the
+        // user switched away, retrying must not repaint or move focus there.
+        if (String(AppState.currentChannel?.id) !== String(channelId)) return;
+        await loadThreadsList(channelId, listEl);
+        const next = listEl.querySelector('.threads-list-retry') || listEl;
+        next?.focus?.();
+    });
 }
 
 export function renderThreadsList(threads, archived=false) {
@@ -482,7 +542,14 @@ export function renderThreadsList(threads, archived=false) {
     if (!el) return;
     if (!threads || threads.length===0) {
         window.BoundedList.dispose(el);
-        el.innerHTML = `<div class="empty-state"><p>${archived?'No archived threads':'No threads yet. Create one!'}</p></div>`;
+        // Say what the empty list means and where the matching action lives:
+        // the create button is in the pane header, the archive button in the
+        // thread drawer. A bare "No archived threads" left the user with no
+        // way to tell an empty filter from an empty channel.
+        const empty = archived
+            ? '<p>No archived threads.</p><p class="threads-empty-hint">Archived threads are hidden from the active list. Archive a thread from its drawer to see it here.</p>'
+            : '<p>No threads yet.</p><p class="threads-empty-hint">Use the New thread button to start one.</p>';
+        el.innerHTML = `<div class="empty-state">${empty}</div>`;
         return;
     }
     // Only a bounded window of rows is mounted. The row markup is the old

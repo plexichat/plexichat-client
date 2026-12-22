@@ -275,6 +275,15 @@ function dismissMessageJumpRetryNotice() {
     } catch { /* a stale notice must never break a successful jump */ }
 }
 
+/* The .message.highlight cue lasts 2.5s (features/messages.css). Under
+   prefers-reduced-motion the animation is replaced by a static accent
+   background for that same window, so the class must be removed when the cue
+   ends -- otherwise the fallback would linger forever. Keep one highlighted
+   message at a time: a later jump moves the cue instead of stacking it. */
+const MESSAGE_HIGHLIGHT_MS = 2500;
+let _highlightedMessage = null;
+let _messageHighlightTimer = 0;
+
 /**
  * Scroll to a rendered message by id and flash-highlight it.
  * Reused by the pinned-messages "Jump to Message", search results,
@@ -317,9 +326,23 @@ export function scrollToMessage(messageId) {
         el.setAttribute('tabindex', '-1');
         el.focus({ preventScroll: true });
         // Remove then re-add so the CSS animation restarts on repeated clicks.
+        if (_highlightedMessage && _highlightedMessage !== el) {
+            _highlightedMessage.classList.remove("highlight");
+        }
+        _highlightedMessage = el;
         el.classList.remove("highlight");
         void el.offsetWidth;
         el.classList.add("highlight");
+        clearTimeout(_messageHighlightTimer);
+        _messageHighlightTimer = setTimeout(() => {
+            el.classList.remove("highlight");
+            if (_highlightedMessage === el) _highlightedMessage = null;
+        }, MESSAGE_HIGHLIGHT_MS);
+        // Browser timer ids are plain numbers without unref; Node test stubs
+        // return a Timeout, which must not hold the process open for 2.5s.
+        if (_messageHighlightTimer && typeof _messageHighlightTimer.unref === 'function') {
+            _messageHighlightTimer.unref();
+        }
         // The jump landed: a notice from an earlier failed attempt for this
         // (or another) message is now stale and must not linger on screen.
         dismissMessageJumpRetryNotice();

@@ -316,7 +316,7 @@ const messageUi = (function () {
             target.parentNode.insertBefore(node, target);
         },
 
-        renderMessages(channelId, handlers, force) {
+        renderMessages(channelId, handlers, force, restoreTarget) {
             const now = Date.now();
             // Only throttle repeated re-renders of the SAME channel (e.g. rapid WS
             // events). A channel switch, or a forced post-fetch render, must always
@@ -364,11 +364,19 @@ const messageUi = (function () {
                 const lastReadIndex = lastRead && lastRead.messageId
                     ? messages.findIndex(m => String(m.id) === String(lastRead.messageId))
                     : -1;
+                const viewport = window.MessageVirtualList.measure(container);
+                // A channel switch already knows the offset its restore will
+                // apply. Mount that window on the first paint: otherwise the
+                // window is built at the outgoing channel's offset and rebuilt
+                // when the restored scroll event lands, doubling row work.
+                if (Number.isFinite(restoreTarget)) {
+                    viewport.scrollTop = Math.max(0, Number(restoreTarget));
+                }
                 return window.MessageVirtualList.renderWindow(
                     list,
                     messages,
                     (msg, all, index, h) => this.createMessageElement(msg, all, index, h),
-                    window.MessageVirtualList.measure(container),
+                    viewport,
                     {
                         handlers,
                         lastReadIndex,

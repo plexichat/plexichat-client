@@ -16,27 +16,32 @@ import {
 } from './edit-modal-dirty.js';
 import { closeModal } from '../ui/modal.js';
 
+function centralModalHandlersBound() {
+  return document.documentElement?.dataset?.modalCloseHandlersBound === 'true';
+}
+
 /**
- * Close a modal, but not before warning about unsaved edits in the profile edit
- * modal. A confirmed discard (or a clean form) clears the baselines; a cancelled
- * warning leaves the modal open so the typed text is preserved.
+ * Unsaved-changes veto for the profile edit modal. Installed on the dialog as
+ * `_mayClose`, which closeModal() consults, so every dismissal path -- the
+ * local X / Cancel / overlay handlers and the shared stack's Escape handler --
+ * asks the same question before discarding a typed value. A confirmed discard
+ * (or a clean form) clears the baselines; a cancelled warning returns false and
+ * leaves the modal open so the typed text is preserved.
  */
+function mayCloseEditModal() {
+  const dirty = isSlotDirty('edit-modal-input', document.getElementById('edit-input')?.value)
+    || isSlotDirty('edit-modal-password', document.getElementById('current-password')?.value);
+  if (!mayDiscard(dirty, (message) => window.confirm(message))) return false;
+  clearBaseline('edit-modal-input');
+  clearBaseline('edit-modal-password');
+  return true;
+}
+
 function requestCloseModal(modal) {
   if (!modal) return;
   if (modal.id === 'edit-modal') {
-    const dirty = isSlotDirty('edit-modal-input', document.getElementById('edit-input')?.value)
-      || isSlotDirty('edit-modal-password', document.getElementById('current-password')?.value);
-    if (!mayDiscard(dirty, (message) => window.confirm(message))) return;
-    clearBaseline('edit-modal-input');
-    clearBaseline('edit-modal-password');
-  }
-  // The Edit dialog must hand focus back to its opener instead of leaving
-  // keyboard users on <body>. Other settings modals keep their toggle.
-  if (modal.id === 'edit-modal') {
-    // Hide the dialog element we were handed directly: the generic close
-    // helper looks it up by document id and is a no-op if that lookup fails,
-    // which would leave a confirmed/clean dismissal visibly open.
-    modal.classList.add('hidden');
+    // The guarded close: closeModal() runs the _mayClose veto above and hands
+    // focus back to the opener instead of leaving keyboard users on <body>.
     closeModal('edit-modal');
     return;
   }
@@ -50,6 +55,11 @@ function requestCloseModal(modal) {
  * @name setupForms
  */
 export function setupForms() {
+    // The shared stack closes the Edit dialog through closeModal(), which
+    // consults this veto before hiding the dialog.
+    const editModal = document.getElementById('edit-modal');
+    if (editModal) editModal._mayClose = mayCloseEditModal;
+
     document.querySelectorAll('[data-edit]').forEach(btn => {
         btn.addEventListener('click', () => {
             const field = btn.dataset.edit;
@@ -72,26 +82,30 @@ export function setupForms() {
     document.getElementById('change-password-btn')?.addEventListener('click', showPasswordModal);
     document.getElementById('copy-user-id-btn')?.addEventListener('click', copyUserId);
 
-    document.querySelectorAll('[data-close]').forEach(btn => {
-        btn.addEventListener('click', () => {
-            requestCloseModal(btn.closest('.modal'));
+    // When the shared Escape/Tab handlers are bound they already own overlay
+    // and [data-close] dismissal. Binding these again would run two close paths
+    // for one click, so a cancelled unsaved-changes warning could be
+    // overridden by the central close that follows.
+    if (!centralModalHandlersBound()) {
+        document.querySelectorAll('[data-close]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                requestCloseModal(btn.closest('.modal'));
+            });
         });
-    });
 
-    document.querySelectorAll('.modal-overlay').forEach(overlay => {
-        overlay.addEventListener('click', () => {
-            requestCloseModal(overlay.closest('.modal'));
+        document.querySelectorAll('.modal-overlay').forEach(overlay => {
+            overlay.addEventListener('click', () => {
+                requestCloseModal(overlay.closest('.modal'));
+            });
         });
-    });
+    }
 
-    // The Settings page never calls setupModalCloseHandlers(), so the shared
-    // Escape handler that dismisses dialogs elsewhere in the app does not
-    // exist here: #edit-modal (and the Tab trap openModal installs) could only
-    // be dismissed with the mouse. Route Escape through the same guarded
-    // close path as X / Cancel / overlay so a typed value is never discarded
+    // Without the shared handlers (hosts/tests that only set up the forms)
+    // #edit-modal would have no Escape path: route it through the same guarded
+    // close as X / Cancel / overlay so a typed value is never discarded
     // without the unsaved-changes warning.
     document.addEventListener('keydown', (e) => {
-        if (document.documentElement.dataset.modalCloseHandlersBound === 'true') return;
+        if (centralModalHandlersBound()) return;
         if (e.key !== 'Escape') return;
         const modal = document.getElementById('edit-modal');
         if (!modal || modal.classList.contains('hidden')) return;

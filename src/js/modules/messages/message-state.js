@@ -139,6 +139,7 @@ window.MessageState = window.MessageState || (function() {
             // captured while the previous account was signed in.
             this._scrollPositions = {};
             this._activeChannelId = null;
+            this._pendingScrollRestore = null;
             // A pending delete guard belongs to the previous account; do not
             // let the new account inherit it under an identical message id.
             this._deleting.clear();
@@ -221,7 +222,16 @@ window.MessageState = window.MessageState || (function() {
         // account switch (see _syncAccountScope) so one account can never
         // inherit another account's offset for a channel id they both use.
         _scrollPositions: {},
+        // Channel owning the list's current paint. Set when a load paints,
+        // not when it starts: a superseded load never painted, so it owns no
+        // scroll position and must not have one recorded for it.
         _activeChannelId: null,
+        // Restore queued by the last paint but not yet seen in the DOM:
+        // { channelId, from, target }. The scroll callback applies on the
+        // next frame, so until it lands the container still shows `from` --
+        // the OUTGOING channel's offset. `target` is what this channel will
+        // actually show (null = pin to bottom).
+        _pendingScrollRestore: null,
 
         _currentListContainer() {
             const list = (typeof document !== 'undefined') && document.getElementById('messages-list');
@@ -237,7 +247,22 @@ window.MessageState = window.MessageState || (function() {
             if (!container) return;
             const perAccount = this._scrollPositions[scope]
                 || (this._scrollPositions[scope] = Object.create(null));
-            perAccount[outgoing] = Math.max(0, Number(container.scrollTop) || 0);
+            let top = Math.max(0, Number(container.scrollTop) || 0);
+            // The outgoing channel's restore may still be queued for the next
+            // frame. While the DOM shows exactly the offset that restore will
+            // replace, that offset belongs to the PREVIOUS channel: record the
+            // queued target instead, or a switch in the same frame would
+            // overwrite this channel's saved position with a foreign one.
+            const pending = this._pendingScrollRestore;
+            if (pending && pending.channelId === outgoing && top === pending.from) {
+                if (pending.target === null) {
+                    // A bottom pin has no stable pixel offset to replay.
+                    delete perAccount[outgoing];
+                    return;
+                }
+                top = Math.max(0, Number(pending.target) || 0);
+            }
+            perAccount[outgoing] = top;
         },
 
         // Saved offset for this channel in this account, or null when the
@@ -319,8 +344,27 @@ window.MessageState = window.MessageState || (function() {
             // will own the list; older loads never reach this point late.
             this._captureActiveScroll(scopeAtStart);
             const scrollTarget = this._scrollTargetFor(scopeAtStart, cid);
-            this._activeChannelId = cid;
+            // The first paint of this load can mount the virtual window
+            // directly at the restore target. Without it the window is built
+            // from the outgoing channel's offset and rebuilt once the restore
+            // scroll lands, doubling the row work on every distant switch.
+            let restoreTargetPending = true;
+            const paint = (force) => {
+                const target = restoreTargetPending ? scrollTarget : undefined;
+                restoreTargetPending = false;
+                renderCallback(cid, force, target);
+            };
             const applyScroll = () => {
+                // Claim the list only now that this load actually paints, and
+                // remember which offset the queued restore is about to
+                // replace so the next capture can tell them apart.
+                const container = this._currentListContainer();
+                this._pendingScrollRestore = {
+                    channelId: cid,
+                    from: container ? Math.max(0, Number(container.scrollTop) || 0) : 0,
+                    target: scrollTarget,
+                };
+                this._activeChannelId = cid;
                 if (typeof scrollCallback === 'function') {
                     scrollCallback(scrollTarget === null ? true : scrollTarget);
                 }
@@ -332,7 +376,7 @@ window.MessageState = window.MessageState || (function() {
             const list = (typeof document !== 'undefined') && document.getElementById('messages-list');
             if ((AppState.messages[cid] || []).length > 0) {
                 if (isCurrent()) {
-                    renderCallback(cid);
+                    paint(false);
                     this._setupScrollBack(cid);
                     applyScroll();
                 }
@@ -355,7 +399,7 @@ window.MessageState = window.MessageState || (function() {
                     if (cached.length > 0) {
                         AppState.messages[cid] = cached;
                         if (isCurrent()) {
-                            renderCallback(cid);
+                            paint(false);
                             this._setupScrollBack(cid);
                             applyScroll();
                         }
@@ -401,7 +445,7 @@ window.MessageState = window.MessageState || (function() {
                 return;
             }
 
-            renderCallback(cid, true);
+            paint(true);
             applyScroll();
             this._setupScrollBack(cid);
         },

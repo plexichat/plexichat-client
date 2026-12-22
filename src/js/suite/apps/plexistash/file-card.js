@@ -77,7 +77,10 @@ export function createAccessibleFileCard({
         card.classList.toggle('is-selected', checkbox.checked);
         onSelect?.(item.id, checkbox.checked);
     });
-    card.appendChild(checkbox);
+    const selectWrap = document.createElement('label');
+    selectWrap.className = 'plexistash-select-wrap';
+    selectWrap.appendChild(checkbox);
+    card.appendChild(selectWrap);
 
     const primary = document.createElement('button');
     primary.type = 'button';

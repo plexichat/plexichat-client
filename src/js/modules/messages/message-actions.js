@@ -282,7 +282,12 @@ const MessageActions = {
         ]);
         if (list._pinnedRenderKey !== signature || list.childElementCount === 0) {
             if (all.length === 0) {
-                setSafeInnerHtml(list, '<div class="empty-state"><p>No pinned messages in this channel.</p></div>');
+                // The empty modal is a full stop: a bare sentence in a plain
+                // region is never announced and never says how a message gets
+                // pinned. Announce the state politely and name the path that
+                // fills it (pinning happens in the message context menu, so
+                // there is no action to offer from inside this dialog).
+                setSafeInnerHtml(list, '<div class="empty-state pinned-list-empty" role="status" aria-live="polite" aria-atomic="true"><p>No pinned messages in this channel.</p><p class="pinned-list-empty-hint">Pin a message from its context menu to keep it here.</p></div>');
                 delete list._pinned;
             } else {
                 this._renderPinnedWindow(list, all, modal);

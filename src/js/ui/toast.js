@@ -91,14 +91,23 @@ export function showToast(message, type = 'info') {
 
     // Retire the oldest toasts before adding a new one. Only toasts created
     // here are tracked, so a coexisting manager's nodes are left untouched.
+    // A toast the user is interacting with is never evicted: hover/focus has
+    // already paused its clock (and may hold keyboard focus on its close
+    // button), so removing it would hide the message mid-read and strand
+    // focus on <body> (WCAG 2.2.1 / 2.4.3). At most one toast is hovered and
+    // one focused, so the temporary overflow is bounded and drains once the
+    // interaction ends. Entries whose node a page teardown already removed are
+    // stale, not protected, and are evicted first.
     while (liveToasts.length >= MAX_LIVE_TOASTS) {
-        const oldest = liveToasts.shift();
-        if (oldest) {
-            if (oldest.timer !== null) clearTimeout(oldest.timer);
-            if (oldest.fadeTimer !== null) clearTimeout(oldest.fadeTimer);
-            unregisterDismissibleToast(oldest.element);
-            oldest.element.remove();
-        }
+        const idx = liveToasts.findIndex(
+            (entry) => !entry.paused || !entry.element.isConnected,
+        );
+        if (idx === -1) break;
+        const [oldest] = liveToasts.splice(idx, 1);
+        if (oldest.timer !== null) clearTimeout(oldest.timer);
+        if (oldest.fadeTimer !== null) clearTimeout(oldest.fadeTimer);
+        unregisterDismissibleToast(oldest.element);
+        oldest.element.remove();
     }
 
     const toast = document.createElement('div');

@@ -35,6 +35,8 @@ import {
 // the innerHTML sinks below into stored XSS. Use the static implementation.
 import { escapeHtml } from '../../../ui/sanitize.js';
 
+import { createEmptyState } from '../../../ui/empty-state.js';
+
 import {
   bumpChannelStateVersion,
   emptyChannelBucket,
@@ -50,6 +52,7 @@ import {
   focusAfterChannelSwitch,
   isRailTrigger,
 } from '../../../app/channel-switch-focus.js';
+import { syncViewTitle } from '../../../app/view-title.js';
 
 import {
   labelServerRailItem,
@@ -78,6 +81,13 @@ let channelLoadGeneration = 0;
 // A failed fetch is not an empty server. Failures are kept per server id so a
 // switch can never paint another server's error panel or reuse its Retry.
 const channelLoadFailed = new Set();
+
+// An in-flight fetch is not an empty server either. Per server id, the
+// generation of the newest load still pending: renderChannelList() reads this
+// so a repaint that lands mid-request (gateway event, mute action, ...) shows
+// an explicit loading state instead of "No channels yet". Kept per id and
+// generation so a superseded load can never clear the newer one's marker.
+const channelLoadsInFlight = new Map();
 
 function serverSwitchScope() {
   const state = globalThis.AppState || (globalThis.window && globalThis.window.AppState);
@@ -473,6 +483,7 @@ async function _selectServer(serverId, autoSelectDefault = true) {
             addDmBtn?.classList.remove('hidden');
             channelMenuBtn?.classList.add('hidden');
             document.getElementById('content-title').textContent = 'Welcome';
+            syncViewTitle(document);
             if (contentSubtitle) contentSubtitle.textContent = 'Jump back into your conversations or create something new.';
             document.getElementById('welcome-screen')?.classList.remove('hidden');
             document.getElementById('messages-list')?.classList.add('hidden');
@@ -498,6 +509,7 @@ async function _selectServer(serverId, autoSelectDefault = true) {
 
         if (!autoSelectDefault) {
             document.getElementById('content-title').textContent = 'Welcome';
+            syncViewTitle(document);
             if (contentSubtitle) contentSubtitle.textContent = 'Jump back into your conversations or create something new.';
             document.getElementById('welcome-screen')?.classList.remove('hidden');
             document.getElementById('messages-list')?.classList.add('hidden');
@@ -517,6 +529,7 @@ async function _selectServer(serverId, autoSelectDefault = true) {
             await autoOpenLastChat(true);
         } else if (autoSelectDefault) {
             document.getElementById('content-title').textContent = 'Welcome';
+            syncViewTitle(document);
             if (contentSubtitle) contentSubtitle.textContent = 'Jump back into your conversations or create something new.';
             document.getElementById('welcome-screen')?.classList.remove('hidden');
             document.getElementById('messages-list')?.classList.add('hidden');
@@ -630,8 +643,17 @@ async function loadChannels(serverId, autoSelect = true) {
     // Clear this server's stale failure before retrying, and expose the
     // in-flight request to assistive tech (the skeleton is purely visual).
     channelLoadFailed.delete(key);
+    channelLoadsInFlight.set(key, generation);
+    // Only the load that still owns this server's marker may clear it: a
+    // superseded load must not hide the newer request's loading state.
+    const settleLoad = () => {
+        if (channelLoadsInFlight.get(key) === generation) channelLoadsInFlight.delete(key);
+    };
     const cached = await getCachedChannels(serverId);
-    if (!isCurrent()) return;
+    if (!isCurrent()) {
+        settleLoad();
+        return;
+    }
     if (cached.length > 0) {
         AppState.channels[serverId] = cached;
         bumpChannelStateVersion();
@@ -648,7 +670,11 @@ async function loadChannels(serverId, autoSelect = true) {
     }
     
     const result = await PlexiAPI.getServerChannels(serverId);
-    if (!isCurrent()) return;
+    if (!isCurrent()) {
+        settleLoad();
+        return;
+    }
+    settleLoad();
     if (list) list.setAttribute('aria-busy', 'false');
     if (result.error) {
         // A failed fetch must not be painted as a loading state or as an
@@ -687,16 +713,30 @@ async function loadChannels(serverId, autoSelect = true) {
     }
 }
 
+function openChannelCreator() {
+    if (typeof window.openCreateChannelModal === 'function') {
+        window.openCreateChannelModal();
+    } else {
+        window.openModal('create-channel-modal');
+    }
+}
+
 function renderChannelList(serverId) {
     const list = document.getElementById('channel-list');
     if (!list) return;
 
-    // Real channel rows (or a terminal error/retry panel) now replace the
-    // boot shimmer; release the busy flag that was set when it was painted.
-    list.setAttribute('aria-busy', 'false');
-
     const key = String(serverId);
     const failed = channelLoadFailed.has(key);
+    const channels = AppState.channels[serverId] || [];
+    // A repaint can land while loadChannels() is still waiting on the network
+    // (gateway event, mute action, ...). An empty cache then means "loading",
+    // not "this server has no channels": keep the busy flag and paint an
+    // explicit loading row instead of the settled empty state below.
+    const loading = !failed && channels.length === 0 && channelLoadsInFlight.has(key);
+    // Real channel rows (or a terminal error/loading panel) now replace the
+    // boot shimmer; release the busy flag only once the request settled.
+    list.setAttribute('aria-busy', loading ? 'true' : 'false');
+
     // Include the failure flag in the render key so an error -> empty/retry
     // transition is never mistaken for an unchanged list.
     const renderKey = JSON.stringify([failed, key]);
@@ -710,7 +750,18 @@ function renderChannelList(serverId) {
     }
     list._channelErrorRenderKey = null;
 
-    const channels = AppState.channels[serverId] || [];
+    if (loading) {
+        // role=status is a polite live region, so the wait is announced
+        // without interrupting the reader, and no empty claim is made.
+        list.innerHTML = '';
+        const loadingEl = document.createElement('div');
+        loadingEl.className = 'channel-list-empty channel-list-loading';
+        loadingEl.setAttribute('role', 'status');
+        loadingEl.textContent = 'Loading channels…';
+        list.appendChild(loadingEl);
+        return;
+    }
+
     // Grouping is cached per (server, channel-state version); the old code
     // re-ran these filter passes on every single render.
     const { categories, uncategorized, byCategory } = getCachedChannelGroups(serverId, channels);
@@ -743,13 +794,7 @@ function renderChannelList(serverId) {
             <i class="ph ph-plus"></i>
         </button>
     `;
-    addChannelBtn.querySelector('.add-channel-btn').addEventListener('click', () => {
-        if (typeof window.openCreateChannelModal === 'function') {
-            window.openCreateChannelModal();
-        } else {
-            window.openModal('create-channel-modal');
-        }
-    });
+    addChannelBtn.querySelector('.add-channel-btn').addEventListener('click', openChannelCreator);
     fragment.appendChild(addChannelBtn);
 
     uncategorized.forEach(appendChannel);
@@ -762,6 +807,21 @@ function renderChannelList(serverId) {
 
         (byCategory.get(category.id) || emptyChannelBucket()).forEach(appendChannel);
     });
+
+    if (channels.length === 0) {
+        // A server with no channels used to render just the "Channels" header:
+        // no explanation of why the list is empty and no action inside the
+        // panel. createEmptyState() is a role=status region, so the settled
+        // result is announced politely, and its CTA matches the header button.
+        fragment.appendChild(createEmptyState({
+            icon: '#',
+            title: 'No channels yet',
+            message: "This server doesn't have any channels. Ask a server admin to create one.",
+            actionLabel: 'Create channel',
+            onAction: openChannelCreator,
+            className: 'channel-list-empty',
+        }));
+    }
     list.appendChild(fragment);
     // A re-render rebuilds every channel row. Derive the sole tab stop
     // from the active channel so the list keeps exactly one Tab stop and

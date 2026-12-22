@@ -86,6 +86,31 @@ test('an account switch drops the previous account\'s per-channel scroll offsets
     );
 });
 
+test('a same-frame switch does not record another channel\'s offset for the restored channel', async () => {
+    // Fresh account scope: the offsets captured by the tests above must not
+    // leak into this scenario.
+    state.currentUser = { id: 'user-3' };
+
+    // Visit Y, leave it mid-list: Y now has a saved offset of 300.
+    assert.equal(await open('Y'), true, 'first visit to Y scrolls to bottom');
+    container.scrollTop = 300;
+    assert.equal(await open('X'), true, 'first visit to X scrolls to bottom');
+
+    // The reader scrolls X to 777, then reopens Y. Y has messages in memory,
+    // so it paints synchronously and queues its 300px restore for the next
+    // frame -- the DOM still shows X's 777 until that frame lands.
+    container.scrollTop = 777;
+    state.messages.Y = [{ id: 'y1', author_id: 'x', content: 'body', created_at: 1 }];
+    const backToY = open('Y');
+    const immediatelyToZ = open('Z');
+    await Promise.all([backToY, immediatelyToZ]);
+
+    // Opening yet another channel right away must not have stored X's 777 as
+    // Y's position: the restore queued for Y is Y's real offset.
+    const again = await open('Y');
+    assert.equal(again, 300, 'Y keeps its own offset, not the one still on screen');
+});
+
 test('the scroll bridge applies a numeric offset instead of pinning to the bottom', async () => {
     globalThis.requestAnimationFrame = (fn) => { fn(); };
     await import('../../src/js/modules/messages/message-scroller.js');

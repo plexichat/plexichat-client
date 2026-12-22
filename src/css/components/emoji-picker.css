@@ -17,7 +17,15 @@
        content arrived. */
     display: flex;
     flex-direction: column;
+
+    /* vh fallback first, then the dynamic viewport: on mobile 100vh is the
+       large viewport (address bar collapsed), so on a short/landscape phone
+       the panel could be taller than the visible area. The grid below is the
+       scrollport and the panel clips, so its last rows then sat under the
+       browser chrome with no way to scroll them above it. The keyboard-open
+       override in utilities/responsive.css follows the same pair. */
     height: min(350px, calc(100vh - 20px));
+    height: min(350px, calc(100dvh - 20px));
     background: var(--bg-elevated);
     border: 1px solid var(--border);
     border-radius: var(--sq-lg);

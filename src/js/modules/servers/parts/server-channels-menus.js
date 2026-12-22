@@ -24,6 +24,7 @@ import { focusAfterChannelSwitch, isRailTrigger } from '../../../app/channel-swi
 import { setStartupPressed } from '../../../app/startup-dm-aria.js';
 import { applyChannelRovingTabindex } from './channel-roving-tabindex.js';
 import { announceChannelSwitch, channelMentionCount } from '../../../app/channel-switch-announce.js';
+import { syncViewTitle } from '../../../app/view-title.js';
 import {
     COMPOSER_ACCESS,
     isDirectConversation,
@@ -278,7 +279,11 @@ async function selectChannel(channelId) {
             mobileMembersBtn?.classList.remove('hidden');
         }
     }
-    
+
+    // Keep the tab/history title on the view the h1 now names. The unread
+    // counter half is composed by server-unread-create.js.
+    if (contentTitle) syncViewTitle(document);
+
     document.getElementById('welcome-screen')?.classList.add('hidden');
     document.getElementById('messages-list')?.classList.remove('hidden');
     document.getElementById('message-input-container')?.classList.remove('hidden');

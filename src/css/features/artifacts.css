@@ -517,6 +517,16 @@
     animation: artifact-highlight-pulse 2s ease-out;
 }
 
+/* Reduced motion: the pulse is the only marker pointing at the message that
+   holds the artifact, and the global clamp erases it. artifacts.js keeps the
+   class for 2s, so show a static accent ring for that window instead. */
+@media (prefers-reduced-motion: reduce) {
+    .artifact-message-highlight {
+        animation: none;
+        box-shadow: 0 0 0 2px var(--accent);
+    }
+}
+
 @keyframes artifact-highlight-pulse {
     0% {
         box-shadow: 0 0 0 2px var(--accent);

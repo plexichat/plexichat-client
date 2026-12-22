@@ -60,6 +60,18 @@
     color: var(--text-muted);
 }
 
+/* The failed-load line keeps the retry action beside its message instead of
+   letting the button wrap onto its own line. */
+.search-modal-content .saved-searches-empty-error {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+}
+
+.search-modal-content .saved-searches-empty-error p {
+    margin: 0;
+}
+
 .search-modal-content .saved-search-item {
     display: inline-flex;
     align-items: stretch;
@@ -104,6 +116,12 @@
 }
 
 .search-modal-content .saved-search-delete {
+    /* WCAG 2.5.8: the "x" glyph plus inline padding is only ~24x22, and the
+       control is flush against the run target, so it cannot use the spacing
+       exception. Grow the invisible hit box to 24x24 with the layout token;
+       the glyph, padding and divider chrome stay untouched. */
+    min-width: var(--space-6);
+    min-height: var(--space-6);
     padding: 0 8px;
     border: none;
     border-left: 1px solid var(--border);

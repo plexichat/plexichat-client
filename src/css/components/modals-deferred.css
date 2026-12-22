@@ -219,7 +219,9 @@
 
 /* ==================== Server Shutdown Modal ==================== */
 #server-shutdown-modal {
-    z-index: 10000;
+    /* Above every app and suite layer: the notice must stay visible even
+       over an open PlexiScribe / PlexiScript / Whiteboard surface. */
+    z-index: var(--z-critical);
 }
 
 #server-shutdown-modal .modal-content {
@@ -245,7 +247,7 @@
 .pdf-preview-modal {
     position: fixed;
     inset: 0;
-    z-index: 10000;
+    z-index: var(--z-modal);
     display: flex;
     flex-direction: column;
     background: rgb(0, 0, 0, 0.9);

@@ -350,7 +350,16 @@
 /* Right-click context menu for grid actions (sort, insert, delete, copy). */
 .plexisum-context-menu {
     position: fixed;
-    z-index: var(--z-overlay);
+
+    /* openContextMenu() in editing.js appends this menu to <body>, so it
+       competes in the root stacking context with the PlexiSum surfaces it
+       can be opened over: the share/range/versions side panel at
+       --z-modal (1000) and the in-app dialog backdrop at
+       calc(--z-modal + 10). At --z-overlay (500) those painted over the
+       menu wherever they overlap and swallowed its rows. A menu belongs on
+       the shared --z-context-menu tier: above every app and dialog
+       surface, below tooltips (1200) and toasts (1300). */
+    z-index: var(--z-context-menu);
 
     /* openContextMenu() in editing.js places this fixed menu with
        clampContextMenuToViewport(), which clamps left/top against the

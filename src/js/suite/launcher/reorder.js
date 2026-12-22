@@ -77,6 +77,12 @@ export function attachDragReorder(container, { itemSelector, onReorder, after = 
 
     const idOf = (node) => String(node?.dataset?.itemId || node?.dataset?.collectionId || '');
 
+    // Alt+Arrow is the keyboard equivalent of the drag move. A title tooltip is
+    // not reliably announced when a card receives focus, so document the keys
+    // on the item itself -- the same contract the file-tab and sheet-tab
+    // reorder surfaces expose.
+    const KEYBOARD_MOVE_SHORTCUTS = 'Alt+ArrowUp Alt+ArrowLeft Alt+ArrowDown Alt+ArrowRight';
+
     // The single move routine shared by mouse drag and keyboard reorder. Both
     // paths move the same DOM node and report the same (from, to, after) triple.
     const applyMove = (draggedNode, fromId, targetNode, placeAfter) => {
@@ -106,6 +112,7 @@ export function attachDragReorder(container, { itemSelector, onReorder, after = 
         node.setAttribute('draggable', 'true');
         node.classList.add('plexisuite-draggable');
         ensureFocusable(node);
+        node.setAttribute('aria-keyshortcuts', KEYBOARD_MOVE_SHORTCUTS);
 
         const onDragStart = (event) => {
             dragging = node;
@@ -169,6 +176,7 @@ export function attachDragReorder(container, { itemSelector, onReorder, after = 
             node.removeEventListener('dragend', onDragEnd);
             node.removeEventListener('keydown', onKeyDown);
             node.removeAttribute('draggable');
+            node.removeAttribute('aria-keyshortcuts');
         });
     });
 

@@ -1,7 +1,8 @@
 /**
- * Narrow-viewport guard for the right-anchored suite settings dropdown.
+ * Narrow-viewport guard for the inline-end-anchored suite settings dropdown.
  *
- * `.suite-settings-menu` is `position: absolute; right: 0`. The
+ * `.suite-settings-menu` is `position: absolute; inset-inline-end: 0` (the
+ * physical right edge in LTR). The
  * `.suite-settings` anchor sits at the right end of the suite header; on a
  * narrow viewport the dropdown's left edge is pushed off-screen and its
  * first items are unreachable (WCAG 1.4.10 reflow). The bare 210px
@@ -35,10 +36,10 @@ function blockFor(selector) {
     return css.slice(open + 1, close);
 }
 
-test('the settings dropdown is still right-anchored with a 210px floor', () => {
+test('the settings dropdown is still inline-end-anchored with a 210px floor', () => {
     const block = blockFor('.suite-settings-menu');
     assert.match(block, /position:\s*absolute\s*;/);
-    assert.match(block, /right:\s*0\s*;/);
+    assert.match(block, /inset-inline-end:\s*0\s*;/);
     // The 210px floor is capped with min() so the bare floor cannot win
     // over max-width on sub-226px viewports (min-width beats max-width).
     assert.match(block, /min-width:\s*min\(210px,\s*calc\(100vw\s*-\s*16px\)\)\s*;/);

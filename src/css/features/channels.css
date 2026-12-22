@@ -283,6 +283,22 @@
     background: var(--surface-hover);
 }
 
+/* Keyboard focus ring for the thread rows. They are the pane's Tab stops
+   (role="button", roving tabindex in thread-roving-tabindex.js) and span the
+   full width of `.threads-list`, an overflow-y:auto scrollport with no
+   padding: the global outward outline (2px at a 2px offset) is clipped at the
+   scrollport edges and covered by the neighbouring rows' backgrounds between
+   them, leaving only the shared hover background as a cue. Draw the 2px
+   --ring marker inset inside the row instead (the file-tab / ribbon-tab
+   treatment for the same clipped geometry): layout-neutral, it cannot be
+   clipped or covered, and the global forced-colors outline (!important) still
+   wins once shadows are stripped. No thread-row state carries a box-shadow,
+   so the inset ring clobbers nothing. */
+.thread-row:focus-visible {
+    outline: none;
+    box-shadow: inset 0 0 0 2px var(--ring, var(--accent));
+}
+
 .thread-row-main {
     display: flex;
     flex-direction: column;

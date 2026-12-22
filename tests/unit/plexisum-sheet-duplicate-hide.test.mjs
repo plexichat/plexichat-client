@@ -132,11 +132,11 @@ test('hidden flags are restored from persisted preferences', () => {
     assert.ok(Array.from(sheetTabs.querySelectorAll('.plexisum-sheet-tab'))[2].classList.contains('is-hidden'));
 });
 
-test('keyboard shortcuts on a focused sheet tab duplicate and hide it', () => {
+test('keyboard shortcuts on a focused sheet tab duplicate and hide it (Ctrl+Shift+H to hide)', () => {
     const h = makeHarness();
     tabs(h)[1].dispatchEvent(keyEvent('d', { ctrlKey: true }));
     assert.deepEqual(h.state.sheets.map((s) => s.id), ['s1', 's2', 's2-copy', 's3']);
-    tabs(h)[2].dispatchEvent(keyEvent('h', { ctrlKey: true }));
+    tabs(h)[2].dispatchEvent(keyEvent('h', { ctrlKey: true, shiftKey: true }));
     assert.equal(h.state.sheets[2].hidden, true);
 });
 

@@ -32,6 +32,58 @@ const MAX_SEARCH_RESULTS = 25;
 /** Localizable status copy for the message-search results surface. */
 const SEARCH_ERROR_MESSAGE = 'Search is unavailable. Please try again.';
 
+/** Query-syntax filters the backend understands (see the modal's hint strip). */
+const SEARCH_FILTER_TOKEN = /(?:^|\s)(?:from|in|has|before|after|mentions):\S/i;
+
+/**
+ * Zero-results state for the message search.
+ *
+ * The old state painted one bare line, "No messages found.", which could not
+ * tell an empty channel/server apart from a query (or a set of from:/in:/has:
+ * filters) that was simply too narrow, echoed nothing back, and offered no way
+ * out. Echo the query, distinguish the filtered case, and give the user the
+ * clear action. With no readable query (direct callers, tests) keep the plain
+ * state unchanged.
+ *
+ * `searchedQuery` is the query the settled page belongs to. Reading the live
+ * field instead would label a slow response with text typed after it left:
+ * search "alpha", keep typing to "beta", alpha settles empty -> the state
+ * claimed "No messages found for beta" although beta was never searched.
+ * Direct callers that pass no query keep the old read-the-field behaviour.
+ */
+function renderSearchEmptyState(container, searchedQuery) {
+    const input = document.getElementById("search-input");
+    const rawQuery = searchedQuery == null ? input?.value : searchedQuery;
+    const query = String(rawQuery ?? '').trim();
+    if (!query) {
+        container.innerHTML = '<div class="empty-state"><p>No messages found.</p></div>';
+        return;
+    }
+    const filtered = SEARCH_FILTER_TOKEN.test(query);
+    const message = filtered
+        ? 'No messages match these filters.'
+        : `No messages found for “${query}”.`;
+    const hint = filtered
+        ? 'Remove a filter (from:, in:, has:, before:) or widen the scope.'
+        : 'Try a shorter phrase or a wider scope.';
+    container.innerHTML = `<div class="empty-state search-empty-state"><p>${escapeHtml(message)}</p><p class="search-empty-hint">${escapeHtml(hint)}</p><button type="button" class="btn btn-secondary btn-sm" data-search-empty-clear>Clear search</button></div>`;
+    container.querySelector('[data-search-empty-clear]')?.addEventListener('click', () => {
+        if (input) input.value = '';
+        const clearBtn = document.getElementById("search-clear");
+        // The modal's own clear path also resets the debounce gates and the
+        // search generation, so reuse it whenever it is present.
+        if (clearBtn && !clearBtn.hidden) {
+            clearBtn.click();
+        } else if (input) {
+            const EventCtor = input.ownerDocument?.defaultView?.Event;
+            if (EventCtor) input.dispatchEvent(new EventCtor('input', { bubbles: true }));
+        }
+        // The action lives inside the container the reset replaces; without
+        // this, activating it would drop focus on <body>.
+        input?.focus?.();
+    });
+}
+
 /**
  * Monotonic claim counter for the shared search modal. Module-scoped so it
  * survives closing/reopening the modal and same-tab account switches: every
@@ -184,16 +236,23 @@ export function installMessageSearchUi(api) {
                         }
                     }
                 };
-                const updateSuggestions = async () => {
+                const updateSuggestions = async (seq = suggWaitSeq) => {
                     const q = input.value;
                     if (!q || q.length < 1) { setSearchSuggestionsExpanded(false); return; }
+                    // Keystrokes and clears claim a new suggWaitSeq. A response
+                    // that lands after a newer claim describes a query the user
+                    // already replaced, so it must never repaint the strip (or
+                    // re-expand the combobox) -- same fencing as updateResults.
+                    const isCurrent = () => seq === suggWaitSeq && input.value === q;
                     if (typeof PlexiAPI.getSearchSuggestions === "function") {
                         try {
                             const res = await PlexiAPI.getSearchSuggestions(q, 6);
+                            if (!isCurrent()) return;
                             const list = res?.suggestions || res?.results || (Array.isArray(res) ? res : []);
                             renderSuggestions(list);
                         } catch {}
                     }
+                    if (!isCurrent()) return;
                     // Fallback: local filter hints based on prefix
                     if (suggEl.classList.contains("hidden") && q.endsWith(":")) {
                         renderSuggestions(["from:", "has:image", "has:file", "before:", "after:", "in:", "mentions:"]);
@@ -235,7 +294,7 @@ export function installMessageSearchUi(api) {
                         if (!isCurrent()) return;
                         hideElementLoading(container);
                         container.setAttribute('aria-busy', 'false');
-                        this.renderSearchResults(results);
+                        this.renderSearchResults(results, query);
                         // Only while focus is still parked on the field: focus
                         // the user moved elsewhere during the flight is theirs.
                         if (focusBeforeSearch && document.activeElement === input) {
@@ -294,13 +353,22 @@ export function installMessageSearchUi(api) {
                 // a load for a different account must drop the previous
                 // account's entries before it awaits.
                 let savedSearchOwner = null;
+                // The tray's list request is async. Until it settles the tray
+                // must not claim "No saved searches yet." -- and a failed
+                // request must never claim it either. That false empty line
+                // reads as "this account has none" while the real answer is
+                // still unknown, the same failure/emptiness conflation the
+                // other list surfaces avoid. 'idle' exists only before the
+                // first request, which starts on the same tick as creation.
+                let savedSearchLoadState = 'idle';
                 const savedSearchListEl = modal.querySelector('#saved-searches-list');
                 const savedSearchStatusEl = modal.querySelector('#saved-searches-status');
                 const saveSearchBtn = modal.querySelector('#search-save');
                 // Localizable copy for this surface (same convention as
                 // SEARCH_ERROR_MESSAGE above).
                 const SAVED_SEARCH_COPY = {
-                    empty: 'No saved searches yet.',
+                    loading: 'Loading saved searches…',
+                    empty: 'No saved searches yet. Run a search, then use Save search to keep it here.',
                     loadError: 'Could not load saved searches.',
                     saveError: 'Could not save this search.',
                     deleteError: 'Could not delete that saved search.',
@@ -341,10 +409,38 @@ export function installMessageSearchUi(api) {
                         ? '.saved-search-delete'
                         : '.saved-search-run';
                     if (savedSearchItems.length === 0) {
-                        setSafeInnerHtml(
-                            savedSearchListEl,
-                            `<p class="saved-searches-empty">${escapeHtml(SAVED_SEARCH_COPY.empty)}</p>`,
-                        );
+                        if (savedSearchLoadState === 'error') {
+                            // A failed load is not an empty account: name the
+                            // failure and keep a way back instead of the
+                            // misleading empty line.
+                            setSafeInnerHtml(
+                                savedSearchListEl,
+                                `<div class="saved-searches-empty saved-searches-empty-error"><p>${escapeHtml(SAVED_SEARCH_COPY.loadError)}</p><button type="button" class="btn btn-secondary btn-sm saved-searches-retry" aria-label="Retry loading saved searches">Retry</button></div>`,
+                            );
+                            savedSearchListEl.querySelector('.saved-searches-retry')?.addEventListener('click', () => {
+                                // The retry button is replaced by the next
+                                // render, so park focus on whatever survives:
+                                // a loaded entry, a fresh retry, or the input.
+                                void loadSavedSearches().then(() => {
+                                    const next = savedSearchListEl.querySelector('.saved-search-run')
+                                        || savedSearchListEl.querySelector('.saved-searches-retry')
+                                        || (saveSearchBtn && !saveSearchBtn.hidden ? saveSearchBtn : input);
+                                    next?.focus?.();
+                                });
+                            });
+                        } else if (savedSearchLoadState === 'ready') {
+                            setSafeInnerHtml(
+                                savedSearchListEl,
+                                `<p class="saved-searches-empty">${escapeHtml(SAVED_SEARCH_COPY.empty)}</p>`,
+                            );
+                        } else {
+                            // idle/loading: honest placeholder, never painted
+                            // as a settled result.
+                            setSafeInnerHtml(
+                                savedSearchListEl,
+                                `<p class="saved-searches-empty saved-searches-loading" aria-busy="true">${escapeHtml(SAVED_SEARCH_COPY.loading)}</p>`,
+                            );
+                        }
                     } else {
                         setSafeInnerHtml(savedSearchListEl, savedSearchItems.map((item) => {
                             const id = escapeAttribute(String(item.id ?? ''));
@@ -374,10 +470,12 @@ export function installMessageSearchUi(api) {
                     if (!api || typeof api.listSavedSearches !== 'function') {
                         savedSearchItems = [];
                         savedSearchOwner = account;
+                        savedSearchLoadState = 'ready';
                         renderSavedSearches();
                         return;
                     }
                     const token = ++savedSearchLoadToken;
+                    savedSearchLoadState = 'loading';
                     // Same-tab account switch: the tray still holds the
                     // previous account's rows until the new list lands, so
                     // they stay visible, runnable and deletable in the
@@ -389,6 +487,10 @@ export function installMessageSearchUi(api) {
                         savedSearchItems = [];
                         savedSearchOwner = null;
                         renderSavedSearches();
+                    } else if (savedSearchItems.length === 0) {
+                        // Nothing to preserve: swap the empty line for the
+                        // loading one (a rows-bearing reload stays untouched).
+                        renderSavedSearches();
                     }
                     try {
                         const result = await api.listSavedSearches();
@@ -396,15 +498,28 @@ export function installMessageSearchUi(api) {
                         // never paint the previous account's entries.
                         if (token !== savedSearchLoadToken || account !== searchAccount()) return;
                         if (result?.error) {
+                            savedSearchLoadState = 'error';
+                            renderSavedSearches();
                             setSavedSearchStatus(SAVED_SEARCH_COPY.loadError);
                             return;
                         }
                         const rows = result?.saved_searches;
                         savedSearchItems = Array.isArray(rows) ? rows : [];
                         savedSearchOwner = account;
+                        savedSearchLoadState = 'ready';
                         renderSavedSearches();
+                        // Announce the settled empty state once through the
+                        // tray's polite status region; a populated tray clears
+                        // that copy so it cannot linger after rows arrive.
+                        if (savedSearchItems.length === 0) {
+                            setSavedSearchStatus(SAVED_SEARCH_COPY.empty);
+                        } else if (savedSearchStatusEl?.textContent === SAVED_SEARCH_COPY.empty) {
+                            setSavedSearchStatus('');
+                        }
                     } catch {
                         if (token === savedSearchLoadToken) {
+                            savedSearchLoadState = 'error';
+                            renderSavedSearches();
                             setSavedSearchStatus(SAVED_SEARCH_COPY.loadError);
                         }
                     }
@@ -572,7 +687,7 @@ export function installMessageSearchUi(api) {
                     if (clearBtn) clearBtn.hidden = !input.value;
                     const suggSeq = ++suggWaitSeq;
                     void suggGate.wait(150).then(() => {
-                        if (suggSeq === suggWaitSeq) void updateSuggestions();
+                        if (suggSeq === suggWaitSeq) void updateSuggestions(suggSeq);
                     });
                     const seq = ++resultsWaitSeq;
                     void resultsGate.wait(350).then(() => {
@@ -709,7 +824,7 @@ export function installMessageSearchUi(api) {
             }
         },
 
-        renderSearchResults(messages) {
+        renderSearchResults(messages, query) {
             const container = document.getElementById("search-results");
             if (!container) return;
             // Every render below replaces the row nodes, so a focused row would
@@ -723,7 +838,7 @@ export function installMessageSearchUi(api) {
             if (!messages || messages.length === 0) {
                 container.removeAttribute("role");
                 container.removeAttribute("aria-label");
-                container.innerHTML = '<div class="empty-state"><p>No messages found.</p></div>';
+                renderSearchEmptyState(container, query);
                 // The focused row went with the wipe; hand focus to the owner.
                 if (focusBeforeRender) parkFocusOnField(document.getElementById("search-input"));
                 return;

@@ -90,7 +90,17 @@ export function createToastManager(options = {}) {
         const ordered = Array.from(toasts.values())
             .filter((toast) => !toast.dismissing)
             .sort((a, b) => (b.priority - a.priority) || (a.sequence - b.sequence));
-        ordered.forEach((toast) => container.appendChild(toast.element));
+        // Re-appending an already-mounted node is a remove + insert, which
+        // blurs any focused control inside it (the close button) and can make
+        // assistive tech re-announce the toast. Only move a node when its
+        // position is actually wrong: a burst or dismissal that keeps the
+        // order then leaves every live toast -- and its focus -- untouched.
+        ordered.forEach((toast, index) => {
+            const current = container.children[index];
+            if (current !== toast.element) {
+                container.insertBefore(toast.element, current || null);
+            }
+        });
     }
 
     function makeTimer(toast, duration) {
@@ -126,9 +136,15 @@ export function createToastManager(options = {}) {
     function enforceLimit(incoming) {
         const active = Array.from(toasts.values()).filter((toast) => !toast.dismissing);
         if (active.length <= maxVisible) return;
-        const candidates = active.slice().sort(
-            (a, b) => (a.priority - b.priority) || (a.sequence - b.sequence),
-        );
+        // A toast the user is hovering or that contains focus has its clock
+        // paused; evicting it would hide the message mid-read and strand
+        // keyboard focus on <body> (WCAG 2.2.1 / 2.4.3). Skip interactive
+        // entries (disconnected ones are stale and never protected), so
+        // overflow is bounded by the interaction sources and drains when
+        // they end.
+        const candidates = active
+            .filter((toast) => !toast.paused || !toast.element.isConnected)
+            .sort((a, b) => (a.priority - b.priority) || (a.sequence - b.sequence));
         let remaining = active.length;
         for (const toast of candidates) {
             if (remaining <= maxVisible) break;
@@ -175,6 +191,7 @@ export function createToastManager(options = {}) {
             element,
             timer: null,
             dismissing: false,
+            paused: false,
             done: null,
             resolveDone: null,
         };
@@ -202,12 +219,17 @@ export function createToastManager(options = {}) {
         let focusInside = false;
         let pointerInside = false;
         const pauseTimer = () => {
+            toast.paused = true;
             if (toast.timer) clearTimeout(toast.timer);
             toast.timer = null;
         };
         const resumeTimer = () => {
-            if (focusInside || pointerInside) pauseTimer();
-            else makeTimer(toast, options.duration ?? DEFAULT_DURATION);
+            if (focusInside || pointerInside) {
+                pauseTimer();
+            } else {
+                toast.paused = false;
+                makeTimer(toast, options.duration ?? DEFAULT_DURATION);
+            }
         };
         element.addEventListener('mouseenter', () => { pointerInside = true; pauseTimer(); });
         element.addEventListener('mouseleave', () => { pointerInside = false; resumeTimer(); });

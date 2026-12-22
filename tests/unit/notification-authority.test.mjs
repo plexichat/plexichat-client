@@ -106,6 +106,49 @@ test('a gateway all-read update persists to local storage', async () => {
     assert.equal(stored[0].read, true, 'the read state survives the next load');
 });
 
+// The server scopes an all-read NOTIFICATION_UPDATE to the surface it
+// cleared: a channel ack sends {channel_id, all_read}, a server read
+// {server_id, all_read}, a thread read {thread_id, all_read}; only a global
+// read-all sends {all_read} alone. The client treated every scoped update as
+// global, so reading one channel wiped the bell badge and every other
+// channel's mention row until the next feed load brought them back.
+test('a channel-scoped gateway all-read only clears that channel', async () => {
+    reset();
+    globalThis.NotificationManager = manager;
+    const dispatch = await import('../../src/js/websocket-dispatch.js');
+    manager.notifications = [
+        { id: 'srv-1', read: false, server: true, channel_id: 'c1' },
+        { id: 'srv-2', read: false, server: true, channel_id: 'c2' },
+    ];
+    manager.unreadCount = 2;
+
+    dispatch.handleGatewayDispatch({}, 'NOTIFICATION_UPDATE', { channel_id: 'c1', all_read: true });
+
+    assert.equal(manager.notifications[0].read, true, 'the acknowledged channel clears');
+    assert.equal(manager.notifications[1].read, false, 'another channel stays unread');
+    assert.equal(manager.unreadCount, 1, 'the badge keeps the other channel');
+    const stored = JSON.parse(localStorage.getItem(manager._storageKey()));
+    assert.equal(stored.find(n => n.id === 'srv-2').read, false,
+        'the surviving unread row is persisted as unread');
+});
+
+test('a server-scoped gateway all-read only clears that server', async () => {
+    reset();
+    globalThis.NotificationManager = manager;
+    const dispatch = await import('../../src/js/websocket-dispatch.js');
+    manager.notifications = [
+        { id: 'srv-3', read: false, server: true, link: '/channels/s1/c1/m1' },
+        { id: 'srv-4', read: false, server: true, link: '/channels/s2/c2/m2' },
+    ];
+    manager.unreadCount = 2;
+
+    dispatch.handleGatewayDispatch({}, 'NOTIFICATION_UPDATE', { server_id: 's1', all_read: true });
+
+    assert.equal(manager.notifications[0].read, true, 'the acknowledged server clears');
+    assert.equal(manager.notifications[1].read, false, 'another server stays unread');
+    assert.equal(manager.unreadCount, 1);
+});
+
 test('a gateway single-read update persists to local storage', async () => {
     reset();
     globalThis.NotificationManager = manager;
