@@ -91,6 +91,20 @@ const ContextMenu = {
     _currentItems: null,
 
     /**
+     * Open menu levels, root first. A submenu parent pushes its children as a
+     * new topmost level; Escape/ArrowLeft pop one level back onto the parent
+     * row instead of dismissing the whole menu.
+     * @type {Array<{items: ContextMenuItem[], x: number, y: number, parentItemIndex: number}>}
+     */
+    _levels: [],
+
+    /** Type-ahead buffer (letters typed since the last menu row jump). */
+    _typeBuffer: '',
+
+    /** Idle-reset timer for the type-ahead buffer. */
+    _typeTimer: null,
+
+    /**
      * Memoized render. One key + the container it belongs to (bounded state:
      * never more than one cached render, so this cannot grow without limit).
      */
@@ -119,7 +133,10 @@ const ContextMenu = {
             if (e.key === 'Escape') {
                 e.preventDefault();
                 e.stopPropagation();
-                this.hide();
+                // Close only the topmost level: a submenu folds back into its
+                // parent (focus returns to the parent row); the root menu hides
+                // and restores focus to the opener.
+                if (!this._goBack()) this.hide();
                 return;
             }
             if (e.key === 'Tab') {
@@ -141,11 +158,37 @@ const ContextMenu = {
                 this._activateRow(row);
                 return;
             }
+            if (e.key === 'ArrowRight') {
+                // ARIA menu pattern: Right opens the focused item's submenu.
+                // Only submenu parents carry the marker, and only while one of
+                // OUR rows still holds focus.
+                const row = this._getNavigableItems()[this._activeIndex];
+                if (!row || document.activeElement !== row || !row.classList.contains('has-submenu')) return;
+                e.preventDefault();
+                e.stopPropagation();
+                this._activateRow(row);
+                return;
+            }
+            if (e.key === 'ArrowLeft') {
+                // Left mirrors Right: fold a submenu back onto its parent row.
+                if (!this._goBack()) return;
+                e.preventDefault();
+                e.stopPropagation();
+                return;
+            }
+            // Printable characters drive type-ahead (Space was claimed above
+            // as activation). Modified chords stay with the browser.
+            if (e.key.length === 1 && /\S/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+                this._handleTypeAhead(e);
+                return;
+            }
             if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' &&
                 e.key !== 'Home' && e.key !== 'End') return;
             const focusable = this._getNavigableItems();
             if (focusable.length === 0) return;
             e.preventDefault();
+            // Explicit navigation ends a type-ahead sequence.
+            this._typeBuffer = '';
             let next;
             if (e.key === 'ArrowDown') {
                 next = this._activeIndex + 1 >= focusable.length ? 0 : this._activeIndex + 1;
@@ -174,6 +217,47 @@ const ContextMenu = {
     },
 
     /**
+     * First-letter type-ahead across the current menu level. The buffer
+     * accumulates so "de" narrows Delete, resets after a short idle, and a
+     * repeated single key cycles through items sharing that initial instead of
+     * building an unmatchable "dd". Searching starts after the active row and
+     * wraps, leaving focus alone when nothing matches.
+     * @param {KeyboardEvent} e
+     */
+    _handleTypeAhead(e) {
+        if (!this.element || !this.element.contains(document.activeElement)) return;
+        const rows = this._getNavigableItems();
+        if (rows.length === 0) return;
+
+        const char = e.key.toLowerCase();
+        const repeating = this._typeBuffer.length > 0
+            && [...this._typeBuffer].every((buffered) => buffered === char);
+        this._typeBuffer = repeating ? char : `${this._typeBuffer}${char}`;
+
+        if (this._typeTimer !== null) clearTimeout(this._typeTimer);
+        this._typeTimer = setTimeout(() => {
+            this._typeBuffer = '';
+            this._typeTimer = null;
+        }, 500);
+        // Never keep a Node test process alive just for the idle reset.
+        this._typeTimer?.unref?.();
+
+        const start = this._activeIndex;
+        for (let step = 1; step <= rows.length; step += 1) {
+            const index = (start + step + rows.length) % rows.length;
+            const label = (
+                rows[index].querySelector('.context-menu-label')?.textContent || ''
+            ).trim().toLowerCase();
+            if (label.startsWith(this._typeBuffer)) {
+                e.preventDefault();
+                this._activeIndex = index;
+                rows[index].focus();
+                return;
+            }
+        }
+    },
+
+    /**
      * Run a rendered row's handler and close the menu. Shared by pointer
      * clicks and Enter/Space so both activation paths resolve the row index
      * against the latest definition (a reused row may now belong to a
@@ -192,15 +276,15 @@ const ContextMenu = {
         // instead of the control the user actually invoked the menu from.
         // Resolve the handler against _currentItems first, then hide, then run.
         // A row with submenu children opens the nested menu beside this row
-        // instead of closing: show() keeps the original opener as the focus
-        // restore target because focus is inside this menu (see show()).
+        // instead of closing: _showSubmenu() pushes a level and keeps the
+        // original opener as the focus restore target.
         if (resolved && Array.isArray(resolved.children) && resolved.children.length > 0) {
             const rect = typeof row.getBoundingClientRect === 'function'
                 ? row.getBoundingClientRect()
                 : null;
             const subX = rect ? rect.right : 0;
             const subY = rect ? rect.top : 0;
-            this.show(subX, subY, resolved.children);
+            this._showSubmenu(resolved.children, subX, subY, itemIndex);
             return;
         }
         this.hide();
@@ -228,6 +312,60 @@ const ContextMenu = {
             this._previouslyFocused = active;
         }
         this._isOpen = true;
+        // A fresh root menu replaces any open submenu stack.
+        this._levels = [{ items, x, y, parentItemIndex: -1 }];
+        this._typeBuffer = '';
+        this._renderLevel();
+    },
+
+    /**
+     * Push a submenu level opened from `parentItemIndex` of the current level.
+     * Kept separate from show() so the original opener stays the focus-restore
+     * target and the parent level stays available for _goBack().
+     * @param {ContextMenuItem[]} items
+     * @param {number} x
+     * @param {number} y
+     * @param {number} parentItemIndex - index in the parent level's item array
+     */
+    _showSubmenu(items, x, y, parentItemIndex) {
+        if (!this.element) return;
+        if (!Array.isArray(this._levels) || this._levels.length === 0) {
+            this.show(x, y, items);
+            return;
+        }
+        this._levels.push({ items, x, y, parentItemIndex });
+        this._typeBuffer = '';
+        this._renderLevel();
+    },
+
+    /**
+     * Fold the topmost submenu back onto its parent row. Returns false when
+     * the root menu is already topmost, so callers can hide it instead.
+     * @returns {boolean} true when a submenu level was closed
+     */
+    _goBack() {
+        if (!Array.isArray(this._levels) || this._levels.length <= 1) return false;
+        const closed = this._levels.pop();
+        this._typeBuffer = '';
+        // Focus lands on the parent row below, so skip the first-row focus.
+        this._renderLevel({ focusFirst: false });
+        const rows = this._getNavigableItems();
+        const parent = rows.find((row) => Number(row.dataset.itemIndex) === closed.parentItemIndex);
+        if (parent) {
+            this._activeIndex = rows.indexOf(parent);
+            parent.focus();
+        }
+        return true;
+    },
+
+    /**
+     * Render the topmost open level (rows, position and initial focus).
+     * @param {{focusFirst?: boolean}} [options]
+     */
+    _renderLevel({ focusFirst = true } = {}) {
+        const level = this._levels[this._levels.length - 1];
+        if (!level) return;
+        const { items, x, y } = level;
         // Rows resolve their handler against this reference on click. Keeping
         // it current is what makes a reused DOM tree safe across menus that
         // look identical but belong to different users/messages.
@@ -429,7 +567,7 @@ const ContextMenu = {
         // Move focus into the menu so the arrow keys have somewhere to start.
         const focusable = this._getNavigableItems();
         this._activeIndex = focusable.length > 0 ? 0 : -1;
-        if (this._activeIndex === 0) focusable[0].focus();
+        if (focusFirst && this._activeIndex === 0) focusable[0].focus();
     },
 
     /**
@@ -447,6 +585,14 @@ const ContextMenu = {
      */
     hide() {
         if (this.element) this.element.classList.add('hidden');
+        // The whole stack is dismissed at once; _goBack() is the path that
+        // closes a single submenu level.
+        this._levels = [];
+        this._typeBuffer = '';
+        if (this._typeTimer !== null) {
+            clearTimeout(this._typeTimer);
+            this._typeTimer = null;
+        }
         if (!this._isOpen) return;
         this._isOpen = false;
         this._activeIndex = -1;
