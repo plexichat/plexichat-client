@@ -59,7 +59,7 @@ test('an empty snippet name flags, links, announces and focuses the input', asyn
     assert.ok(error, 'an inline error node must exist');
     assert.match(error.textContent, /name/i, 'the reason is visible next to the field');
     assert.equal(error.getAttribute('role'), 'alert', 'the reason is announced');
-    assert.equal(document.activeElement, name, 'focus moves to the first invalid field');
+    assert.equal(document.activeElement === name, true, 'focus moves to the first invalid field');
 
     name.value = 'Greeting';
     name.dispatchEvent(new window.Event('input', { bubbles: true }));
@@ -82,7 +82,7 @@ test('empty content is flagged on the textarea after the name is valid', async (
     assert.equal(content.getAttribute('aria-invalid'), 'true', 'the content field is flagged invalid');
     assert.ok(describedBy(content).includes('snippet-content-error'),
         'the content error is linked to the textarea');
-    assert.equal(document.activeElement, content, 'focus moves to the invalid textarea');
+    assert.equal(document.activeElement === content, true, 'focus moves to the invalid textarea');
     assert.equal(name.hasAttribute('aria-invalid'), false, 'the valid name is not flagged');
 });
 

@@ -129,12 +129,12 @@ const bell = document.querySelector('.notification-bell');
 test('the mobile drawer is re-homed on <body>, and returns under the bell on desktop', () => {
     document.body.classList.add('mobile-layout');
     manager._mountNotificationDropdown(dropdown);
-    assert.equal(dropdown.parentElement, document.body,
+    assert.equal(dropdown.parentElement === document.body, true,
         'the open mobile drawer must compete at the root, outside the header context');
 
     document.body.classList.remove('mobile-layout');
     manager._mountNotificationDropdown(dropdown);
-    assert.equal(dropdown.parentElement, bell,
+    assert.equal(dropdown.parentElement === bell, true,
         'the desktop popover must be anchored under the bell again');
 
     document.body.classList.remove('mobile-layout');

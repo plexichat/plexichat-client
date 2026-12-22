@@ -51,7 +51,7 @@ test('recording consent dialog moves focus inside itself on open', () => {
     assert.equal(modal.classList.contains('hidden'), false, 'consent dialog is visible');
     assert.equal(modal.contains(document.activeElement), true,
         'focus is inside the dialog, not on the now-inert opener');
-    assert.notEqual(document.activeElement, opener,
+    assert.equal(document.activeElement === opener, false,
         'the opener is not left focused behind aria-hidden content');
     assert.equal(modal.getAttribute('aria-modal'), 'true', 'consent dialog is modal');
 });
@@ -64,6 +64,6 @@ test('dismissing recording consent returns focus to the opener', () => {
 
     assert.equal(document.getElementById('recording-consent-modal'), null,
         'consent dialog removed after an explicit answer');
-    assert.equal(document.activeElement, opener,
+    assert.equal(document.activeElement === opener, true,
         'focus is handed back to the control that opened the dialog');
 });
