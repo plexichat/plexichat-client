@@ -186,10 +186,18 @@ export function setupComposerListeners() {
     });
   }
 
+  // Re-entry guard for the create-server submit. Disabling the button alone
+  // does not stop implicit form submission (Enter in the name field) or a
+  // programmatic submit, so a second submit while the first create was
+  // pending fired window.createServer() again and made a duplicate server.
+  // Mirrors channelSubmitInFlight on the create-channel handler below.
+  let createServerSubmitInFlight = false;
+
   document
     .getElementById("create-server-form")
     ?.addEventListener("submit", async (e) => {
       e.preventDefault();
+      if (createServerSubmitInFlight) return;
       const name = document.getElementById("server-name").value.trim();
       const description = document
         .getElementById("server-description")
@@ -208,8 +216,10 @@ export function setupComposerListeners() {
       }
 
       // Prevent double-click/spam by disabling button
+      createServerSubmitInFlight = true;
       if (submitBtn) {
         submitBtn.disabled = true;
+        submitBtn.setAttribute("aria-busy", "true");
         submitBtn.dataset.originalText = 'Create';
         submitBtn.innerHTML = window.renderSpinner('sm') + ' Creating...';
       }
@@ -225,8 +235,10 @@ export function setupComposerListeners() {
         }
       } finally {
         // Re-enable button
+        createServerSubmitInFlight = false;
         if (submitBtn) {
           submitBtn.disabled = false;
+          submitBtn.removeAttribute("aria-busy");
           submitBtn.innerHTML = submitBtn.dataset.originalText || 'Create';
         }
       }
