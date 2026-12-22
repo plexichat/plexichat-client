@@ -116,10 +116,11 @@ fi
 
 # Neither base-uri nor form-action falls back to default-src, so a bare
 # "default-src 'none'" does NOT block an injected <base> retargeting relative
-# URLs or an injected <form> posting credentials off-origin. Both must be
-# spelled out, and in every header-emitting block (locations with their own
-# add_header lose the server-level set).
-for token in "base-uri 'none'" "form-action 'self'"; do
+# URLs or an injected <form> posting credentials off-origin. object-src does
+# fall back, but only to whatever default-src later becomes, so it is pinned
+# too. All three must be spelled out in every header-emitting block
+# (locations with their own add_header lose the server-level set).
+for token in "object-src 'none'" "base-uri 'none'" "form-action 'self'"; do
     count="$(grep -F -c "$token" "$TEMPLATE")"
     if [ "$count" -ge 4 ]; then
         ok "the CSP pins $token in all $count header-emitting blocks"
@@ -239,6 +240,7 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 1 \
 # used to leave behind (the exact shape of the a.1.0-124 incident).
 printf 'window.PLEXICHAT_CONFIG = {\n  serverUrl: "",\n  version: '\''a.1.0-133'\'',\n};\n' \
     > "$WORK/www/config.js"
+printf '<!doctype html><title>spa</title>\n' > "$WORK/www/index.html"
 printf 'window.PLEXICHAT_CONFIG = {\n  serverUrl: "",\n  version: '\''a.1.0-124'\'',\n};\n' \
     | gzip -c > "$WORK/www/config.js.gz"
 
@@ -305,6 +307,26 @@ if printf '%s\n' "$headers" | grep -i '^content-security-policy:' | \
     ok "the served CSP header carries base-uri 'none' and form-action 'self'"
 else
     bad "the served CSP header lost base-uri/form-action: $(printf '%s\n' "$headers" | grep -i '^content-security-policy:' || echo '<no CSP>')"
+fi
+if printf '%s\n' "$headers" | grep -i '^content-security-policy:' | \
+   grep -Fq "object-src 'none'"; then
+    ok "the served CSP header pins object-src 'none'"
+else
+    bad "the served CSP header lost object-src 'none'"
+fi
+
+# The server-level SPA CSP is inherited by the backend proxy locations unless
+# the map resolves it to an empty value there. Two CSP headers are enforced as
+# an intersection, so the static `script-src 'self'` would block the backend's
+# per-response nonce scripts on /docs, /redoc and /admin. The upstream is not
+# running in this container, so the proxied request answers 502 -- and must
+# still carry no CSP at all.
+proxy_headers="$(docker exec "$PROJECT" curl -ksS -o /dev/null -D - \
+    https://127.0.0.1/docs/api 2>/dev/null | tr -d '\r')"
+if printf '%s\n' "$proxy_headers" | grep -qi '^content-security-policy:'; then
+    bad "/docs/api inherits the static SPA CSP (it would intersect the backend nonce policy): $(printf '%s\n' "$proxy_headers" | grep -i '^content-security-policy:')"
+else
+    ok "/docs/api carries no nginx CSP, so the backend nonce policy is not intersected"
 fi
 
 # gzip_static off: a gzip-capable browser must get the deployed file, not the
