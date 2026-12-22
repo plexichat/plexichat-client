@@ -423,15 +423,22 @@ function renderMembersList(serverId) {
     // One pass instead of two filter() passes over the whole roster. Index
     // access with an `in` check keeps filter()'s hole semantics, so a sparse
     // cached array cannot turn a hole into an undefined member row.
+    //
+    // The bucket decision must agree with the dot/label whitelist in
+    // safeMemberRow(): online/idle/dnd are Online, EVERYTHING else --
+    // offline, invisible, an unknown token, or a presence object with no
+    // status -- renders as Offline. Enumerating only the known offline tokens
+    // dropped any other value from both buckets, so the member silently
+    // vanished from the roster (while still counting toward "Members - N")
+    // even though their row would have shown an Offline dot.
     const online = [];
     const offline = [];
     for (let i = 0; i < members.length; i += 1) {
         if (!(i in members)) continue;
         const m = members[i];
-        const presence = m.presence;
-        const status = presence?.status;
+        const status = m.presence?.status;
         if (status === 'online' || status === 'idle' || status === 'dnd') online.push(m);
-        else if (!presence || status === 'offline' || status === 'invisible') offline.push(m);
+        else offline.push(m);
     }
 
     // Build a flat, keyed row model in exactly the old visual order (role
