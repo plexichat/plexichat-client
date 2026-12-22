@@ -44,10 +44,17 @@ const SEARCH_FILTER_TOKEN = /(?:^|\s)(?:from|in|has|before|after|mentions):\S/i;
  * out. Echo the query, distinguish the filtered case, and give the user the
  * clear action. With no readable query (direct callers, tests) keep the plain
  * state unchanged.
+ *
+ * `searchedQuery` is the query the settled page belongs to. Reading the live
+ * field instead would label a slow response with text typed after it left:
+ * search "alpha", keep typing to "beta", alpha settles empty -> the state
+ * claimed "No messages found for beta" although beta was never searched.
+ * Direct callers that pass no query keep the old read-the-field behaviour.
  */
-function renderSearchEmptyState(container) {
+function renderSearchEmptyState(container, searchedQuery) {
     const input = document.getElementById("search-input");
-    const query = String(input?.value ?? '').trim();
+    const rawQuery = searchedQuery == null ? input?.value : searchedQuery;
+    const query = String(rawQuery ?? '').trim();
     if (!query) {
         container.innerHTML = '<div class="empty-state"><p>No messages found.</p></div>';
         return;
@@ -287,7 +294,7 @@ export function installMessageSearchUi(api) {
                         if (!isCurrent()) return;
                         hideElementLoading(container);
                         container.setAttribute('aria-busy', 'false');
-                        this.renderSearchResults(results);
+                        this.renderSearchResults(results, query);
                         // Only while focus is still parked on the field: focus
                         // the user moved elsewhere during the flight is theirs.
                         if (focusBeforeSearch && document.activeElement === input) {
@@ -817,7 +824,7 @@ export function installMessageSearchUi(api) {
             }
         },
 
-        renderSearchResults(messages) {
+        renderSearchResults(messages, query) {
             const container = document.getElementById("search-results");
             if (!container) return;
             // Every render below replaces the row nodes, so a focused row would
@@ -831,7 +838,7 @@ export function installMessageSearchUi(api) {
             if (!messages || messages.length === 0) {
                 container.removeAttribute("role");
                 container.removeAttribute("aria-label");
-                renderSearchEmptyState(container);
+                renderSearchEmptyState(container, query);
                 // The focused row went with the wipe; hand focus to the owner.
                 if (focusBeforeRender) parkFocusOnField(document.getElementById("search-input"));
                 return;
