@@ -170,7 +170,15 @@ export function installPersistentNavigation(baseSetup) {
     bindHistoryPersistence();
 
     const hashSection = window.location.hash.slice(1);
-    if (hashSection) {
+    const links = [...document.querySelectorAll('.settings-nav a[data-section]')];
+    // Only a hash naming a real settings section is an explicit deep link.
+    // The page also has ordinary anchors (the skip link's #settings-main);
+    // treating those as section intent overwrote the saved pane with the
+    // first tab on every reload after using the skip link.
+    const hashTarget = hashSection
+        ? links.find((link) => link.dataset.section === hashSection)
+        : null;
+    if (hashTarget) {
         // A deep link is explicit intent; make a later plain /settings agree.
         const active = document.querySelector('.settings-nav a[data-section].active');
         if (active?.dataset?.section) saveSection(active.dataset.section);
@@ -183,7 +191,6 @@ export function installPersistentNavigation(baseSetup) {
         seedHistoryState();
         return;
     }
-    const links = [...document.querySelectorAll('.settings-nav a[data-section]')];
     const target = links.find((link) => link.dataset.section === saved);
     // links[0] is already active after the base setup; avoid a redundant click.
     if (!target || target === links[0]) {
