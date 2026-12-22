@@ -249,8 +249,28 @@ export function setupShellListeners() {
         (emoji) => {
           const input = document.getElementById("message-input");
           if (input) {
-            input.value += emoji;
+            // Insert at the live caret, replacing any selection: appending
+            // with `input.value += emoji` moved a mid-message caret to the
+            // end and ignored selected text. setRangeText() keeps the native
+            // selection semantics and leaves the caret after the emoji.
+            const start = Number.isFinite(input.selectionStart)
+              ? input.selectionStart
+              : input.value.length;
+            const end = Number.isFinite(input.selectionEnd)
+              ? input.selectionEnd
+              : start;
+            if (typeof input.setRangeText === "function") {
+              input.setRangeText(emoji, start, end, "end");
+            } else {
+              input.value = input.value.slice(0, start) + emoji + input.value.slice(end);
+            }
             input.focus();
+            // Programmatic edits fire no `input` event, so the autosize,
+            // character counter and draft listeners would keep describing the
+            // pre-insert text until the next keystroke.
+            const view = input.ownerDocument?.defaultView;
+            const EventCtor = view?.Event || (typeof Event !== "undefined" ? Event : null);
+            if (EventCtor) input.dispatchEvent(new EventCtor("input", { bubbles: true }));
           }
         },
         AppState.currentServer?.id,
