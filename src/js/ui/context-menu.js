@@ -202,6 +202,24 @@ const ContextMenu = {
             this._activeIndex = next;
             focusable[next].focus();
         });
+        // A fixed-position menu is placed once from the opening event's
+        // viewport coordinates. Any scroll (page or nested scroller) or
+        // resize leaves it pinned at stale coordinates over unrelated
+        // content, so dismiss it like the shared tooltip does. Scroll is
+        // capture-phase on window so nested scrollports count, and passive
+        // because it never calls preventDefault. Scrolls of the menu's own
+        // scrollport are exempt: a long menu scrolls internally to reach its
+        // lower items.
+        const dismissOnViewportChange = (e) => {
+            if (!this._isOpen) return;
+            if (e?.type === 'scroll' && e.target
+                && (e.target === this.element || this.element?.contains(e.target))) {
+                return;
+            }
+            this.hide();
+        };
+        window.addEventListener('scroll', dismissOnViewportChange, { capture: true, passive: true });
+        window.addEventListener('resize', dismissOnViewportChange);
     },
 
     /**
