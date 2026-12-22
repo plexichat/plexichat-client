@@ -100,6 +100,18 @@ export async function sendFriendRequest(identifier, message = null) {
     }
 }
 
+// A 404 from a request mutation means the request no longer exists on the
+// server: it was accepted, declined or cancelled elsewhere (another tab or
+// device), or the gateway event that would have removed the row was missed.
+// Leaving the row mounted leaves buttons that fail identically on every
+// retry, so explain the stale state and reload the roster from the server.
+async function recoverFromStaleRequest() {
+    const message = 'This friend request is no longer available. The friends list has been refreshed.';
+    window.showToast(message, 'info');
+    announceFriendActionResult(message);
+    await loadFriendsList();
+}
+
 /**
  * Accept a friend request
  * @param {string|number} userId - User ID
@@ -116,6 +128,10 @@ export async function acceptFriendRequest(userId) {
     try {
         const result = await PlexiAPI.acceptFriendRequest(userId);
         if (result.error) {
+            if (result.error.code === 404) {
+                await recoverFromStaleRequest();
+                return null;
+            }
             window.showToast('Failed to accept friend request: ' + result.error.message, 'error');
             announceFriendActionResult('Failed to accept friend request: ' + result.error.message);
             return null;
@@ -142,6 +158,10 @@ export async function declineFriendRequest(userId) {
     try {
         const result = await PlexiAPI.removeRelationship(userId);
         if (result.error) {
+            if (result.error.code === 404) {
+                await recoverFromStaleRequest();
+                return null;
+            }
             window.showToast('Failed to decline friend request: ' + result.error.message, 'error');
             announceFriendActionResult('Failed to decline friend request: ' + result.error.message);
             return null;
@@ -199,6 +219,11 @@ export async function cancelFriendRequest(userId) {
     try {
         const result = await PlexiAPI.removeRelationship(userId);
         if (result.error) {
+            if (result.error.code === 404) {
+                await recoverFromStaleRequest();
+                requestAnimationFrame(() => refocusCancelAction(focus.list, focus.hadFocus, focus.slot));
+                return null;
+            }
             window.showToast('Failed to cancel friend request: ' + result.error.message, 'error');
             announceFriendActionResult('Failed to cancel friend request: ' + result.error.message);
             return null;

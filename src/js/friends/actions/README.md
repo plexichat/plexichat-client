@@ -26,6 +26,10 @@ Notes:
 * Removes a leading `@` from usernames before lookup.
 * Shows `No user found` for `404` on username lookup.
 * Calls `loadFriendsList()` after every successful mutation.
+* A `404` from accept / decline / cancel means the request is already gone
+  (accepted, declined or cancelled elsewhere, or a missed gateway event):
+  the client explains it and reloads the list instead of leaving a dead row
+  that fails identically on every retry.
 
 ## `friendship.js`
 
