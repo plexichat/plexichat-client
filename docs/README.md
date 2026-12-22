@@ -117,7 +117,7 @@ The dev server proxies `/api`, `/health`, and `/gateway` to `http://127.0.0.1:54
 ```text
 plexichat-client/
   vite.config.js       # Build and proxy config
-  package.json:3       # Version 1.0.0a157
+  package.json:3       # Version 1.0.0a158
   src/js/api/**        # REST clients (core.js, facade.js, messages.js, and more)
   src/js/websocket.js  # Gateway client
   src/js/state.js      # App state and cache
