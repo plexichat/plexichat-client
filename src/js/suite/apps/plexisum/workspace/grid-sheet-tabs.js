@@ -266,7 +266,7 @@ function renderSheetTabs() {
         tab.title = 'Drag or Alt+Arrow to reorder · double-click to rename · click the dot to change colour';
         if (sheet.hidden) {
             tab.classList.add('is-hidden');
-            tab.title = 'Hidden sheet — click to show · Alt+Arrow reorder · Ctrl+D duplicate · Ctrl+H toggle hidden';
+            tab.title = 'Hidden sheet — click to show · Alt+Arrow reorder · Ctrl+D duplicate · Ctrl+Shift+H toggle hidden';
             tab.setAttribute('aria-label', `Show hidden sheet ${sheet.name || 'Sheet'}`);
         }
         const color = sheetColor(sheet);
@@ -343,7 +343,12 @@ function renderSheetTabs() {
                 keyEvent.preventDefault();
                 keyEvent.stopPropagation();
                 void duplicateSheet(sheet);
-            } else if ((keyEvent.ctrlKey || keyEvent.metaKey) && lower === 'h') {
+            } else if ((keyEvent.ctrlKey || keyEvent.metaKey) && keyEvent.shiftKey && lower === 'h') {
+                // Ctrl+Shift+H, matching the sheet actions menu and the grid
+                // surface. Bare Ctrl+H belongs to the workspace's global
+                // search-and-replace registry, which dispatches in the capture
+                // phase and stops propagation, so this handler could never have
+                // run for it anyway.
                 keyEvent.preventDefault();
                 keyEvent.stopPropagation();
                 void toggleSheetHidden(sheet);

@@ -752,11 +752,16 @@ function openServerSettings(server) {
         modal.querySelectorAll('[data-close]').forEach(btn => {
             btn.addEventListener('click', () => closeModal('server-settings-modal'));
         });
-        // ESC key to close
+        // ESC key to close. Once the shared modal handlers are bound they own
+        // Escape for the topmost stacked dialog: a role editor or webhook
+        // secret dialog opened on top of this modal must close alone instead
+        // of taking server settings down with it. Keep the local fallback for
+        // hosts/tests that never bind the central stack.
         document.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape' && !modal.classList.contains('hidden')) {
-                closeModal('server-settings-modal');
-            }
+            if (document.documentElement.dataset.modalCloseHandlersBound === 'true') return;
+            if (e.key !== 'Escape' || modal.classList.contains('hidden')) return;
+            e.preventDefault();
+            closeModal('server-settings-modal');
         });
         
         // Tab switching
