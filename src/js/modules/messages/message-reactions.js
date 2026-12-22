@@ -51,8 +51,11 @@ const MessageReactions = {
             // Rollback optimistic update. Repaint like removeReaction does:
             // the optimistic paint above is still on screen, so without
             // this a refused add left the reaction showing while the server
-            // never recorded it.
-            this.removeReactionLocal(messageId, emoji);
+            // never recorded it. Target the channel captured before the
+            // await: the reader may have switched channels since, and
+            // rolling back whatever channel is current would corrupt an
+            // unrelated message and leave this one optimistically painted.
+            this.removeReactionLocal(messageId, emoji, channelId);
             this._renderReactions(channelId);
             window.showToast('Failed to add reaction', 'error');
         }
@@ -65,7 +68,7 @@ const MessageReactions = {
         if (!AppState.currentChannel?.id) return;
         const channelId = AppState.currentChannel.id;
 
-        this.removeReactionLocal(messageId, emoji);
+        this.removeReactionLocal(messageId, emoji, channelId);
         this._renderReactions(channelId);
 
         // Idempotent DELETE: retry a transient failure once before rolling the
@@ -74,7 +77,7 @@ const MessageReactions = {
             () => PlexiAPI.removeReaction(channelId, messageId, emoji)
         );
         if (result && result.error) {
-            this.restoreReactionLocal(messageId, emoji);
+            this.restoreReactionLocal(messageId, emoji, channelId);
             this._renderReactions(channelId);
             window.showToast('Failed to remove reaction', 'error');
         }
@@ -84,9 +87,10 @@ const MessageReactions = {
      * Put an optimistically removed reaction back. ``removeReactionLocal``
      * leaves a still-counted reaction at ``count - 1`` with ``me`` cleared and
      * drops a lone one entirely, so the restore increments or re-adds to match.
+     * ``channelId`` defaults to the current channel for direct callers but the
+     * request paths pass the channel they captured before awaiting.
      */
-    restoreReactionLocal(messageId, emoji) {
-        const channelId = AppState.currentChannel?.id;
+    restoreReactionLocal(messageId, emoji, channelId = AppState.currentChannel?.id) {
         if (!channelId) return;
         const messages = AppState.messages[channelId] || [];
         const message = messages.find(m => String(m.id) === String(messageId));
@@ -103,16 +107,21 @@ const MessageReactions = {
     },
 
     _renderReactions(channelId) {
+        // A reaction request outlives a channel switch. Repainting the channel
+        // that owned the optimistic update would paint its rows over the one
+        // the reader is now in; the state is still corrected for their return.
+        if (String(AppState.currentChannel?.id) !== String(channelId)) return;
         if (typeof MessageUI !== 'undefined' && typeof MessageUI.renderMessages === 'function') {
             MessageUI.renderMessages(channelId, { setupMessageEventHandlers: window.setupMessageEventHandlers });
         }
     },
 
     /**
-     * Remove reaction locally (optimistic undo).
+     * Remove reaction locally (optimistic undo). ``channelId`` defaults to the
+     * current channel but the request paths pass the channel that was current
+     * when the optimistic update was painted.
      */
-    removeReactionLocal(messageId, emoji) {
-        const channelId = AppState.currentChannel?.id;
+    removeReactionLocal(messageId, emoji, channelId = AppState.currentChannel?.id) {
         if (!channelId) return;
         const messages = AppState.messages[channelId] || [];
         const message = messages.find(m => String(m.id) === String(messageId));
