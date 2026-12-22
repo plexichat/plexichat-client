@@ -3,14 +3,15 @@
  * scroll internally on short/narrow viewports.
  *
  * `.suite-settings-menu` is `position: absolute; top: calc(100% + 6px);
- * right: 0` under the ribbon Settings button, inside the overflow-hidden,
+ * inset-inline-end: 0` (the physical right edge in LTR) under the ribbon
+ * Settings button, inside the overflow-hidden,
  * 100dvh suite frame. Two caps were missing:
  *
  *   - Width: the bare `min-width: 210px` defeated the earlier
  *     `max-width: calc(100vw - 16px)` below a 226px viewport, because
  *     min-width wins over max-width when the two conflict. At a 180px-wide
  *     viewport the used width was forced to 210px - wider than the
- *     viewport itself - so the right-anchored left edge sat off-screen.
+ *     viewport itself - so the inline-end-anchored opposite edge sat off-screen.
  *   - Height: there was no max-height or scrollport. The nine menu rows
  *     (Account settings, Sum, Scribe, Script, Board, Stash, Suite home,
  *     Keyboard shortcuts, Back to Chat) floor at ~382px: 0.85rem text on
@@ -25,9 +26,9 @@
  * gutters (vh fallback first, then dvh; the 210px min-width floor capped
  * with min()) with overflow-y: auto - the components/context-menu.css
  * treatment the artifacts create menu also follows (WCAG 1.4.10 reflow).
- * The menu is CSS-anchored (right: 0 at the ribbon's right group), so no
- * JS placement floor exists to add; the capped width keeps the left edge
- * on screen and the internal scrollport reaches the last rows.
+ * The menu is CSS-anchored (inset-inline-end: 0 at the ribbon's trailing
+ * group), so no JS placement floor exists to add; the capped width keeps the
+ * opposite edge on screen and the internal scrollport reaches the last rows.
  *
  * Reads the stylesheet, the token file and the suite markup as text -
  * scalar assertions only, no DOM construction and no deep-diff.
@@ -142,7 +143,7 @@ test('non-vacuity: the uncapped suite settings menu overflows short and narrow v
 test('the suite settings menu is capped to the viewport on both axes', () => {
     assert.match(menu, /position:\s*absolute\s*;/, 'menu stays absolutely positioned');
     assert.match(menu, /top:\s*calc\(100%\s*\+\s*6px\)\s*;/, 'below-ribbon anchor is unchanged');
-    assert.match(menu, /right:\s*0\s*;/, 'right anchor is unchanged');
+    assert.match(menu, /inset-inline-end:\s*0\s*;/, 'inline-end anchor is unchanged');
     assert.match(
         menu,
         /min-width:\s*min\(210px,\s*calc\(100vw\s*-\s*16px\)\)\s*;/,

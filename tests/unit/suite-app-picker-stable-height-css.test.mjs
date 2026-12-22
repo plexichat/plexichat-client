@@ -125,9 +125,10 @@ test('the picker is capped to the space below its anchor at every breakpoint', (
     assert.match(picker, /max-height:\s*calc\(100dvh\s*-\s*28px\)\s*;/,
         'base cap leaves the 14px anchor plus a 14px bottom gutter');
     assert.match(picker, /overflow:\s*hidden\s*;/, 'clipped to the picker radius');
-    // Anchor geometry and width are untouched.
+    // Anchor geometry and width are untouched (the anchor is logical, so it
+    // follows the rail to the right under dir=rtl).
     assert.match(picker, /top:\s*14px\s*;/);
-    assert.match(picker, /left:\s*84px\s*;/);
+    assert.match(picker, /inset-inline-start:\s*84px\s*;/);
     assert.match(picker, /width:\s*min\(580px,\s*calc\(100vw\s*-\s*100px\)\)\s*;/);
     assert.match(blockFor(css, '.suite-app-picker.hidden'), /display:\s*none\s*;/);
 
