@@ -935,6 +935,14 @@ export function setupComposerListeners() {
     } else {
       sendTypingIndicator();
     }
+    // IME composition fires an `input` event for every intermediate candidate
+    // with isComposing=true. Those strings are not committed text: running the
+    // slash / @mention detection on them opens (or retargets) a suggestion
+    // popup for a query the user is still composing, and confirming it would
+    // insert the wrong command or mention. The keydown handler already guards
+    // composition; wait for compositionend (whose final input has
+    // isComposing=false) to drive autocomplete.
+    if (e.isComposing) return;
     // Both suggestion popups share the composer input as their combobox and
     // both write role=combobox, aria-expanded, aria-controls and
     // aria-activedescendant to it. Drive exactly one of them per keystroke so
