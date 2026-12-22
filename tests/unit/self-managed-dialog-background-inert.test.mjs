@@ -90,7 +90,8 @@ test('every self-managed dialog module routes through the shared inert helper', 
         'src/js/plexiscribe/dialogs.js',
         'src/js/artifact-editor.js',
         'src/js/modules/messages/message-actions.js',
-        'src/js/voice/ui.js',
+        // voice/ui.js no longer self-manages its dialog: the recording-consent
+        // prompt opens through ui/modal.js, which inerts the background.
         'src/js/suite/launcher/drag-drop.js',
         'src/js/suite/apps/plexisum/local-viewer/export-dialog.js',
     ];
