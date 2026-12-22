@@ -312,7 +312,14 @@ body.mobile-layout .content-header {
     flex-shrink: 0;
 }
 
-/* Make the header actions touch-friendly on mobile */
+/* Make the header controls touch-friendly on mobile. The hamburger and
+   members toggles carry neither .icon-btn nor .header-action-btn, so the
+   coarse-pointer rule in the base layer never reached them: the hamburger
+   measured 30x30 in Chromium at 320/375/768/1024px while every neighbouring
+   header control was 44x44. Raise only the hit box; the 24px glyph and 8px
+   padding are untouched, so the visible header is unchanged. */
+body.mobile-layout .mobile-menu-btn,
+body.mobile-layout .mobile-members-btn,
 body.mobile-layout .content-header-actions .header-action-btn,
 body.mobile-layout .content-header-actions .icon-btn {
     min-width: 44px;
