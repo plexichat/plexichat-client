@@ -33,6 +33,15 @@ function makeElement(doc) {
         removeAttribute(name) { delete this.attrs[name]; },
         hasAttribute(name) { return Object.prototype.hasOwnProperty.call(this.attrs, name); },
         appendChild(child) { this.children.push(child); child.parentNode = this; return child; },
+        insertBefore(child, reference) {
+            const existing = this.children.indexOf(child);
+            if (existing !== -1) this.children.splice(existing, 1);
+            const i = reference ? this.children.indexOf(reference) : -1;
+            if (i === -1) this.children.push(child);
+            else this.children.splice(i, 0, child);
+            child.parentNode = this;
+            return child;
+        },
         removeChild(child) {
             const i = this.children.indexOf(child);
             if (i !== -1) this.children.splice(i, 1);
