@@ -1250,11 +1250,25 @@
     letter-spacing: 0.04em;
 }
 
-.plexistash-select {
+/* WCAG 2.5.8 hit area for the 16x16 card checkbox. It overlays
+   .plexistash-file-main, which fills the card, so the spacing exception
+   cannot apply; native checkboxes ignore padding/border, so a wrapping
+   label is the 24x24 target. 6px + (24 - 16) / 2 keeps the widget at its
+   original 10px offset and 16px visual size. */
+.plexistash-select-wrap {
     position: absolute;
-    top: 10px;
-    left: 10px;
+    top: 6px;
+    left: 6px;
     z-index: 2;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--space-6);
+    height: var(--space-6);
+    cursor: pointer;
+}
+
+.plexistash-select {
     width: 16px;
     height: 16px;
     accent-color: var(--accent);
