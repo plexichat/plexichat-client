@@ -841,7 +841,10 @@ async function loadServerAuditLog(serverId) {
     const entries = Array.isArray(result) ? result : (result.entries || []);
 
     if (entries.length === 0) {
-        list.innerHTML = '<div class="empty-state">No audit log entries</div>';
+        // #audit-log-list is a plain region (no live semantics of its own), so
+        // a bare "No audit log entries" was both silent and unexplained. Make
+        // the empty state a polite status and say what will fill it.
+        list.innerHTML = '<div class="empty-state" role="status" aria-live="polite"><p>No audit log entries yet.</p><p class="empty-hint">Server changes such as channel, role or member updates will appear here.</p></div>';
         return;
     }
     

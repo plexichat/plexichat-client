@@ -482,7 +482,14 @@ export function renderThreadsList(threads, archived=false) {
     if (!el) return;
     if (!threads || threads.length===0) {
         window.BoundedList.dispose(el);
-        el.innerHTML = `<div class="empty-state"><p>${archived?'No archived threads':'No threads yet. Create one!'}</p></div>`;
+        // Say what the empty list means and where the matching action lives:
+        // the create button is in the pane header, the archive button in the
+        // thread drawer. A bare "No archived threads" left the user with no
+        // way to tell an empty filter from an empty channel.
+        const empty = archived
+            ? '<p>No archived threads.</p><p class="threads-empty-hint">Archived threads are hidden from the active list. Archive a thread from its drawer to see it here.</p>'
+            : '<p>No threads yet.</p><p class="threads-empty-hint">Use the New thread button to start one.</p>';
+        el.innerHTML = `<div class="empty-state">${empty}</div>`;
         return;
     }
     // Only a bounded window of rows is mounted. The row markup is the old

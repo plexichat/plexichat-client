@@ -286,7 +286,7 @@ export async function showUserAuditLogsModal(serverId = null) {
                 .join(''),
         );
 
-        filter.addEventListener('change', async () => {
+        const reloadAuditLogs = async () => {
             const sid = filter.value || null;
             const res = await PlexiAPI.getUserAuditLogs(sid);
             // PlexiAPI.request resolves with ``{error}`` rather than throwing,
@@ -298,12 +298,29 @@ export async function showUserAuditLogsModal(serverId = null) {
                 return;
             }
             const filtered = res.entries || res || [];
-            _renderAuditLogEntries(modal.querySelector('#user-audit-logs-list'), filtered, modal.querySelector('.modal-content'));
-        });
+            _renderAuditLogEntries(modal.querySelector('#user-audit-logs-list'), filtered, modal.querySelector('.modal-content'), {
+                filtered: !!sid,
+                onClearFilter: () => {
+                    filter.value = '';
+                    void reloadAuditLogs();
+                },
+            });
+        };
+        filter.addEventListener('change', () => { void reloadAuditLogs(); });
+        // Reused by the empty state's clear action on later opens, when the
+        // modal (and its listener) already exists.
+        modal._reloadAuditLogs = reloadAuditLogs;
     }
 
     const list = modal.querySelector('#user-audit-logs-list');
-    _renderAuditLogEntries(list, entries, modal.querySelector('.modal-content'));
+    const filterEl = modal.querySelector('#audit-log-server-filter');
+    _renderAuditLogEntries(list, entries, modal.querySelector('.modal-content'), {
+        filtered: !!(serverId || filterEl?.value),
+        onClearFilter: () => {
+            if (filterEl) filterEl.value = '';
+            void modal._reloadAuditLogs?.();
+        },
+    });
     openModal('user-audit-logs-modal');
 }
 
@@ -427,11 +444,22 @@ export function auditEntryHtml(entry) {
     `;
 }
 
-export function _renderAuditLogEntries(container, entries, viewportContainer) {
+export function _renderAuditLogEntries(container, entries, viewportContainer, emptyContext = {}) {
     if (!container) return;
     if (!Array.isArray(entries) || entries.length === 0) {
         window.BoundedList.dispose(container);
-        container.innerHTML = '<div class="feature-empty">No audit log entries found.</div>';
+        // A server filter that returns nothing used to paint the same
+        // "No audit log entries found." as a truly empty log, so the user
+        // could not tell the filter from the data and had no way back. Name
+        // the filter and offer the action that clears it.
+        if (emptyContext && emptyContext.filtered) {
+            container.innerHTML = '<div class="feature-empty">No audit log entries match this server filter. <button type="button" class="btn btn-secondary btn-sm" data-audit-clear-filter>Show all servers</button></div>';
+            container.querySelector('[data-audit-clear-filter]')?.addEventListener('click', () => {
+                if (typeof emptyContext.onClearFilter === 'function') emptyContext.onClearFilter();
+            });
+        } else {
+            container.innerHTML = '<div class="feature-empty">No audit log entries found.</div>';
+        }
         return;
     }
 

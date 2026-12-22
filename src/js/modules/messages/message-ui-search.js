@@ -32,6 +32,51 @@ const MAX_SEARCH_RESULTS = 25;
 /** Localizable status copy for the message-search results surface. */
 const SEARCH_ERROR_MESSAGE = 'Search is unavailable. Please try again.';
 
+/** Query-syntax filters the backend understands (see the modal's hint strip). */
+const SEARCH_FILTER_TOKEN = /(?:^|\s)(?:from|in|has|before|after|mentions):\S/i;
+
+/**
+ * Zero-results state for the message search.
+ *
+ * The old state painted one bare line, "No messages found.", which could not
+ * tell an empty channel/server apart from a query (or a set of from:/in:/has:
+ * filters) that was simply too narrow, echoed nothing back, and offered no way
+ * out. Echo the query, distinguish the filtered case, and give the user the
+ * clear action. With no readable query (direct callers, tests) keep the plain
+ * state unchanged.
+ */
+function renderSearchEmptyState(container) {
+    const input = document.getElementById("search-input");
+    const query = String(input?.value ?? '').trim();
+    if (!query) {
+        container.innerHTML = '<div class="empty-state"><p>No messages found.</p></div>';
+        return;
+    }
+    const filtered = SEARCH_FILTER_TOKEN.test(query);
+    const message = filtered
+        ? 'No messages match these filters.'
+        : `No messages found for “${escapeHtml(query)}”.`;
+    const hint = filtered
+        ? 'Remove a filter (from:, in:, has:, before:) or widen the scope.'
+        : 'Try a shorter phrase or a wider scope.';
+    container.innerHTML = `<div class="empty-state search-empty-state"><p>${message}</p><p class="search-empty-hint">${hint}</p><button type="button" class="btn btn-secondary btn-sm" data-search-empty-clear>Clear search</button></div>`;
+    container.querySelector('[data-search-empty-clear]')?.addEventListener('click', () => {
+        if (input) input.value = '';
+        const clearBtn = document.getElementById("search-clear");
+        // The modal's own clear path also resets the debounce gates and the
+        // search generation, so reuse it whenever it is present.
+        if (clearBtn && !clearBtn.hidden) {
+            clearBtn.click();
+        } else if (input) {
+            const EventCtor = input.ownerDocument?.defaultView?.Event;
+            if (EventCtor) input.dispatchEvent(new EventCtor('input', { bubbles: true }));
+        }
+        // The action lives inside the container the reset replaces; without
+        // this, activating it would drop focus on <body>.
+        input?.focus?.();
+    });
+}
+
 /**
  * Monotonic claim counter for the shared search modal. Module-scoped so it
  * survives closing/reopening the modal and same-tab account switches: every
@@ -730,7 +775,7 @@ export function installMessageSearchUi(api) {
             if (!messages || messages.length === 0) {
                 container.removeAttribute("role");
                 container.removeAttribute("aria-label");
-                container.innerHTML = '<div class="empty-state"><p>No messages found.</p></div>';
+                renderSearchEmptyState(container);
                 // The focused row went with the wipe; hand focus to the owner.
                 if (focusBeforeRender) parkFocusOnField(document.getElementById("search-input"));
                 return;
