@@ -15,7 +15,14 @@ a {
     transition: color var(--transition-fast);
 }
 
-a:hover {
+a:not(.btn):hover {
+    /* Button-styled anchors own their ink. This bare element rule used to
+       match `.btn` too and, at (0,1,1), outbid `.btn-primary` (0,1,0): on
+       hover the primary label was repainted with --accent-ink-hover over the
+       --accent-hover fill, which are the same colour in every dark theme
+       (1.00:1, invisible). Excluding `.btn` leaves each variant's declared
+       ink (primary's contrast token, secondary's --text-primary, ...) and
+       keeps the accent shift for plain links. */
     color: var(--accent-ink-hover);
     text-decoration: underline;
 }
