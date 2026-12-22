@@ -40,6 +40,85 @@ function safePresenceClass(status) {
 }
 
 /**
+ * Apply a gateway NOTIFICATION_UPDATE `{all_read: true}` to the rows it
+ * actually covers.
+ *
+ * The server scopes this event to the surface it cleared: a channel ack (or
+ * bulk ack) sends `{channel_id}`, "mark server read" sends `{server_id}`, a
+ * thread read sends `{thread_id}`, and only a global read-all sends no scope.
+ * The handler used to treat every one of them as global and marked the whole
+ * feed read, so acknowledging one channel wiped the bell badge and every other
+ * channel's mention row until the next load brought them back (the badge
+ * jumped down and back up, and the rows disagreed with the server's
+ * `total_unread`).
+ *
+ * Returns the number of local rows cleared. Notification rows only persist the
+ * fields the feed response carries, so the scope is resolved from
+ * `channel_id`/`server_id`/`thread_id` when present and from the notification
+ * link otherwise. A scoped event that matches nothing local leaves the badge
+ * alone: the server-authoritative total is owned by `loadNotifications()`.
+ */
+function applyNotificationAllRead(notificationManager, data = {}) {
+    const scope = data && typeof data === 'object' ? data : {};
+    const channelId = scope.channel_id != null ? String(scope.channel_id) : null;
+    const serverId = scope.server_id != null ? String(scope.server_id) : null;
+    const threadId = scope.thread_id != null ? String(scope.thread_id) : null;
+    const globalRead = !channelId && !serverId && !threadId;
+
+    const channelOf = (notif) => {
+        if (notif.channel_id != null) return String(notif.channel_id);
+        if (typeof notificationManager._channelFromLink !== 'function') return null;
+        const derived = notificationManager._channelFromLink(notif.link);
+        return derived == null ? null : String(derived);
+    };
+    const serverOf = (notif, channel) => {
+        if (notif.server_id != null) return String(notif.server_id);
+        // The feed link is `/channels/{server_id}/{channel_id}/{message_id}`
+        // for guild traffic and `/channels/@me/{conversation_id}/{...}` for
+        // DMs, which belong to no server.
+        const parts = String(notif.link || '').split('/').filter(Boolean);
+        if (parts.length >= 3 && parts[0] === 'channels' && parts[1] !== '@me') {
+            return String(parts[1]);
+        }
+        if (channel != null && typeof AppState !== 'undefined' && AppState && AppState.channels) {
+            for (const sid of Object.keys(AppState.channels)) {
+                const list = AppState.channels[sid];
+                if (Array.isArray(list) && list.some((ch) => String(ch?.id) === String(channel))) {
+                    return String(sid);
+                }
+            }
+        }
+        return null;
+    };
+
+    let cleared = 0;
+    const rows = Array.isArray(notificationManager.notifications) ? notificationManager.notifications : [];
+    for (const notif of rows) {
+        if (!notif || notif.read) continue;
+        const channel = channelOf(notif);
+        const matches = globalRead
+            || (channelId !== null && channel === channelId)
+            || (serverId !== null && serverOf(notif, channel) === serverId)
+            || (threadId !== null && notif.thread_id != null && String(notif.thread_id) === threadId);
+        if (!matches) continue;
+        notif.read = true;
+        cleared += 1;
+    }
+    if (!globalRead && cleared === 0) return 0;
+
+    // The badge can be larger than the local page (server `total_unread`):
+    // a scoped read removes exactly the rows it covered, while a global
+    // read-all zeroes it.
+    notificationManager.unreadCount = globalRead
+        ? 0
+        : Math.max(0, Number(notificationManager.unreadCount || 0) - cleared);
+    notificationManager._saveLocal();
+    notificationManager.updateBadge();
+    notificationManager.renderNotifications();
+    return cleared;
+}
+
+/**
  * Route a gateway DISPATCH event to its client-side handler.
  * @param {object} manager - window.WebSocketManager instance
  * @param {string} eventType - DISPATCH event type, e.g. "MESSAGE_CREATE"
@@ -471,15 +550,12 @@ export function handleGatewayDispatch(manager, eventType, data) {
         case 'NOTIFICATION_UPDATE':
             if (typeof NotificationManager !== 'undefined') {
                 if (data.all_read) {
-                    NotificationManager.notifications.forEach(n => n.read = true);
-                    NotificationManager.unreadCount = 0;
-                    // Persist: loadNotifications() keeps the stored entry for
-                    // an id it already has, so a read flag that only lived in
-                    // memory came back unread on the next load (a reload or
-                    // another tab).
-                    NotificationManager._saveLocal();
-                    NotificationManager.updateBadge();
-                    NotificationManager.renderNotifications();
+                    // The event may be scoped to one channel, server or
+                    // thread; only a scope-less payload means "everything".
+                    // Persisting inside the helper keeps the read flag across
+                    // the next load (loadNotifications() keeps the stored
+                    // entry for an id it already has).
+                    applyNotificationAllRead(NotificationManager, data);
                 } else if (data.id) {
                     // The server emits the RAW notification id, while stored
                     // entries are namespaced `srv-<id>` — normalize both sides
