@@ -7,7 +7,7 @@ import { currentUser } from '../state.js';
 import { PlexiAPI } from '../../api.js';
 import { loadUser } from '../account/index.js';
 import { doEnable2FA } from '../security/twofa.js';
-import { captureBaseline } from '../edit-modal-dirty.js';
+import { captureBaseline, clearBaseline } from '../edit-modal-dirty.js';
 import { clearFieldError, flagFieldError } from '../../app/form-field-errors.js';
 import { openModal, closeModal } from '../../ui/modal.js';
 
@@ -163,6 +163,11 @@ export async function handleEditSubmit(e) {
     const data = {};
 
     if (field === '2fa-password') {
+        // The submitted value is not an abandoned draft: clear the dirty
+        // baselines so the shared stack's unsaved-changes veto does not prompt
+        // on this programmatic close.
+        clearBaseline('edit-modal-input');
+        clearBaseline('edit-modal-password');
         closeModal('edit-modal');
         clearEditError(input);
         const outcome = await doEnable2FA(value);
@@ -247,6 +252,10 @@ export async function handleEditSubmit(e) {
         return;
     }
 
+    // Saved successfully: no unsaved draft remains, so clear the baselines
+    // before closing through the stack's veto.
+    clearBaseline('edit-modal-input');
+    clearBaseline('edit-modal-password');
     closeModal('edit-modal');
     clearEditError(input);
     await loadUser();

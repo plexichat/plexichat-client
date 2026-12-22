@@ -8,6 +8,7 @@ import { settingsEscapeHtml, settingsEscapeAttribute, base64urlToBuffer, bufferT
 import { PlexiAPI } from '../../api.js';
 import { flagFieldError, clearFieldError } from '../../app/form-field-errors.js';
 import { getDateTimeFormatter } from '../../ui/format.js';
+import { openModal, closeModal } from '../../ui/modal.js';
 
 // Passkey rows format created_at with a bare Date#toLocaleDateString(), which
 // allocates a fresh Intl.DateTimeFormat per row, per render. The label is a pure
@@ -164,7 +165,11 @@ export function showAddPasskeyModal() {
     const modal = document.getElementById('add-passkey-modal');
     if (modal) {
         addPasskeyOpener = document.activeElement;
-        modal.classList.remove('hidden');
+        // Route through the shared modal stack: openModal() supplies the
+        // dialog role/name and initial focus and makes the page behind inert;
+        // the stack's Escape handler and Tab trap (bound on the settings page)
+        // then apply. A raw .hidden toggle left the dialog outside all of it.
+        openModal('add-passkey-modal');
         document.getElementById('passkey-device-name').value = '';
         clearFieldError('passkey-device-name', 'add-passkey-error');
         document.getElementById('passkey-device-name').focus();
@@ -179,7 +184,9 @@ export function showAddPasskeyModal() {
  */
 export function hideAddPasskeyModal() {
     const modal = document.getElementById('add-passkey-modal');
-    if (modal) modal.classList.add('hidden');
+    // Leave through the shared stack as well, so the dialog is popped off it
+    // (and the page un-inerted) instead of only being visually hidden.
+    if (modal) closeModal('add-passkey-modal');
 
     // Return focus to whatever opened the dialog (the "Add Passkey"
     // button), falling back to the trigger when the opener is gone or no

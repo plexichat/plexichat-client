@@ -32,6 +32,7 @@ import { initWhiteboardSettings } from './artifacts/whiteboard.js';
 import { initPlexisumSettings } from './artifacts/plexisum.js';
 import { initPlexistashSettings } from './artifacts/plexistash.js';
 import { renderInlineLoading } from '../ui/loading.js';
+import { setupModalCloseHandlers } from '../ui/modal.js';
 import { readLocalSetting } from './storage.js';
 
 function paintLoadingPlaceholders(root = document) {
@@ -74,6 +75,12 @@ export async function init() {
     }
 
     try {
+        // Bind the shared Escape/Tab handlers before setupForms(). The settings
+        // page never did, so dialogs opened through openModal() had no Escape
+        // dismissal and no Tab trap. forms.js then leaves overlay / [data-close]
+        // dismissal to this central handler (and routes #edit-modal's unsaved
+        // guard through closeModal's _mayClose veto).
+        setupModalCloseHandlers();
         setupForms();
         setupDeleteAccount();
         setupDataExport();

@@ -79,9 +79,11 @@ test('backdrop layer token sits below the dialog layer token', () => {
         'the scrim must paint below .modal-content');
 });
 
-test('the scrim is actually shown: the opener only unhides the dialog', () => {
-    assert.match(passkeysJs, /modal\.classList\.remove\('hidden'\)/,
-        'showAddPasskeyModal must unhide the dialog');
+test('the opener reveals the dialog through the shared stack', () => {
+    assert.match(passkeysJs, /openModal\('add-passkey-modal'\)/,
+        'showAddPasskeyModal must open through the shared modal stack');
+    assert.match(passkeysJs, /closeModal\('add-passkey-modal'\)/,
+        'hideAddPasskeyModal must leave through the shared modal stack');
     assert.doesNotMatch(passkeysJs, /modal-overlay/,
         'the scrim comes from the markup, not from JS injection');
 });
