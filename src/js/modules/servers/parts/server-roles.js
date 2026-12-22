@@ -78,6 +78,23 @@ function accountScope() {
     return String(globalThis.AppState?.currentUser?.id ?? '');
 }
 
+// Inline error state for the Create/Edit Role name field. A failed submit
+// flagged #role-name but left focus on whatever control was active and kept
+// the invalid flag + message until the dialog was reopened; the correction
+// listener drops them on the first edit (WCAG 3.3.1 / 1.3.1).
+const ROLE_NAME_ERROR_HANDLER = Symbol('pcxRoleNameErrorHandler');
+
+function clearRoleNameError(input, error) {
+    if (error) error.textContent = '';
+    if (!input) return;
+    input.removeAttribute('aria-invalid');
+    const handler = input[ROLE_NAME_ERROR_HANDLER];
+    if (handler) {
+        input.removeEventListener('input', handler);
+        delete input[ROLE_NAME_ERROR_HANDLER];
+    }
+}
+
 function openCreateRoleModal(serverId) {
     let modal = document.getElementById('role-modal');
     if (!modal) {
@@ -106,8 +123,7 @@ function openCreateRoleModal(serverId) {
     // Clear permissions
     modal.querySelectorAll('.perm-checkbox').forEach(cb => cb.checked = false);
     
-    document.getElementById('role-error').textContent = '';
-    nameInput.removeAttribute('aria-invalid');
+    clearRoleNameError(nameInput, document.getElementById('role-error'));
     openModal('role-modal');
 }
 
@@ -144,8 +160,7 @@ function openEditRoleModal(serverId, role) {
         cb.checked = !!perms[cb.dataset.perm];
     });
     
-    document.getElementById('role-error').textContent = '';
-    nameInput.removeAttribute('aria-invalid');
+    clearRoleNameError(nameInput, document.getElementById('role-error'));
     openModal('role-modal');
 }
 
@@ -260,9 +275,15 @@ function createRoleModal() {
         const error = document.getElementById('role-error');
         const nameInput = document.getElementById('role-name');
         function showRoleError(message) {
+            clearRoleNameError(nameInput, error);
             error.textContent = message || '';
-            if (message) nameInput.setAttribute('aria-invalid', 'true');
-            else nameInput.removeAttribute('aria-invalid');
+            if (!message) return;
+            nameInput.setAttribute('aria-invalid', 'true');
+            // The first correction drops the invalid flag and the message, so
+            // a fixed name stops reading as invalid immediately.
+            const onCorrection = () => clearRoleNameError(nameInput, error);
+            nameInput[ROLE_NAME_ERROR_HANDLER] = onCorrection;
+            nameInput.addEventListener('input', onCorrection);
         }
         
         const perms = {};
@@ -286,6 +307,9 @@ function createRoleModal() {
             data.name = nameInput.value.trim();
             if (!data.name) {
                 showRoleError('Role name is required');
+                // Send the user to the field they must fix; a disabled name
+                // (the default @everyone role) cannot take focus.
+                if (!nameInput.disabled) nameInput.focus();
                 return;
             }
         }
