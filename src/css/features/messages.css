@@ -1615,12 +1615,27 @@ body.compact-mode .message-avatar {
    typical large OG image kept its intrinsic width: as an in-flow replaced
    element inside the shrinkable `.embed-body` flex item it overflowed the
    card and was cut off by `.message-embed`'s `overflow: hidden` on a narrow
-   screen (WCAG 1.4.10). Let the image scale to the card width and keep its
-   aspect ratio; the reserved thumbnail frame and video poster are untouched. */
+   screen (WCAG 1.4.10). It also had no reserved height: the card grew by the
+   image's full height on load -- +190px for a standard 1200x630 OG image and
+   +724px for a 600x1200 portrait one at a 900px viewport, pushing every later
+   message down (CLS on every link preview). Let the image scale to the card
+   width, and reserve the Open Graph large-card ratio (1200x630) on the wrapper
+   from first paint, capped so an unusually wide layout can never reserve an
+   unbounded frame. The image is contained in that frame, so the whole picture
+   (including non-standard portrait art) stays visible instead of being
+   cropped or growing the row. */
+.message-embed .embed-image {
+  aspect-ratio: 1200 / 630;
+  max-height: 320px;
+  overflow: hidden;
+}
+
 .message-embed .embed-image img {
   display: block;
   max-width: 100%;
   height: auto;
+  max-height: 100%;
+  object-fit: contain;
 }
 
 /* Server-invite embeds with no icon URL fall back to a colored square holding
