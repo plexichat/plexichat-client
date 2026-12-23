@@ -9,6 +9,7 @@ import { inertDialogSiblings } from '../../ui/dialog-inert.js';
 import { openModal, closeModal } from '../../ui/modal.js';
 import { stampCompactGroupLastRow } from './message-grouping.js';
 import { buildMessageLink } from './message-link.js';
+import { isDirectConversation } from '../../app/composer-access.js';
 
 let convertModalRestoreInert = () => {};
 
@@ -120,6 +121,49 @@ function computePinnedWindow(totalCount, viewport = {}, options = {}) {
     };
 }
 
+/**
+ * Decide which permission-gated message actions the viewer may use.
+ *
+ * Mirrors what the backend actually enforces, so the menu never offers an
+ * action that can only answer 403:
+ * - replying/sending needs `messages.send`
+ * - reacting needs `messages.add_reactions`
+ * - deleting someone else's message needs `messages.manage` (authors always
+ *   may delete their own)
+ *
+ * Server permission bits only apply to server channels. In a direct
+ * conversation, or while the permission map for the server has not loaded,
+ * hasPermission() cannot tell "denied" from "unknown", so non-destructive
+ * actions fail open and the server stays the final authority. Deleting
+ * another member's message is destructive: it is offered only on a loaded,
+ * positive grant.
+ *
+ * Pure (facts in, verdicts out) so it can be unit-tested with scalars.
+ *
+ * @param {{
+ *   isDirect?: boolean,
+ *   permissionsKnown?: boolean,
+ *   hasPermission?: (permission: string) => boolean,
+ * }} [facts]
+ * @returns {{ reply: boolean, react: boolean, deleteOthers: boolean }}
+ */
+function resolveMessageActionAccess(facts = {}) {
+    const isDirect = facts.isDirect === true;
+    const permissionsKnown = facts.permissionsKnown === true;
+    const hasPermission = typeof facts.hasPermission === 'function'
+        ? facts.hasPermission
+        : () => false;
+    const allowed = (permission) => {
+        if (isDirect || !permissionsKnown) return true;
+        return hasPermission(permission) === true;
+    };
+    return {
+        reply: allowed('messages.send'),
+        react: allowed('messages.add_reactions'),
+        deleteOthers: !isDirect && permissionsKnown && hasPermission('messages.manage') === true,
+    };
+}
+
 const MessageActions = {
     /**
      * Show message context menu with reply, react, copy, pin, edit, delete, report.
@@ -144,14 +188,29 @@ const MessageActions = {
         const myId = AppState.currentUser?.id ?? AppState.currentUser?.user_id;
         const isOwn = myId != null && String(message.author_id) === String(myId);
         const isPinned = message.pinned;
+        // Resolve the viewer's effective grants once for every permission-gated
+        // row below. DMs have no server permission set; an unloaded map fails
+        // open (see resolveMessageActionAccess).
+        const serverId = message.server_id ?? AppState.currentServer?.id ?? null;
+        const isDirect = !serverId || isDirectConversation(AppState.currentChannel?.channel_type);
+        const permissionsKnown = !isDirect
+            && Boolean(AppState.permissions)
+            && Object.prototype.hasOwnProperty.call(AppState.permissions, serverId);
+        const access = resolveMessageActionAccess({
+            isDirect,
+            permissionsKnown,
+            hasPermission: (permission) => (typeof window.hasPermission === 'function'
+                ? window.hasPermission(serverId, permission)
+                : false),
+        });
+        const deleteItem = { label: "Delete", action: "delete", danger: true, icon: "trash", handler: () => { if (typeof window.deleteMessage === 'function') window.deleteMessage(message.id); } };
         const items = [
-            { label: "Reply", action: "reply", icon: "arrow-bend-up-left", handler: () => { if (typeof window.setReplyTo === 'function') window.setReplyTo(message); } },
-            { label: "Add Reaction", action: "react", icon: "smiley", handler: () => {
-                const serverId = AppState.currentServer?.id;
+            ...(access.reply ? [{ label: "Reply", action: "reply", icon: "arrow-bend-up-left", handler: () => { if (typeof window.setReplyTo === 'function') window.setReplyTo(message); } }] : []),
+            ...(access.react ? [{ label: "Add Reaction", action: "react", icon: "smiley", handler: () => {
                 window.EmojiPicker?.show(x, y, (emoji) => {
                     if (typeof window.addReaction === 'function') window.addReaction(message.id, emoji);
-                }, serverId);
-            }},
+                }, AppState.currentServer?.id);
+            }}] : []),
             { label: "Copy Text", action: "copy", icon: "copy", handler: () => { window.copyToClipboard(message.content || "", "Copied to clipboard"); } },
             { label: "Copy Message ID", action: "copy-id", icon: "hash", handler: () => { window.copyToClipboard(String(message.id), "Message ID copied"); } },
             { label: "Copy Message Link", action: "copy-link", icon: "link", handler: () => {
@@ -212,8 +271,14 @@ const MessageActions = {
 
         if (isOwn) {
             items.push({ separator: true });
+            // Editing is author-only (the backend rejects it for everyone
+            // else), while deletion is also open to the conversation
+            // OWNER/ADMIN and to server moderators holding messages.manage.
             items.push({ label: "Edit", action: "edit", icon: "pencil-simple", handler: () => { if (typeof window.startEditMessage === 'function') window.startEditMessage(message); } });
-            items.push({ label: "Delete", action: "delete", danger: true, icon: "trash", handler: () => { if (typeof window.deleteMessage === 'function') window.deleteMessage(message.id); } });
+            items.push(deleteItem);
+        } else if (access.deleteOthers) {
+            items.push({ separator: true });
+            items.push(deleteItem);
         }
 
         if (typeof window.ContextMenu !== 'undefined') {
@@ -813,4 +878,4 @@ window.updateReadersList = (message) => {
 MessageActions.computePinnedWindow = computePinnedWindow;
 MessageActions.PINNED_WINDOW_THRESHOLD = PINNED_WINDOW_THRESHOLD;
 
-export { MessageActions, computePinnedWindow };
+export { MessageActions, computePinnedWindow, resolveMessageActionAccess };
