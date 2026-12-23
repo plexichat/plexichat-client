@@ -6,6 +6,8 @@
  * continue with the base blob from server.
  */
 
+import { registerPlexisumDatabase } from './plexisum-local-data.js';
+
 const DB_NAME = 'plexisum-wal';
 const DB_VERSION = 1;
 const STORE_NAME = 'operations';
@@ -40,7 +42,11 @@ export class ClientWAL {
 
     async open() {
         return new Promise((resolve, reject) => {
-            const request = indexedDB.open(`${DB_NAME}-${this.workbookId}`, DB_VERSION);
+            const dbName = `${DB_NAME}-${this.workbookId}`;
+            // The account teardown deletes this database by name; WAL names
+            // carry the workbook id, so they cannot be listed statically.
+            registerPlexisumDatabase(dbName);
+            const request = indexedDB.open(dbName, DB_VERSION);
 
             request.onupgradeneeded = (event) => {
                 const db = event.target.result;
