@@ -26,10 +26,25 @@ function submitHandler() {
 }
 
 test('a refused edit keeps the text and the edit marker', () => {
+  const body = submitHandler();
+  const editStart = body.indexOf('if (editId) {');
+  assert.ok(editStart !== -1, 'the edit branch is present');
+  const editBranch = body.slice(editStart, body.indexOf('} else {', editStart));
+  assert.match(editBranch, /if \(edited !== null\) \{/, 'the clear is guarded by the edit result');
   assert.match(
-    submitHandler(),
-    /if \(edited !== null\)\s*\{\s*delete messageInput\.dataset\.editId;\s*settleSentDraft\(submittedValue, sendDraftChannelId\);/,
-    'the edit buffer and editId are dropped only after the edit succeeds',
+    editBranch,
+    /if \(String\(messageInput\.dataset\.editId \?\? ""\) === String\(editId\)\) \{\s*delete messageInput\.dataset\.editId;\s*\}/,
+    'only the editId this submit owned is dropped',
+  );
+  assert.match(
+    editBranch,
+    /settleSentDraft\(submittedValue, sendDraftChannelId\);/,
+    'the submitted draft is settled after the edit succeeds',
+  );
+  assert.doesNotMatch(
+    body.slice(0, body.indexOf('if (edited !== null)')),
+    /delete messageInput\.dataset\.editId/,
+    'the edit marker is never dropped before the edit succeeds',
   );
 });
 

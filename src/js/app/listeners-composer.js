@@ -741,7 +741,13 @@ export function setupComposerListeners() {
       // Only drop the edit buffer when the server accepted the edit. On
       // failure the text stays in the box so it can be retried.
       if (edited !== null) {
-        delete messageInput.dataset.editId;
+        // The PATCH may resolve after a channel switch restored another
+        // channel's draft (and another edit) into the shared textarea: only
+        // clear the marker this submit owned. settleSentDraft already scopes
+        // the text clear to the submitted channel.
+        if (String(messageInput.dataset.editId ?? "") === String(editId)) {
+          delete messageInput.dataset.editId;
+        }
         settleSentDraft(submittedValue, sendDraftChannelId);
       }
     } else {

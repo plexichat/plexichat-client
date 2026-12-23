@@ -565,7 +565,24 @@ import { stampCompactGroupLastRow } from './modules/messages/message-grouping.js
         }
     };
 
-    window.cancelEdit = () => {
+    // `scope` is supplied by the edit PATCH continuation ({ messageId,
+    // channelId }). By the time a slow response lands the user may have
+    // switched channels -- the switch already cleared the old edit marker and
+    // restored the new channel's draft -- or started another edit. Tearing
+    // down the composer then would wipe state that no longer belongs to the
+    // response. Cancel buttons pass their click event (which carries no
+    // messageId), so the interactive cancel keeps its unconditional behaviour.
+    // Returns true when the edit was torn down.
+    window.cancelEdit = (scope) => {
+        if (scope && typeof scope === "object" && scope.messageId != null) {
+            const sameMessage = String(scope.messageId) === String(AppState.editingMessage?.id ?? "");
+            const sameChannel = scope.channelId == null ||
+                String(scope.channelId) === String(AppState.currentChannel?.id ?? "");
+            const input = document.getElementById("message-input");
+            const sameTarget = !input ||
+                String(input.dataset.editId ?? "") === String(scope.messageId);
+            if (!sameMessage || !sameChannel || !sameTarget) return false;
+        }
         AppState.editingMessage = null;
         const input = document.getElementById("message-input");
         const form = document.getElementById("message-form");
@@ -585,6 +602,7 @@ import { stampCompactGroupLastRow } from './modules/messages/message-grouping.js
         } else {
             input?.focus();
         }
+        return true;
     };
 
     // A 409 EDIT_CONFLICT (another edit landed while this one was open) used to

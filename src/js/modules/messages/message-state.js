@@ -709,12 +709,25 @@ window.MessageState = window.MessageState || (function() {
                     return null;
                 }
                 if (result && result.id) {
-                    if (typeof window.handleMessageUpdate === 'function') window.handleMessageUpdate(result);
+                    // Pin the channel the PATCH was issued for: a response
+                    // that lands after a channel switch must still update A's
+                    // message state, and the shared handler keys off
+                    // channel_id (it drops the update when the server omits
+                    // it).
+                    if (typeof window.handleMessageUpdate === 'function') {
+                        window.handleMessageUpdate({ ...result, channel_id: channelId });
+                    }
                 }
                 // cancelEdit tears down state + indicator DOM + focus, so a
-                // successful save restores focus to the message row too.
-                if (typeof window.cancelEdit === 'function') window.cancelEdit();
-                if (typeof showToast === 'function') window.showToast("Message edited", "success");
+                // successful save restores focus to the message row too. Pass
+                // the edit's identity: when the user switched channels (or
+                // started another edit) while the PATCH was in flight, the
+                // composer now belongs to that new context, and the old
+                // response must not clear its draft or edit state.
+                const editCancelled = typeof window.cancelEdit === 'function'
+                    ? window.cancelEdit({ messageId: String(messageId), channelId }) === true
+                    : false;
+                if (editCancelled && typeof showToast === 'function') window.showToast("Message edited", "success");
                 return result;
             } catch (err) {
                 // A thrown PATCH (transport failure, aborted request, or a
