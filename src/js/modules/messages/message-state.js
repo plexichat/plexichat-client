@@ -679,6 +679,25 @@ window.MessageState = window.MessageState || (function() {
                     if (status === 409 || code.includes('EDIT_CONFLICT') ||
                         /conflict|modified since|changed since|out of date|stale/i.test(detail)) {
                         toastMessage = "This message changed while you were editing it. Copy your text, reload the message, and try again.";
+                        // The 409 body reports the CAS token the server holds
+                        // now. Keep it on the rendered message so a deliberate
+                        // retry is not guaranteed to conflict again, and hand
+                        // the conflict to the composer, which offers Retry /
+                        // Copy text while keeping the draft. The toast stays
+                        // the fallback when the edit was already torn down
+                        // (e.g. the channel switched while this PATCH was in
+                        // flight) and no UI takes the notice over.
+                        const actualEditedAt = err.actual_edited_at ?? null;
+                        if (rendered && actualEditedAt != null) {
+                            rendered.edited_at = actualEditedAt;
+                        }
+                        const handled = typeof window.showEditConflict === 'function' &&
+                            window.showEditConflict({
+                                messageId: String(messageId),
+                                channelId,
+                                actualEditedAt,
+                            }) === true;
+                        if (handled) return null;
                     } else if (code.includes('EDIT_WINDOW') || code.includes('EDIT_EXPIRED') ||
                         code.includes('TOO_LATE') ||
                         /edit (window|time).*(expired|passed)|too late to edit|no longer be edited/i.test(detail)) {

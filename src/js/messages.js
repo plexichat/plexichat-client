@@ -586,4 +586,37 @@ import { stampCompactGroupLastRow } from './modules/messages/message-grouping.js
             input?.focus();
         }
     };
+
+    // A 409 EDIT_CONFLICT (another edit landed while this one was open) used to
+    // surface only as a transient toast telling the user to copy their text and
+    // retry -- with no way to do either, and the rendered message still holding
+    // the stale CAS token, so every retry conflicted again. MessageState
+    // refreshes the token from the 409 body and calls this seam; the edit
+    // indicator stays open with the two recovery actions. Returns true when the
+    // composer was still editing that message and took over the notice.
+    window.showEditConflict = ({ messageId, channelId } = {}) => {
+        const input = document.getElementById("message-input");
+        if (!input || String(input.dataset.editId ?? "") !== String(messageId ?? "")) return false;
+        if (channelId != null && AppState.currentChannel &&
+            String(AppState.currentChannel.id) !== String(channelId)) return false;
+        const indicator = document.querySelector(".edit-indicator");
+        if (!indicator) return false;
+        indicator.setAttribute("role", "alert");
+        indicator.setAttribute("aria-live", "assertive");
+        indicator.innerHTML = `<span>This message changed while you were editing</span><span class="edit-hint">Retry to save your text over it, or copy it first</span><button type="button" class="btn btn-secondary btn-sm edit-conflict-retry">Retry</button><button type="button" class="btn btn-secondary btn-sm edit-conflict-copy">Copy text</button><button class="cancel-edit" aria-label="Cancel edit">&times;</button>`;
+        indicator.querySelector(".cancel-edit")?.addEventListener("click", window.cancelEdit);
+        indicator.querySelector(".edit-conflict-copy")?.addEventListener("click", () => {
+            if (typeof window.copyToClipboard === "function") {
+                window.copyToClipboard(input.value, "Edit text copied");
+            }
+        });
+        indicator.querySelector(".edit-conflict-retry")?.addEventListener("click", () => {
+            // Same submit path as Enter, so the composer's in-flight guard,
+            // pending state and failure handling all still apply.
+            const form = document.getElementById("message-form");
+            if (form && typeof form.requestSubmit === "function") form.requestSubmit();
+            else form?.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
+        });
+        return true;
+    };
 })();
