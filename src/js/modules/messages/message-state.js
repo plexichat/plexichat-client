@@ -724,18 +724,35 @@ window.MessageState = window.MessageState || (function() {
             if (this._deleting.has(deleteKey)) return;
             if (!confirm("Delete this message?")) return;
             this._deleting.add(deleteKey);
+            // The guard above already collapses repeat clicks, but it is
+            // invisible: a slow DELETE looked like a no-op, so the row now
+            // stays on screen with a pending state until the request settles.
+            const pending = typeof handlers?.onMessageDeletePending === 'function'
+                ? handlers.onMessageDeletePending
+                : null;
+            if (pending) pending({ id: msgIdStr, channel_id: channelId, pending: true });
             try {
                 const result = await PlexiAPI.deleteMessage(channelId, msgIdStr);
-                if (result.error) {
+                if (result?.error) {
                     if (typeof showToast === 'function') window.showToast("Failed to delete message: " + result.error.message, "error");
                     return;
                 }
                 this.handleMessageDelete({ id: msgIdStr, channel_id: channelId }, handlers);
                 if (typeof showToast === 'function') window.showToast("Message deleted", "success");
+            } catch (err) {
+                // A thrown DELETE (transport failure or a rejecting stub) used
+                // to escape as an unhandled rejection: the user saw nothing and
+                // the row just stayed. Surface a retryable error; the guard is
+                // released below so the action can be retried.
+                const detail = err && err.message ? err.message : "network error";
+                if (typeof showToast === 'function') window.showToast("Failed to delete message: " + detail, "error");
             } finally {
                 // Always release, including on a refused or thrown request, so
-                // a later click can delete again.
+                // a later click can delete again. The pending state is cleared
+                // last so the row is never interactive while the guard is still
+                // held (a success already removed the row, so this is a no-op).
                 this._deleting.delete(deleteKey);
+                if (pending) pending({ id: msgIdStr, channel_id: channelId, pending: false });
             }
         },
 

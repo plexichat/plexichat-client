@@ -104,6 +104,23 @@ import { stampCompactGroupLastRow } from './modules/messages/message-grouping.js
                 const el = findMessageElement(data.id || data.message_id);
                 removeMessageElement(el);
             }
+        },
+        // Visible pending state for the async DELETE. The in-flight guard in
+        // MessageState already drops repeat clicks; this makes the wait
+        // legible (and tells assistive tech the row is busy) and restores the
+        // controls when a refused or thrown request leaves the row in place.
+        onMessageDeletePending: (data) => {
+            const el = findMessageElement(data.id || data.message_id);
+            if (!el) return;
+            const busy = data.pending === true;
+            if (busy) el.setAttribute('aria-busy', 'true');
+            else el.removeAttribute('aria-busy');
+            el.classList.toggle('message-deleting', busy);
+            el.querySelectorAll('.delete-btn').forEach((btn) => {
+                btn.disabled = busy;
+                if (busy) btn.setAttribute('aria-busy', 'true');
+                else btn.removeAttribute('aria-busy');
+            });
         }
     });
 
