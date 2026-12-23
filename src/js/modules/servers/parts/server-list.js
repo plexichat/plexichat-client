@@ -36,6 +36,7 @@ import {
 import { escapeHtml } from '../../../ui/sanitize.js';
 
 import { createEmptyState } from '../../../ui/empty-state.js';
+import { currentHistoryState, currentPathname, recordView } from '../../../app/view-history.js';
 
 import {
   bumpChannelStateVersion,
@@ -488,7 +489,7 @@ async function _selectServer(serverId, autoSelectDefault = true) {
             document.getElementById('welcome-screen')?.classList.remove('hidden');
             document.getElementById('messages-list')?.classList.add('hidden');
             document.getElementById('message-input-container')?.classList.add('hidden');
-            history.pushState({ server: 'home' }, '', '/app');
+            recordView({ server: 'home', url: '/app' });
             window.MobileManager?.updateActiveNav?.();
             return;
         }
@@ -516,8 +517,15 @@ async function _selectServer(serverId, autoSelectDefault = true) {
             document.getElementById('message-input-container')?.classList.add('hidden');
         }
         
-        // Update URL
-        history.pushState({ server: 'home' }, '', '/app');
+        // Update URL. The DM view shares the home URL space: a DM permalink
+        // already names this view, so do not push an intermediate /app entry
+        // over it. A fresh DM permalink (no entry state yet) is restored by
+        // the route handler right after this -- opening another chat first
+        // would push entries nobody asked for.
+        const path = currentPathname();
+        const onDmPath = path.startsWith('/app/dms/');
+        recordView({ server: 'home', url: '/app', sameView: onDmPath });
+        const bootDmDeepLink = onDmPath && currentHistoryState() === null;
         try {
             await loadFriendsList();
         } catch (error) {
@@ -525,7 +533,7 @@ async function _selectServer(serverId, autoSelectDefault = true) {
         }
 
         // If autoSelectDefault is true, try to restore last DM (ONLY DMs)
-        if (autoSelectDefault && typeof autoOpenLastChat === 'function') {
+        if (autoSelectDefault && !bootDmDeepLink && typeof autoOpenLastChat === 'function') {
             await autoOpenLastChat(true);
         } else if (autoSelectDefault) {
             document.getElementById('content-title').textContent = 'Welcome';
@@ -598,8 +606,16 @@ async function _selectServer(serverId, autoSelectDefault = true) {
     addDmBtn?.classList.add('hidden');
     channelMenuBtn?.classList.remove('hidden');
     
-    // Update URL
-    history.pushState({ server: serverId }, '', `/app/servers/${serverId}`);
+    // Update URL. The entry may already name this server (deep link or
+    // reload): that entry is the view being restored, so do not stack an
+    // intermediate server-only entry on top of it.
+    const serverPath = `/app/servers/${serverId}`;
+    const path = currentPathname();
+    recordView({
+        server: serverId,
+        url: serverPath,
+        sameView: path === serverPath || path.startsWith(`${serverPath}/channels/`),
+    });
     
     await Promise.all(dataPromises);
     window.MobileManager?.updateActiveNav?.();

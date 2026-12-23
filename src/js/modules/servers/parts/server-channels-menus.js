@@ -26,6 +26,7 @@ import { setStartupPressed } from '../../../app/startup-dm-aria.js';
 import { applyChannelRovingTabindex } from './channel-roving-tabindex.js';
 import { announceChannelSwitch, channelMentionCount } from '../../../app/channel-switch-announce.js';
 import { syncViewTitle } from '../../../app/view-title.js';
+import { recordView } from '../../../app/view-history.js';
 import {
     COMPOSER_ACCESS,
     isDirectConversation,
@@ -294,11 +295,18 @@ async function selectChannel(channelId) {
     document.getElementById('messages-list')?.classList.remove('hidden');
     document.getElementById('message-input-container')?.classList.remove('hidden');
     
-    // Update URL
-    if (serverId) {
-        history.pushState({ server: serverId, channel: channelId }, '', `/app/servers/${serverId}/channels/${channelId}`);
-    } else if (isDM) {
-        history.pushState({ server: 'home', channel: channelId }, '', `/app/dms/${channelId}`);
+    // Update URL. recordView() skips Back/Forward restoration, a channel
+    // that is already on screen, and folds into a just-pushed server entry.
+    const historyServer = serverId || (isDM ? 'home' : null);
+    if (historyServer) {
+        recordView({
+            server: historyServer,
+            channel: channelId,
+            url: historyServer === 'home'
+                ? `/app/dms/${channelId}`
+                : `/app/servers/${historyServer}/channels/${channelId}`,
+            sameView: oldChannelId != null && String(oldChannelId) === String(channelId),
+        });
     }
     
     // Track recent DMs for eager prefetching
