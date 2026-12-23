@@ -906,6 +906,17 @@
     white-space: nowrap;
 }
 
+/* Numeric columns are classified by renderTable() (panels-sharing.js) on
+   both the header and the data cells. Right-align so the digits line up at
+   the decimal point, and use tabular figures so every row keeps the same
+   digit advance instead of jittering with proportional glyphs. Text columns
+   keep the left alignment of the base cell rule above. */
+.plexisum-data-table th.is-numeric,
+.plexisum-data-table td.is-numeric {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
 .plexisum-data-table thead th {
     position: sticky;
     top: 0;
