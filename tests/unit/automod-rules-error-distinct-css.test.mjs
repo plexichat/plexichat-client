@@ -40,7 +40,7 @@ test('the loader still emits the error panel and retry action (non-vacuity)', ()
     assert.match(js, /class="btn btn-secondary automod-rules-retry"/, 'retry action is present');
     assert.match(js, /\.automod-rules-retry'\)\?\.addEventListener\('click'/, 'retry re-issues the request');
     assert.match(js, /showElementLoading\(rulesList, 'Loading rules\.\.\.'\)/, 'loading state stays distinct');
-    assert.match(js, /<div class="empty">No automod rules defined yet<\/div>/, 'empty state stays distinct');
+    assert.match(js, /<div class="empty-state" role="status" aria-live="polite"><p>No automod rules defined yet\.<\/p>/, 'empty state stays distinct');
 });
 
 test('the automod rules error state has CSS rules of its own', () => {

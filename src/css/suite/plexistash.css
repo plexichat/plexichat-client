@@ -2067,6 +2067,17 @@
     background: var(--accent-soft);
 }
 
+/* Version-compare quantities: the Size row paints formatted byte counts
+   ("512 B", "1.5 KB") into plain td cells, and the cell rule above keeps the
+   committed left alignment, so figures were left-aligned with proportional
+   digits and never lined up between the two versions. renderVersionCompare()
+   now tags quantity cells with .is-numeric: right-align those and switch to
+   tabular figures. Text fields (author, checksum, dates) stay left. */
+.plexistash-version-compare-table td.is-numeric {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
 .plexistash-share-section {
     margin-bottom: 14px;
 }

@@ -4,7 +4,7 @@
  * editing/fill and be called back from the surface listeners.
  */
 import { MAX_ROWS, MAX_COLUMNS, columnLabel, cellKey, decodeCellKey, cellAddress, rawCellText } from '../sheet-coords.js';
-import { smartDisplayValue } from '../client-formulas.js';
+import { smartDisplayValue, cellAlignment } from '../client-formulas.js';
 import { rovingTabindex } from './a11y.js';
 /**
  * Coalesce a burst of events into at most one callback per animation frame.
@@ -112,18 +112,27 @@ export function installRender(ctx) {
         title.textContent = titleText;
     }
 
+    /**
+     * Paint one cell's display text and its numeric marker. The marker
+     * mirrors the value's ideal alignment: numbers, currency, percent and
+     * time are right-aligned by CSS with tabular figures, while text keeps
+     * the table's committed default alignment.
+     */
+    function paintCellValue(td, cell) {
+        td.textContent = cell ? smartDisplayValue(cell) : '';
+        td.classList.toggle('is-numeric', !!cell && cellAlignment(cell) === 'right');
+    }
+
     function paintCell(row, column) {
         const td = cellEls.get(cellKey(row, column));
         if (!td) return;
-        const cell = state.cells.get(cellKey(row, column));
-        td.textContent = cell ? smartDisplayValue(cell) : '';
+        paintCellValue(td, state.cells.get(cellKey(row, column)));
         api.updateSelectionStats?.();
     }
 
     function paintAll() {
         for (const [key, td] of cellEls) {
-            const cell = state.cells.get(key);
-            td.textContent = cell ? smartDisplayValue(cell) : '';
+            paintCellValue(td, state.cells.get(key));
         }
         api.updateSelectionStats?.();
     }

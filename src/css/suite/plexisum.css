@@ -1537,6 +1537,17 @@
     cursor: cell;
 }
 
+/* Local workbook grid: values are painted as text into plain td cells by
+   local-viewer/render.js, so a numeric value kept the table's committed left
+   alignment with proportional digits and decimal points never lined up.
+   paintCellValue() now tags cells whose ideal alignment is right (numbers,
+   currency, percent, time) with .is-numeric; right-align those and switch to
+   tabular figures. Text and date cells keep the default alignment. */
+.plexisum-local-table td.is-numeric {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
 .plexisum-local-cell-input {
     width: 100%;
     min-width: 120px;
