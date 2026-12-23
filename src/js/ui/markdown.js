@@ -284,6 +284,79 @@ const MESSAGE_HIGHLIGHT_MS = 2500;
 let _highlightedMessage = null;
 let _messageHighlightTimer = 0;
 
+/* A jump target can be older than the first loaded page: channels mount the
+   newest page and page backwards only when the reader scrolls up. Without
+   paging here, a valid message permalink (or bookmark/notification jump) to an
+   old message always ended in the not-found notice. The page count is bounded
+   so a missing id cannot drive an unbounded stream of requests, and the
+   render-settle poll covers MessageUI's 500ms render throttle after each page. */
+export const MAX_JUMP_LOAD_PAGES = 12;
+const JUMP_RENDER_SETTLE_MS = 50;
+const JUMP_RENDER_SETTLE_TRIES = 12;
+
+/**
+ * Resolve the plumbing a jump needs to page older history, or null when the
+ * page does not expose it (unit stubs, non-chat surfaces).
+ */
+function jumpHistoryContext() {
+    try {
+        const state = globalThis.AppState || globalThis.window?.AppState;
+        const channelId = state?.currentChannel?.id;
+        if (channelId == null || !state?.messages
+            || !Array.isArray(state.messages[channelId])) return null;
+        const manager = globalThis.window?.MessageState;
+        const loader = manager?.loadMoreMessages;
+        if (typeof loader !== 'function') return null;
+        const list = typeof document !== 'undefined' && typeof document.getElementById === 'function'
+            ? document.getElementById('messages-list')
+            : null;
+        if (!list) return null;
+        const container = (typeof list.closest === 'function' && list.closest('.messages-container'))
+            || list.parentElement || list;
+        return { state, channelId, manager, loader, container };
+    } catch {
+        return null;
+    }
+}
+
+function hasLoadedMessage(messages, messageId) {
+    return (messages || []).some((message) => String(message?.id) === String(messageId));
+}
+
+/**
+ * Page older messages toward a jump target through the live message state.
+ * Resolves true once the target is in the loaded channel array; the caller
+ * still has to wait for the throttled render to mount the row.
+ *
+ * @param {string|number} messageId
+ * @returns {Promise<boolean>}
+ */
+async function loadOlderPagesToward(messageId) {
+    const context = jumpHistoryContext();
+    if (!context) return false;
+    for (let page = 0; page < MAX_JUMP_LOAD_PAGES; page += 1) {
+        // The reader may have moved on while pages were in flight: never page
+        // (or report on) a channel that is no longer the current one.
+        if (String(context.state.currentChannel?.id) !== String(context.channelId)) return false;
+        const messages = context.state.messages[context.channelId] || [];
+        if (hasLoadedMessage(messages, messageId)) return true;
+        const oldestId = messages[0]?.id;
+        try {
+            await context.loader.call(context.manager, context.channelId, context.container);
+        } catch {
+            return false;
+        }
+        const next = context.state.messages[context.channelId] || [];
+        // No page was prepended: history is exhausted (or the request was
+        // refused), so stop instead of re-requesting the same cursor.
+        if (next.length === messages.length
+            || (oldestId != null && String(next[0]?.id) === String(oldestId))) {
+            return hasLoadedMessage(next, messageId);
+        }
+    }
+    return hasLoadedMessage(context.state.messages[context.channelId] || [], messageId);
+}
+
 /**
  * Scroll to a rendered message by id and flash-highlight it.
  * Reused by the pinned-messages "Jump to Message", search results,
@@ -349,19 +422,48 @@ export function scrollToMessage(messageId) {
         return true;
     };
 
+    const giveUp = () => {
+        // A concurrent jump may have landed meanwhile; never report a failure
+        // over a target that is now on screen.
+        if (attempt()) return;
+        // Still absent after paging and the render-settle poll: the target is
+        // not in this channel. Tell screen-reader users instead of silently
+        // dropping focus (callers may hide a dialog on return), and show
+        // sighted users the same explanation with a way to retry.
+        announceMessageNotFound();
+        showMessageJumpRetryNotice(messageId);
+    };
+
+    // The row can be in the channel array but not mounted yet: MessageUI
+    // throttles same-channel re-renders (RENDER_THROTTLE_MS), so after a page
+    // load the DOM can lag the state by up to half a second. Poll for a
+    // bounded window instead of declaring the jump failed too early.
+    const settle = (tries) => {
+        if (attempt()) return;
+        if (tries >= JUMP_RENDER_SETTLE_TRIES) {
+            giveUp();
+            return;
+        }
+        setTimeout(() => settle(tries + 1), JUMP_RENDER_SETTLE_MS);
+    };
+
     if (attempt()) return;
     // Message may not be rendered yet (e.g. we just switched channel and
     // the async render hasn't flushed).  Give it a tick and retry.
     setTimeout(() => {
-        // Still absent after the render-settle tick: the target is outside
-        // the loaded window. Tell screen-reader users instead of silently
-        // dropping focus (callers may hide a dialog on return), and show
-        // sighted users the same explanation with a way to retry once the
-        // channel/message has finished loading.
-        if (!attempt()) {
-            announceMessageNotFound();
-            showMessageJumpRetryNotice(messageId);
+        if (attempt()) return;
+        // Only page history when the plumbing is present; stubs without a
+        // message list keep the synchronous not-found path.
+        if (!jumpHistoryContext()) {
+            giveUp();
+            return;
         }
+        loadOlderPagesToward(messageId)
+            .then((found) => {
+                if (found) settle(0);
+                else giveUp();
+            })
+            .catch(giveUp);
     }, 200);
 }
 
