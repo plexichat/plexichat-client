@@ -728,6 +728,18 @@
     cursor: pointer;
 }
 
+/* The export dialog builds real, unclipped native radios; at the UA's ~13px
+   they were the only visible radios in the suite left below the WCAG 2.5.8
+   24x24 target. */
+.plexisum-export-option input[type="radio"] {
+    width: 24px;
+    height: 24px;
+    min-width: 24px;
+    min-height: 24px;
+    flex-shrink: 0;
+    accent-color: var(--accent);
+}
+
 .plexisum-export-option small {
     flex-basis: 100%;
     padding-left: 1.4rem;

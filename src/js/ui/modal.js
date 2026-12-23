@@ -133,6 +133,12 @@ export function openModal(modalId) {
     const modal = document.getElementById(modalId);
     if (modal) {
         stampModalChrome(modal);
+        // Dialogs built after DOM ready (the role form, prompts) own fresh
+        // .form-group markup, so re-run the required-label stamping on the
+        // content that is about to show. The helper ships in the early
+        // theme-init.js classic script; optional so unit tests and documents
+        // without that bootstrap keep working.
+        globalThis.window?.PlexiTheme?.markRequiredFormGroups?.(modal);
         clearRetainedFieldErrors(modal);
         // Remember where focus came from so closeModal can put it back. Without
         // this, closing a dialog dropped focus to <body> and keyboard users

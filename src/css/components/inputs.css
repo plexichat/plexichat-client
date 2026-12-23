@@ -19,6 +19,18 @@
     color: var(--text-secondary);
 }
 
+/* Required-state marker for the legacy .form-group controls. Their
+   requiredness is already exposed to assistive tech (native `required` and/or
+   aria-required), but the visible label rendered exactly like an optional
+   one. The class is stamped by theme-init.js (and re-stamped when a dialog
+   opens) because a `:has(input:required)` label marker is banned on this
+   always-loaded sheet - the same class-marker pattern as
+   `.pcx-vfield-required` in validated-fields.css. */
+.form-group.form-group-required > label::after {
+    content: ' *';
+    color: var(--accent);
+}
+
 /* ==================== Base Inputs ==================== */
 .form-group input,
 .form-group textarea,
@@ -484,6 +496,21 @@ label.checkbox-row {
 }
 
 .checkbox-row input[type="checkbox"] {
+    width: 24px;
+    height: 24px;
+    min-width: 24px;
+    min-height: 24px;
+    flex-shrink: 0;
+    accent-color: var(--accent);
+}
+
+/* Native radios in the same choice rows were left at the UA's ~13px while
+   their checkbox siblings cleared the WCAG 2.5.8 24x24 floor. Scope the rule
+   to the visible choice rows: a bare `input[type="radio"]` rule would outrank
+   the 1px clip on the appearance/template radios, whose visible target is
+   the choice card. */
+.checkbox-group input[type="radio"],
+.checkbox-row input[type="radio"] {
     width: 24px;
     height: 24px;
     min-width: 24px;
