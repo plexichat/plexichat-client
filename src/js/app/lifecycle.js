@@ -599,3 +599,6 @@ export function hideServerStatusNotice() {
 // websocket.js is a classic consumer of these two; bridge them for its guards.
 window.showServerStatusNotice = showServerStatusNotice;
 window.hideServerStatusNotice = hideServerStatusNotice;
+
+// Cross-module bridge: menus and suite restoration call the bare global.
+window.autoOpenLastChat = autoOpenLastChat;

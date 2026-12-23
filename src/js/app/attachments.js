@@ -2,7 +2,6 @@
 
 import {
 } from '../suite/shared/navigation.js';
-import { autoOpenLastChat } from './lifecycle.js';
 import { createAttachmentPreviewUrlCache } from './attachment-preview-urls.js';
 // Filenames are interpolated into innerHTML below. Use the canonical static
 // escapers from ui/sanitize.js, never the mutable `window.escapeHtml` /
@@ -196,4 +195,3 @@ export function removeAttachmentLabel(filename, size) {
 window.removeAttachment = removeAttachment;
 window.clearAttachmentPreviews = clearAttachmentPreviews;
 window.clearAttachmentScopes = clearAttachmentScopes;
-window.autoOpenLastChat = autoOpenLastChat;
