@@ -15,6 +15,8 @@ import {
     DAILY_DIGEST_SETTING,
     readNotificationPreference,
     writeNotificationPreference,
+    beginNotificationPreferenceEdit,
+    endNotificationPreferenceEdit,
 } from '../notification-preferences.js';
 
 // Stable export surface for callers that imported the helper from here before
@@ -104,28 +106,39 @@ function applyDesktopNotificationState(input, hint) {
  * refused value is never reported as saved.
  */
 async function persistNotificationPreference(input, baseKey, settingKey, label, fallback = true) {
-    const requested = input.checked;
-    const previous = readNotificationPreference(baseKey, fallback);
-    if (!writeNotificationPreference(baseKey, requested)) {
-        input.checked = previous;
-        window.showToast(`${label} could not be saved in this browser`, 'error');
-        return;
-    }
-    if (!globalThis.window?.PlexiAPI) {
+    // Mark the control as locally owned before the first await: a cloud
+    // settings hydration that started earlier must not copy the fetched value
+    // over the choice the user just made (or over one whose write is pending).
+    beginNotificationPreferenceEdit(settingKey);
+    try {
+        const requested = input.checked;
+        const previous = readNotificationPreference(baseKey, fallback);
+        if (!writeNotificationPreference(baseKey, requested)) {
+            input.checked = previous;
+            window.showToast(`${label} could not be saved in this browser`, 'error');
+            return;
+        }
+        if (!globalThis.window?.PlexiAPI) {
+            window.showToast(`${label} ${requested ? 'enabled' : 'disabled'}`, 'success');
+            return;
+        }
+        const outcome = await syncSettingToCloud(settingKey, requested.toString());
+        // Notification preferences are account settings, not local appearance:
+        // anything the server did not accept (including an unsynced 5xx) must be
+        // reverted so the switch never claims a value the account did not store.
+        if (outcome && (outcome.ok === false || outcome.unsynced)) {
+            writeNotificationPreference(baseKey, previous);
+            input.checked = previous;
+            window.showToast(`Failed to update ${label.toLowerCase()}`, 'error');
+            return;
+        }
         window.showToast(`${label} ${requested ? 'enabled' : 'disabled'}`, 'success');
-        return;
+    } finally {
+        // The write settled: later hydration passes may apply the account
+        // value again (their own snapshot still protects the ones already in
+        // flight).
+        endNotificationPreferenceEdit(settingKey);
     }
-    const outcome = await syncSettingToCloud(settingKey, requested.toString());
-    // Notification preferences are account settings, not local appearance:
-    // anything the server did not accept (including an unsynced 5xx) must be
-    // reverted so the switch never claims a value the account did not store.
-    if (outcome && (outcome.ok === false || outcome.unsynced)) {
-        writeNotificationPreference(baseKey, previous);
-        input.checked = previous;
-        window.showToast(`Failed to update ${label.toLowerCase()}`, 'error');
-        return;
-    }
-    window.showToast(`${label} ${requested ? 'enabled' : 'disabled'}`, 'success');
 }
 
 
