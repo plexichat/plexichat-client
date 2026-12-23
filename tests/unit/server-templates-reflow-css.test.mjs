@@ -11,9 +11,12 @@
  * plus two gaps need ~280px. The grid pushes past the modal's paint-
  * containment edge and clips the last card. No responsive rule existed.
  *
- * The fix stacks the tiles into one column below the mobile breakpoint.
- * Every rule is media-query scoped, so the desktop three-column grid is
- * unchanged.
+ * The fix stacks the tiles into one column below the mobile breakpoint. It
+ * lives in modals-deferred.css beside the base grid because the deferred
+ * bundle loads after the blocking entry-main bundle: the same rule in
+ * utilities/responsive.css lost the cascade to the base rule and never
+ * applied. Every rule is media-query scoped, so the desktop three-column grid
+ * is unchanged.
  *
  * Read the stylesheets directly — string/scalar/boolean assertions only, no
  * DOM and no deep-diff of parsed style objects.
@@ -82,7 +85,7 @@ function tokenPx(name) {
     return px;
 }
 
-const narrow = atRule(responsive, '@media (width <= 768px)');
+const narrow = atRule(deferred, '@media (width <= 768px)');
 
 test('desktop template picker keeps its fixed three-column grid', () => {
     const grid = blockFor(deferred, '.server-templates');
@@ -125,6 +128,10 @@ test('narrow rule stacks the template tiles into one column', () => {
 });
 
 test('the stacking rule is media-scoped, so the desktop grid is untouched', () => {
-    const outside = responsive.replace(narrow.text, '');
-    assert.doesNotMatch(outside, /\.server-templates\s*\{/);
+    const outside = deferred.replace(narrow.text, '');
+    const blocks = [...outside.matchAll(/\.server-templates\s*\{([^}]*)\}/g)].map((match) => match[1]);
+    assert.equal(blocks.length, 1, 'only the base desktop grid may remain outside the narrow block');
+    assert.match(blocks[0], /grid-template-columns:\s*repeat\(3,\s*1fr\)/);
+    // The always-loaded bundle must not repeat an override that cannot win.
+    assert.doesNotMatch(responsive, /\.server-templates\s*\{/);
 });
