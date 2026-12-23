@@ -13,6 +13,8 @@
  * uninstrumented rather than risk corrupting user code.
  */
 
+import { BLOCKED_GLOBALS, buildGlobalLockdownSource } from './runtime.js';
+
 /**
  * Heuristic: is `line` a continuation of `prevLine` (so it must NOT be
  * instrumented)?
@@ -352,6 +354,10 @@ export function buildDebugWorkerSource() {
         '  warn: function () { __post("log", Array.prototype.map.call(arguments, String).join(" ")); },',
         '  info: function () { __post("log", Array.prototype.map.call(arguments, String).join(" ")); }',
         '};',
+        // Same worker-sandbox hardening as the run path: the instrumented
+        // program is compiled with `new Function`, which resolves names in the
+        // worker's global scope, so parameter shadowing alone is bypassable.
+        buildGlobalLockdownSource(BLOCKED_GLOBALS),
         'self.onmessage = function (e) {',
         '  var data = e.data || {};',
         '  __bps = Array.isArray(data.breakpoints) ? data.breakpoints.map(Number) : [];',
