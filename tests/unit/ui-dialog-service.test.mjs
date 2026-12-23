@@ -75,11 +75,19 @@ test('Escape closes the topmost dialog and resolves the closed promise', async (
     bottom.close();
 });
 
-test('closeOnEscape=false ignores Escape so the consumer can handle it', () => {
+test('closeOnEscape=false consumes Escape without closing and hands it to onEscape', () => {
     resetDom();
-    const dialog = createDialog({ title: 'Palette', closeOnEscape: false }).open();
-    document.dispatchEvent(keydown('Escape'));
-    assert.equal(dialog.isOpen, true);
+    let escapes = 0;
+    const dialog = createDialog({
+        title: 'Palette',
+        closeOnEscape: false,
+        onEscape: () => { escapes += 1; },
+    }).open();
+    const event = keydown('Escape', { cancelable: true });
+    document.dispatchEvent(event);
+    assert.equal(dialog.isOpen, true, 'the dialog is not dismissed');
+    assert.equal(escapes, 1, 'the consumer still receives the key');
+    assert.equal(event.defaultPrevented, true, 'the top layer owns Escape');
     dialog.close();
 });
 

@@ -108,7 +108,11 @@ export function createCommandPalette(options = {}) {
         title,
         content,
         className: 'pcx-command-palette',
+        // The palette dismisses itself on Escape, but the dialog is the layer
+        // that owns the key: it consumes Escape first so an open modal below
+        // cannot be dismissed on the same press, then hands it here.
         closeOnEscape: false,
+        onEscape: () => dialog.close(null),
         showCloseButton: false,
         initialFocus: search,
         onClose: () => {
@@ -306,10 +310,6 @@ option.setAttribute('aria-selected', 'false');
                 if (isSelectable(command)) select(command);
                 break;
             }
-            case 'Escape':
-                event.preventDefault();
-                dialog.close(null);
-                break;
             default:
                 break;
         }

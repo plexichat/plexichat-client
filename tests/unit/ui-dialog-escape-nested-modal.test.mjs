@@ -208,20 +208,26 @@ test('Escape closes only the nested dialog and returns focus to its invoker', ()
     host.parentNode.removeChild(host);
 });
 
-test('a dialog that refuses Escape still lets the outer handler see the key', () => {
+test('a dialog that refuses Escape still consumes it so the outer handler stays put', () => {
     const { host } = hostModalWithInvoker();
     let outerEscapeCount = 0;
     document.addEventListener('keydown', (event) => {
         if (event.key === 'Escape') outerEscapeCount += 1;
     }, false);
 
-    const dialog = openDialog({ title: 'Cannot dismiss', closeOnEscape: false });
+    let escapes = 0;
+    const dialog = openDialog({
+        title: 'Cannot dismiss',
+        closeOnEscape: false,
+        onEscape: () => { escapes += 1; },
+    });
     const event = keydown('Escape');
     document.activeElement.dispatchEvent(event);
 
     assert.equal(dialog.isOpen, true, 'non-dismissible dialog stays open');
-    assert.equal(outerEscapeCount, 1, 'Escape is not swallowed when the dialog ignores it');
-    assert.equal(event.defaultPrevented, false);
+    assert.equal(escapes, 1, 'the dialog can still handle the key itself');
+    assert.equal(outerEscapeCount, 0, 'the outer handler is not reached');
+    assert.equal(event.defaultPrevented, true);
 
     closeActiveDialog(undefined);
     host.parentNode.removeChild(host);
