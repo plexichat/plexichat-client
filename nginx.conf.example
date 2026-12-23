@@ -105,26 +105,32 @@ server {
     add_header Permissions-Policy "geolocation=(), microphone=(self), camera=(self)" always;
 
     # Content Security Policy
-    # - script-src 'self'           : Only load scripts from this origin (no inline scripts, no CDN)
-    #                                 Note: jsQR is loaded from CDN in app.html.
-    #                                 If you wish to keep it, add the CDN host here, e.g.:
-    #                                 script-src 'self' https://cdn.jsdelivr.net
-    # - style-src 'self' fonts.googleapis.com : CSS from self and Google Fonts
-    # - font-src fonts.gstatic.com  : Google Fonts assets
+    # - script-src 'self'           : Only load scripts from this origin (no
+    #                                 inline scripts, no eval, no third-party CDN).
+    #                                 jsQR is bundled from node_modules, so no
+    #                                 CDN host is needed.
+    # - style-src 'self' 'unsafe-inline' : CSS from self plus inline styles
+    #                                 (the app injects a few <style> elements and
+    #                                 uses style attributes); fonts are self-hosted.
+    # - font-src 'self'            : Fonts are served from this origin
+    #                                 (/fonts/inter, /fonts/Phosphor).
     # - connect-src 'self' https://api.plexichat.com wss://api.plexichat.com :
     #                                 XHR/fetch/WebSocket to the API origin
     #                                 Replace api.plexichat.com with your API domain.
     # - img-src 'self' data: blob:  : Images from self, data URIs (avatars), blobs (voice)
     # - media-src 'self' blob:      : Audio/video from self and blobs
     # - worker-src blob:            : Web workers from blobs
+    # - frame-src 'self' blob:      : The PDF preview iframe (about:blank/srcdoc)
     # - object-src 'none'          : No plugin/embed content at all (it does not
     #                                 inherit a safe value from default-src 'none'
     #                                 by accident; pin it explicitly)
     # - base-uri 'none'            : base-uri does not fall back to default-src;
     #                                 without it an injected <base> could retarget
     #                                 every relative URL
+    # - form-action 'self'         : form-action does not fall back either; every
+    #                                 form posts to this origin
     # - frame-ancestors 'none'      : Deny embedding in iframes (additional clickjack protection)
-    add_header Content-Security-Policy "default-src 'none'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' https://api.plexichat.com wss://api.plexichat.com; img-src 'self' data: blob:; media-src 'self' blob:; worker-src blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none';" always;
+    add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' https://api.plexichat.com wss://api.plexichat.com; img-src 'self' data: blob:; media-src 'self' blob:; worker-src blob:; frame-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none';" always;
 
     # ---------------------------------------------------------------------------
     # Cache policy

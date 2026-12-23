@@ -1,14 +1,14 @@
 # The SPA policy is inherited by every location that does not declare its own
 # add_header -- including the backend proxy locations below. Browsers enforce
 # each Content-Security-Policy header separately (the policies intersect), so
-# the static ``script-src 'self' https://cdn.jsdelivr.net`` would block the
+# the static ``script-src 'self'`` would block the
 # per-response nonce scripts the backend serves for /docs, /redoc and /admin
 # even though the backend's own policy admits them. Resolve the inherited
 # header to an empty value for proxied paths: nginx does not emit an
 # add_header whose value is empty, so the backend's policy stays the only one
 # there. Keep these patterns in lockstep with the proxy locations below.
 map $uri $plexichat_static_csp {
-    default "default-src 'none'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src ${PLEXICHAT_CONNECT_SRC}; img-src 'self' data: blob:; media-src 'self' blob:; worker-src blob:; frame-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+    default "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src ${PLEXICHAT_CONNECT_SRC}; img-src 'self' data: blob:; media-src 'self' blob:; worker-src blob:; frame-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
     ~^/api/ "";
     ~^/health$ "";
     ~^/docs "";
@@ -81,8 +81,9 @@ server {
     # environment, so nginx's own $host/$uri/$request_uri survive).
     #
     # CSP notes:
-    #   - script-src keeps the jsQR CDN host used by app.html; vendoring jsQR
-    #     would allow removing it.
+    #   - script-src is 'self' only: jsQR is bundled from node_modules
+    #     (src/js/friends/qr.js imports 'jsqr'), and no page loads a script
+    #     from a third-party host. Do not add a CDN back without a real need.
     #   - connect-src comes from PLEXICHAT_CONNECT_SRC. It defaults to
     #     `'self'`, which covers same-origin XHR/fetch and wss:// to this host
     #     because the client nginx reverse-proxies the backend. A deployment
@@ -225,7 +226,7 @@ server {
         add_header X-Content-Type-Options "nosniff" always;
         add_header Referrer-Policy "strict-origin-when-cross-origin" always;
         add_header Permissions-Policy "geolocation=(), microphone=(self), camera=(self)" always;
-        add_header Content-Security-Policy "default-src 'none'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src ${PLEXICHAT_CONNECT_SRC}; img-src 'self' data: blob:; media-src 'self' blob:; worker-src blob:; frame-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'" always;
+        add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src ${PLEXICHAT_CONNECT_SRC}; img-src 'self' data: blob:; media-src 'self' blob:; worker-src blob:; frame-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'" always;
     }
 
     # Entry points must always be revalidated so a new build's versioned
@@ -265,7 +266,7 @@ server {
         add_header X-Content-Type-Options "nosniff" always;
         add_header Referrer-Policy "strict-origin-when-cross-origin" always;
         add_header Permissions-Policy "geolocation=(), microphone=(self), camera=(self)" always;
-        add_header Content-Security-Policy "default-src 'none'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src ${PLEXICHAT_CONNECT_SRC}; img-src 'self' data: blob:; media-src 'self' blob:; worker-src blob:; frame-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'" always;
+        add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src ${PLEXICHAT_CONNECT_SRC}; img-src 'self' data: blob:; media-src 'self' blob:; worker-src blob:; frame-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'" always;
     }
 
     location ~* \.html$ {
@@ -275,7 +276,7 @@ server {
         add_header X-Content-Type-Options "nosniff" always;
         add_header Referrer-Policy "strict-origin-when-cross-origin" always;
         add_header Permissions-Policy "geolocation=(), microphone=(self), camera=(self)" always;
-        add_header Content-Security-Policy "default-src 'none'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src ${PLEXICHAT_CONNECT_SRC}; img-src 'self' data: blob:; media-src 'self' blob:; worker-src blob:; frame-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'" always;
+        add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src ${PLEXICHAT_CONNECT_SRC}; img-src 'self' data: blob:; media-src 'self' blob:; worker-src blob:; frame-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'" always;
     }
 
     location = /app {
