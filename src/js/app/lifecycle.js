@@ -224,6 +224,9 @@ function clearInMemoryUserState() {
   // clearAttachmentPreviews() empties the queue, revokes the URLs and removes
   // the chips.
   try { globalThis.window?.clearAttachmentPreviews?.(); } catch { /* attachments unavailable */ }
+  // Per-channel parked queues hold raw Files from the previous account too;
+  // drop them so a channel id shared by both accounts cannot restore them.
+  try { globalThis.window?.clearAttachmentScopes?.(); } catch { /* attachment scopes unavailable */ }
   // The gateway's reconnect bookkeeping (queued retry, backoff attempts and
   // resumable session id) belongs to the identity that opened the socket. A
   // retry queued under the previous account would otherwise fire after a

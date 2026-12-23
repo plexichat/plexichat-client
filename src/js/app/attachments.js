@@ -128,6 +128,53 @@ export function clearAttachmentPreviews() {
   if (container) container.remove();
 }
 
+// Files queued in the shared composer belong to the channel they were picked
+// in, exactly like the draft text. Parked queues keyed by channel id; dropped
+// on a same-tab account switch (channel ids are not namespaced by account).
+const _queuedByChannel = new Map();
+// Channel the live queue actually belongs to. Tracked here rather than read
+// from AppState.currentChannel: a switch to an uncached channel swaps the
+// composer before its fetch commits, so during rapid A -> A re-selection the
+// caller's "outgoing" id can still name the channel before A and park A's
+// files under it. The queue's owner is whatever the last swap installed.
+let _composerChannelId = null;
+
+function channelScopeKey(channelId) {
+  return channelId == null || channelId === "" ? null : String(channelId);
+}
+
+/**
+ * Carry the attachment queue across a channel switch, mirroring the draft
+ * swap: the outgoing channel's queued files are parked and the incoming
+ * channel's are restored (empty when it has none). Without this the one
+ * shared AppState.pendingAttachments queue leaked into every channel, and
+ * the next send uploaded files picked in a different conversation.
+ * @param {string|number|null} outgoingChannelId
+ * @param {string|number|null} incomingChannelId
+ */
+export function swapAttachments(outgoingChannelId, incomingChannelId) {
+  const incoming = channelScopeKey(incomingChannelId);
+  const outgoing = _composerChannelId ?? channelScopeKey(outgoingChannelId);
+  if (outgoing && outgoing !== incoming) {
+    const queue = AppState.pendingAttachments || [];
+    // Overwrite on every departure so a queue emptied or edited while the
+    // channel was open is never resurrected from a stale parked copy.
+    if (queue.length > 0) _queuedByChannel.set(outgoing, queue.slice());
+    else _queuedByChannel.delete(outgoing);
+  }
+  if (incoming && incoming !== outgoing) {
+    AppState.pendingAttachments = (_queuedByChannel.get(incoming) || []).slice();
+  }
+  if (incoming) _composerChannelId = incoming;
+  renderAttachmentPreviews();
+}
+
+/** Drop every parked queue (same-tab account switch / sign-out). */
+export function clearAttachmentScopes() {
+  _queuedByChannel.clear();
+  _composerChannelId = null;
+}
+
 export function formatFileSize(bytes) {
   if (bytes < 1024) return bytes + " B";
   if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
@@ -148,4 +195,5 @@ export function removeAttachmentLabel(filename, size) {
 
 window.removeAttachment = removeAttachment;
 window.clearAttachmentPreviews = clearAttachmentPreviews;
+window.clearAttachmentScopes = clearAttachmentScopes;
 window.autoOpenLastChat = autoOpenLastChat;

@@ -20,6 +20,7 @@ import {
 } from './server-unread-create.js';
 import { readStorage, readJsonStorage, writeStorage, removeStorage } from '../../../storage.js';
 import { swapDraft } from '../../../app/composer-drafts.js';
+import { swapAttachments } from '../../../app/attachments.js';
 import { focusAfterChannelSwitch, isRailTrigger } from '../../../app/channel-switch-focus.js';
 import { setStartupPressed } from '../../../app/startup-dm-aria.js';
 import { applyChannelRovingTabindex } from './channel-roving-tabindex.js';
@@ -108,6 +109,11 @@ async function selectChannel(channelId) {
     // toolbar, emoji picker, slash commands) that never emit an `input` event.
     const composerEl = document.getElementById('message-input');
     const incomingDraft = swapDraft(oldChannelId, composerEl?.value ?? '', channelId);
+    // Attachments are composer state too: the queue is shared like the
+    // textarea, so park the outgoing channel's files and restore the incoming
+    // channel's. Otherwise a file picked in one conversation rides along and
+    // the next send uploads it into another.
+    swapAttachments(oldChannelId, channelId);
 
     if (!channel) {
         const result = await PlexiAPI.getChannel(channelId);
