@@ -236,7 +236,17 @@ row.setAttribute('aria-selected', index === activeIndex ? 'true' : 'false');
     switchActiveFile(id);
   }
 
+  // Keys that act on the rendered result list. Free-text filtering is
+  // debounced, so a pending query must be applied before any of these run:
+  // otherwise Enter opens (and the arrows move over) a file from the stale
+  // list that no longer matches what the user typed.
+  var RESULT_KEYS = { ArrowDown: true, ArrowUp: true, Enter: true };
+
   function onKeydown(e) {
+    if (filterDebouncer.pending && RESULT_KEYS[e.key] && input) {
+      filterDebouncer.cancel();
+      render(input.value);
+    }
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
