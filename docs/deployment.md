@@ -218,7 +218,7 @@ You add an SPA fallback:
 location / { try_files $uri $uri/ /index.html; }
 ```
 
-You also map `/app`, `/suite`, and `/settings` to their HTML files. You can verify the mappings in `nginx.conf.example:171`.
+You also map `/app`, `/suite`, and `/settings` to their HTML files. You can verify the mappings in `nginx.conf.example` (Route mappings).
 
 ### API requests fail
 

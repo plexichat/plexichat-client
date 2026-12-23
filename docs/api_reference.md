@@ -4,7 +4,7 @@ This reference describes how the Plexichat web client talks to the backend. You 
 
 ## Base URL
 
-You set the base URL to `/api/v1`. `normalizeApiBaseUrl` in `src/js/api/core.js:400` defaults to `<origin>/api/v1`, preserves an existing `/api/vN` suffix, and appends `/api/v1` otherwise.
+You set the base URL to `/api/v1`. `normalizeApiBaseUrl` in `src/js/api/core.js:404` defaults to `<origin>/api/v1`, preserves an existing `/api/vN` suffix, and appends `/api/v1` otherwise.
 
 ## Authentication
 
