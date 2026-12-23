@@ -349,10 +349,28 @@ window.MessageState = window.MessageState || (function() {
             // from the outgoing channel's offset and rebuilt once the restore
             // scroll lands, doubling the row work on every distant switch.
             let restoreTargetPending = true;
+            // A paint is view work: a render bug (or a rejected async paint)
+            // must not abort the load or escape as an unhandled rejection.
+            // Report it in place with the same retryable state as a failed
+            // fetch, and keep the network result in memory so a retry can
+            // repaint it.
             const paint = (force) => {
                 const target = restoreTargetPending ? scrollTarget : undefined;
                 restoreTargetPending = false;
-                renderCallback(cid, force, target);
+                try {
+                    const result = renderCallback(cid, force, target);
+                    if (result && typeof result.catch === 'function') {
+                        // A late rejection from a superseded load must not
+                        // paint its error over the channel now on screen.
+                        result.catch((err) => {
+                            if (isCurrent()) this._paintMessagesError(cid, renderCallback, scrollCallback, err);
+                        });
+                    }
+                    return true;
+                } catch (err) {
+                    this._paintMessagesError(cid, renderCallback, scrollCallback, err);
+                    return false;
+                }
             };
             const applyScroll = () => {
                 // Claim the list only now that this load actually paints, and
@@ -375,8 +393,7 @@ window.MessageState = window.MessageState || (function() {
             //    instant even while the fresh network fetch is still in flight.
             const list = (typeof document !== 'undefined') && document.getElementById('messages-list');
             if ((AppState.messages[cid] || []).length > 0) {
-                if (isCurrent()) {
-                    paint(false);
+                if (isCurrent() && paint(false)) {
                     this._setupScrollBack(cid);
                     applyScroll();
                 }
@@ -395,11 +412,19 @@ window.MessageState = window.MessageState || (function() {
                     }
                 }
                 if (typeof getCachedMessages === 'function') {
-                    const cached = await getCachedMessages(cid);
-                    if (cached.length > 0) {
+                    // A rejected cache read (blocked/closed IndexedDB) is not
+                    // fatal: the network fetch below can still paint the
+                    // conversation, so degrade to "no cache" instead of
+                    // rejecting the whole channel open.
+                    let cached = [];
+                    try {
+                        cached = await getCachedMessages(cid);
+                    } catch (err) {
+                        console.warn('Message cache read failed:', err);
+                    }
+                    if (Array.isArray(cached) && cached.length > 0) {
                         AppState.messages[cid] = cached;
-                        if (isCurrent()) {
-                            paint(false);
+                        if (isCurrent() && paint(false)) {
                             this._setupScrollBack(cid);
                             applyScroll();
                         }
@@ -424,30 +449,64 @@ window.MessageState = window.MessageState || (function() {
                 // list and thread panel. Already-painted cache stays as-is.
                 const hasPaintedContent = (AppState.messages[cid] || []).length > 0;
                 if (!hasPaintedContent && list) {
-                    setSafeInnerHtml(list,
-                        '<div class="empty-state messages-load-error" role="alert">'
-                        + '<p>Could not load messages.</p>'
-                        + '<button type="button" class="btn btn-secondary messages-load-retry" aria-label="Retry loading messages">Retry</button>'
-                        + '</div>');
-                    list.querySelector('.messages-load-retry')?.addEventListener('click', async (event) => {
-                        const retry = event.currentTarget;
-                        retry.disabled = true;
-                        retry.setAttribute('aria-busy', 'true');
-                        await this.loadMessages(channelId, renderCallback, scrollCallback);
-                        // A repeated failure rebuilds the state, detaching the
-                        // clicked control: move focus to the fresh Retry so a
-                        // keyboard user is not dropped to <body>. On success
-                        // the messages render and no retry remains.
-                        const again = list.querySelector('.messages-load-retry');
-                        if (again && typeof again.focus === 'function') again.focus();
-                    });
+                    this._paintMessagesError(cid, renderCallback, scrollCallback);
                 }
                 return;
             }
 
-            paint(true);
+            if (!paint(true)) return;
             applyScroll();
             this._setupScrollBack(cid);
+        },
+
+        /**
+         * Paint the in-place retry state for a failed message view (fetch or
+         * render). The Retry control can never be stranded disabled: a retry
+         * that fails again rebuilds this state and moves focus to the fresh
+         * button. The error itself is logged, never rendered.
+         */
+        _paintMessagesError(channelId, renderCallback, scrollCallback, error = null) {
+            if (error) console.error('Message render failed:', error);
+            const list = (typeof document !== 'undefined') && document.getElementById('messages-list');
+            if (!list) return;
+            list.setAttribute?.('aria-busy', 'false');
+            setSafeInnerHtml(list,
+                '<div class="empty-state messages-load-error" role="alert">'
+                + '<p>Could not load messages.</p>'
+                + '<button type="button" class="btn btn-secondary messages-load-retry" aria-label="Retry loading messages">Retry</button>'
+                + '</div>');
+            list.querySelector('.messages-load-retry')?.addEventListener('click', async (event) => {
+                const retry = event.currentTarget;
+                // Re-entry guard: a double click must not start two loads.
+                if (retry.dataset.retrying === 'true') return;
+                retry.dataset.retrying = 'true';
+                retry.disabled = true;
+                retry.setAttribute('aria-busy', 'true');
+                try {
+                    await this.loadMessages(channelId, renderCallback, scrollCallback);
+                } catch (err) {
+                    // loadMessages is defensive, but a retry must never leave
+                    // the clicked control disabled if something still escapes.
+                    console.error('Message reload failed:', err);
+                    this._paintMessagesError(channelId, renderCallback, scrollCallback, err);
+                }
+                // A repeated failure rebuilds the state, detaching the clicked
+                // control: move focus to the fresh Retry so a keyboard user is
+                // not dropped to <body>. On success the messages render and no
+                // retry remains, so hand focus to the conversation.
+                const again = list.querySelector('.messages-load-retry');
+                if (again && typeof again.focus === 'function') {
+                    again.focus();
+                    return;
+                }
+                const target = document.getElementById('message-input') || list;
+                if (target && typeof target.focus === 'function') {
+                    if (target === list && !target.hasAttribute('tabindex')) {
+                        target.setAttribute('tabindex', '-1');
+                    }
+                    target.focus();
+                }
+            });
         },
 
         // Speculative prefetch: warm the in-memory + IndexedDB cache on hover so
