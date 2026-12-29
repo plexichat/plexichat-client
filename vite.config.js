@@ -363,6 +363,7 @@ export default defineConfig({
             normalizedId.includes('/src/js/suite/shared/search.js') ||
             normalizedId.includes('/src/js/suite/shared/roving-tabindex.js') ||
             normalizedId.includes('/src/js/suite/shared/download-filename.js') ||
+            normalizedId.includes('/src/js/suite/shared/plexisum-local-data.js') ||
             normalizedId.includes('/src/js/suite/registry/app-manifests.js')
           ) {
             return 'suite-utils';
