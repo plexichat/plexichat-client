@@ -65,7 +65,7 @@ test('a text field nested in the listbox keeps its own keys', () => {
     for (const value of [' ', 'Backspace', 'Delete', 'ArrowDown', 'Home', 'End']) {
         const event = key(field, value);
         assert.equal(event.defaultPrevented, false, `${value} must not be canceled in the field`);
-        assert.equal(document.activeElement, field, `${value} must not move focus out of the field`);
+        assert.equal(document.activeElement === field, true, `${value} must not move focus out of the field`);
     }
     const ctrlA = key(field, 'a', { ctrlKey: true });
     assert.equal(ctrlA.defaultPrevented, false, 'Ctrl+A must stay native in the field');
@@ -108,15 +108,15 @@ test('the card action menu keeps arrows, Home/End and Enter after consuming them
     trigger.focus();
     key(trigger, 'Enter'); // opens the menu and focuses its first item
     assert.equal(menu.hidden, false);
-    assert.equal(document.activeElement, menu.querySelector('[role="menuitem"]'));
+    assert.equal(document.activeElement === menu.querySelector('[role="menuitem"]'), true);
     assert.deepEqual(opened, [], 'opening the menu must not open a card');
 
     key(document.activeElement, 'ArrowDown');
-    assert.equal(document.activeElement, menu.querySelectorAll('[role="menuitem"]')[1], 'ArrowDown stays in the menu');
+    assert.equal(document.activeElement === menu.querySelectorAll('[role="menuitem"]')[1], true, 'ArrowDown stays in the menu');
     key(document.activeElement, 'Home');
-    assert.equal(document.activeElement, menu.querySelectorAll('[role="menuitem"]')[0], 'Home stays in the menu');
+    assert.equal(document.activeElement === menu.querySelectorAll('[role="menuitem"]')[0], true, 'Home stays in the menu');
     key(document.activeElement, 'End');
-    assert.equal(document.activeElement, menu.querySelectorAll('[role="menuitem"]')[1], 'End stays in the menu');
+    assert.equal(document.activeElement === menu.querySelectorAll('[role="menuitem"]')[1], true, 'End stays in the menu');
 
     key(document.activeElement, 'Enter');
     assert.deepEqual(picked, ['Delete'], 'Enter activates the focused menu item');

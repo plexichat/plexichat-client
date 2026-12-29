@@ -149,7 +149,7 @@ test('Retry re-runs the paint and a repeated failure leaves a usable control', (
     assert.equal(retry.disabled, false, 'Retry is usable after another failure');
     assert.equal(retry.getAttribute('aria-busy'), null, 'the busy state is cleared');
     assert.equal(list.querySelectorAll('.messages-render-error').length, 1, 'error states never stack');
-    assert.equal(document.activeElement, retry, 'focus lands on the fresh Retry');
+    assert.equal(document.activeElement === retry, true, 'focus lands on the fresh Retry');
 
     restoreCreate();
     retry.click();

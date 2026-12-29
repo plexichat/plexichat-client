@@ -37,7 +37,7 @@ window.MessageState = {
     async loadMoreMessages(channelId, scrollContainer) {
         loadCalls += 1;
         assert.equal(channelId, 'c1', 'the current channel is paged');
-        assert.equal(scrollContainer, container, 'the real scroll container is anchored');
+        assert.equal(scrollContainer === container, true, 'the real scroll container is anchored');
         const page = pages.shift();
         if (!page) return;
         AppState.messages[channelId] = [...page, ...AppState.messages[channelId]];
