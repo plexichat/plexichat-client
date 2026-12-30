@@ -8,6 +8,7 @@ import { readStorage } from '../storage.js';
 import { revokeAvatarCaches } from '../ui/avatar.js';
 import { clearResponseCache } from '../api/cache.js';
 import { parseLinkedMessageId } from '../modules/messages/message-link.js';
+import { clearPlexisumLocalData } from '../suite/shared/plexisum-local-data.js';
 
 // Deep links feed decodeURIComponent and then network calls. A malformed
 // percent escape threw out of startup, and an unbounded add_friend / invite
@@ -224,6 +225,9 @@ function clearInMemoryUserState() {
   // clearAttachmentPreviews() empties the queue, revokes the URLs and removes
   // the chips.
   try { globalThis.window?.clearAttachmentPreviews?.(); } catch { /* attachments unavailable */ }
+  // Per-channel parked queues hold raw Files from the previous account too;
+  // drop them so a channel id shared by both accounts cannot restore them.
+  try { globalThis.window?.clearAttachmentScopes?.(); } catch { /* attachment scopes unavailable */ }
   // The gateway's reconnect bookkeeping (queued retry, backoff attempts and
   // resumable session id) belongs to the identity that opened the socket. A
   // retry queued under the previous account would otherwise fire after a
@@ -261,7 +265,7 @@ function clearInMemoryUserState() {
  * persisted API/settings data.
  * @param {string|number} userId - The authenticated user's ID
  */
-export function reconcileUserScopedCache(userId) {
+export async function reconcileUserScopedCache(userId) {
   if (userId == null) return;
   const identity = String(userId);
   // Observe the notification feed's owner on EVERY reconcile (not only on a
@@ -328,7 +332,20 @@ export function reconcileUserScopedCache(userId) {
     switched = true;
   }
   lastReconciledUserId = identity;
-  if (switched) clearInMemoryUserState();
+  if (switched) {
+    clearInMemoryUserState();
+    // PlexiSum's browser-wide IndexedDB stores (local drafts, offline workbook
+    // cache, per-workbook WAL) are not namespaced by account and hold private
+    // workbook bytes. A same-tab switch (or the first boot of a new account
+    // after a reload, detected through the persisted marker) must not leave
+    // them readable by the next user. Best effort: a blocked delete must not
+    // stop the new account from booting.
+    try {
+      await clearPlexisumLocalData();
+    } catch (error) {
+      console.warn("[reconcileUserScopedCache] Failed to clear PlexiSum local data:", error);
+    }
+  }
 }
 
 /**
@@ -596,3 +613,6 @@ export function hideServerStatusNotice() {
 // websocket.js is a classic consumer of these two; bridge them for its guards.
 window.showServerStatusNotice = showServerStatusNotice;
 window.hideServerStatusNotice = hideServerStatusNotice;
+
+// Cross-module bridge: menus and suite restoration call the bare global.
+window.autoOpenLastChat = autoOpenLastChat;

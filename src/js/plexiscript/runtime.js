@@ -17,7 +17,7 @@ const RUN_TIMEOUT_MS = 5000;
  * ``self`` is shadowed too (the worker helpers capture the real ``self`` in
  * their own outer scope, so they are unaffected).
  */
-const BLOCKED_GLOBALS = [
+export const BLOCKED_GLOBALS = [
     'fetch',
     'XMLHttpRequest',
     'WebSocket',
@@ -35,6 +35,37 @@ const BLOCKED_GLOBALS = [
     'WebTransport',
     'self',
 ];
+
+/**
+ * Build worker source that removes the blocked capabilities from the *real*
+ * global object (and its prototype chain) before user code runs.
+ *
+ * Shadowing the names as function parameters is not a boundary on its own: in
+ * a worker `self === globalThis`, so `globalThis.fetch` or
+ * `(function(){}).constructor("return fetch")()` still reach the originals.
+ * `self`/`globalThis` themselves cannot be removed (the output path is
+ * `self.postMessage` and the global object is non-configurable), so every
+ * capability hanging off them is redefined to `undefined` instead.
+ *
+ * @param {string[]} names
+ * @returns {string}
+ */
+export function buildGlobalLockdownSource(names) {
+    const removable = (names || []).filter((name) => name && name !== 'self' && name !== 'globalThis');
+    return (
+        "var __lockScope = self;\n" +
+        "var __lockNames = " + JSON.stringify(removable) + ";\n" +
+        "for (var __lockIndex = 0; __lockIndex < __lockNames.length; __lockIndex++) {\n" +
+        "  for (var __lockHolder = __lockScope; __lockHolder; __lockHolder = Object.getPrototypeOf(__lockHolder)) {\n" +
+        "    try {\n" +
+        "      if (Object.prototype.hasOwnProperty.call(__lockHolder, __lockNames[__lockIndex])) {\n" +
+        "        Object.defineProperty(__lockHolder, __lockNames[__lockIndex], { value: undefined, configurable: true, writable: false });\n" +
+        "      }\n" +
+        "    } catch (__lockError) {}\n" +
+        "  }\n" +
+        "}\n"
+    );
+}
 
 /**
  * Build the worker source that executes `userSource` with captured console
@@ -71,6 +102,7 @@ export function buildWorkerSource(userSource, timeoutMs) {
         "  info: function () { __post('log', Array.prototype.map.call(arguments, String).join(' ')); },\n" +
         "  debug: function () { __post('log', Array.prototype.map.call(arguments, String).join(' ')); }\n" +
         "};\n" +
+        buildGlobalLockdownSource(BLOCKED_GLOBALS) +
         "var __timer = setTimeout(function () { __post('error', 'Execution timed out after " + timeout + "ms'); self.close(); }, " + timeout + ");\n" +
         "try {\n" +
         "  var __fn = new Function(" + paramsLiteral + ", " + bodyLiteral + ");\n" +

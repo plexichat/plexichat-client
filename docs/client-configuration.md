@@ -117,12 +117,13 @@ You store preferences in `localStorage`:
 Follow these rules in production:
 
 - You use `https://` for `serverUrl` and `wss://` for the gateway.
-- You set CSP headers in `nginx.conf.example:121`.
+- You set CSP headers as shown in `nginx.conf.example`.
 - You set `connect-src` to `https://api.plexichat.com` and `wss://api.plexichat.com`.
   With the nginx image, set `PLEXICHAT_CONNECT_SRC` instead of editing the
   image: `PLEXICHAT_CONNECT_SRC="'self' https://api.example.com wss://api.example.com"`.
   It defaults to `'self'`, which only covers a same-origin `serverUrl`.
-- You restrict `script-src` to `self` and `cdn.jsdelivr.net`.
+- You keep `script-src` at `'self'`: no `unsafe-inline`, no `unsafe-eval`, and no
+  third-party CDN host (jsQR is bundled from npm).
 - You do not configure CORS in Nginx. You let the backend handle CORS.
 
 ## Differences between client and server config

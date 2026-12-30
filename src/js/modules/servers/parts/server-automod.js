@@ -102,7 +102,11 @@ function renderAutomodRules(serverId, rules) {
     if (!rulesList) return;
     
     if (!rules || rules.length === 0) {
-        rulesList.innerHTML = '<div class="empty">No automod rules defined yet</div>';
+        // `.empty` has no base rule anywhere in the cascade, so this state was
+        // unstyled body text with no explanation. Use the shared empty-state
+        // pattern (layout, muted ink, centring) as a polite status, and say
+        // what the list is for so a fresh server is not a dead end.
+        rulesList.innerHTML = '<div class="empty-state" role="status" aria-live="polite"><p>No automod rules defined yet.</p><p>Rules you add will appear here and run on new messages automatically.</p></div>';
         return;
     }
     

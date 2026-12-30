@@ -312,7 +312,14 @@ body.mobile-layout .content-header {
     flex-shrink: 0;
 }
 
-/* Make the header actions touch-friendly on mobile */
+/* Make the header controls touch-friendly on mobile. The hamburger and
+   members toggles carry neither .icon-btn nor .header-action-btn, so the
+   coarse-pointer rule in the base layer never reached them: the hamburger
+   measured 30x30 in Chromium at 320/375/768/1024px while every neighbouring
+   header control was 44x44. Raise only the hit box; the 24px glyph and 8px
+   padding are untouched, so the visible header is unchanged. */
+body.mobile-layout .mobile-menu-btn,
+body.mobile-layout .mobile-members-btn,
 body.mobile-layout .content-header-actions .header-action-btn,
 body.mobile-layout .content-header-actions .icon-btn {
     min-width: 44px;
@@ -851,20 +858,11 @@ body.settings-page.mobile-layout .backup-codes-grid {
         min-width: 0;
     }
 
-    /* ==================== Narrow create-server template picker ====================
-       The "Create Your Server" dialog is a .modal-content (90% width, 24px
-       padding, contain: layout paint). Its picker is a fixed three-column
-       .server-templates grid (repeat(3, 1fr), gap --space-sm) of .template-card
-       tiles with 16px padding. At the 320px CSS width produced by 400% zoom the
-       content box is ~240px: each 1fr track has an auto minimum of ~86px (32px
-       card padding plus an unbreakable word such as "Marketing"/"Business"), so
-       the three tracks plus two --space-sm gaps need ~280px and the grid pushes
-       past the modal's paint-containment edge, clipping the last card. Stack the
-       tiles into one column below the mobile breakpoint; the desktop three-column
-       row is untouched because the rule is media-query scoped. */
-    .server-templates {
-        grid-template-columns: 1fr;
-    }
+    /* The narrow create-server template picker rule lives in
+       components/modals-deferred.css, beside the grid it overrides: this
+       stylesheet is in the blocking entry-main bundle while the picker's
+       base rule is deferred, so an equal-specificity override here lost the
+       cascade and the three-column grid kept clipping at 320px. */
 
     /* ==================== Narrow emoji / sticker picker panels ====================
        The fixed 320px .emoji-picker popover hosts a paint-contained panel

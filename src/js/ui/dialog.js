@@ -91,7 +91,11 @@ function syncInertState() {
  * @param {Node|string|null} [options.content=null] - Body content. Strings are set as text (never HTML).
  * @param {string} [options.className=''] - Extra class on the dialog root.
  * @param {boolean} [options.closeOnBackdrop=true] - Close when the backdrop is clicked.
- * @param {boolean} [options.closeOnEscape=true] - Close on the Escape key.
+ * @param {boolean} [options.closeOnEscape=true] - Close on the Escape key. When
+ *   false the dialog still consumes Escape (so it cannot dismiss a layer below);
+ *   `onEscape` receives the consumed key instead.
+ * @param {Function|null} [options.onEscape=null] - Called with the keydown event
+ *   when Escape is pressed while closeOnEscape is false.
  * @param {boolean} [options.showCloseButton=true] - Render a header close (×) button.
  * @param {Node|null} [options.initialFocus=null] - Element to focus on open.
  * @param {Function|null} [options.onClose=null] - Called with the close result.
@@ -105,6 +109,7 @@ export function createDialog(options = {}) {
         className = '',
         closeOnBackdrop = true,
         closeOnEscape = true,
+        onEscape = null,
         showCloseButton = true,
         initialFocus = null,
         onClose = null,
@@ -211,11 +216,17 @@ export function createDialog(options = {}) {
         if (element.closest('[inert]') || element.closest('[aria-hidden="true"]')) return;
 
         if (event.key === 'Escape') {
-            if (!closeOnEscape) return;
-            event.preventDefault();
+            // The topmost dialog owns Escape even when it refuses to close.
             // Consume the key so an outer handler (e.g. the shared modal stack)
             // does not dismiss the dialog behind this one on the same press.
+            event.preventDefault();
             event.stopPropagation();
+            if (!closeOnEscape) {
+                // Not dismissible, but a dialog that manages Escape itself
+                // (the command palette) still gets the consumed key.
+                if (typeof onEscape === 'function') onEscape(event);
+                return;
+            }
             close(undefined);
             return;
         }

@@ -29,6 +29,15 @@ import { startProfileLocalTimeRefresh } from './profile-local-time.js';
 // Private per-viewer note about the profiled user, shown only for other
 // users in the shared profile modal (never for self, never to the target).
 import { initProfilePrivateNote } from './friends/profile/private-note.js';
+// Relationship actions shared with the friends surface. Imported directly
+// (not through the window bridges) so the profile sheet can offer the same
+// allowed actions for a blocked or pending relationship as the friends list.
+import { unblockUser } from './friends/actions/blocking.js';
+import {
+    acceptFriendRequest,
+    declineFriendRequest,
+    cancelFriendRequest,
+} from './friends/actions/requests.js';
 // Bounded LRU memoization of the pure per-row render derivations (presence
 // token, escaped initials/name, sanitized avatar colour). The guards still run
 // on every miss; see ui/member-render-safety.js for the full rationale.
@@ -1149,31 +1158,51 @@ async function showMemberProfile(member) {
         }
     }
     
-    // Setup actions
+    // Setup actions. The modal is shared with the friends profile sheet, so
+    // the same relationship matrix applies here: offer only what the viewer
+    // may do for this user. This used to know only "self" and "friend", so a
+    // blocked user was offered Message/Add Friend and an already-pending
+    // request was offered Add Friend again -- re-rendering the friend action
+    // while one was in flight.
     const actionsEl = modal.querySelector('#profile-actions');
     if (actionsEl) {
         const isSelf = String(userId) === String(AppState.currentUser?.id);
-        const isFriend = AppState.relationships?.some(r => String(r.user_id) === String(userId) && r.status === 'friend');
-        
-        let actionsHtml = '';
+        const relationshipStatus = AppState.relationships?.find(
+            r => String(r.user_id) === String(userId)
+        )?.status;
+
         if (isSelf) {
-            actionsHtml = '<span class="profile-self-label">This is you</span>';
+            actionsEl.innerHTML = '<span class="profile-self-label">This is you</span>';
         } else {
-            actionsHtml += '<button class="btn btn-primary" id="profile-message-btn">Message</button>';
-            if (!isFriend) {
-                actionsHtml += '<button class="btn btn-secondary" id="profile-add-friend-btn">Add Friend</button>';
+            // One entry per action, rendered once from this single list: the
+            // markup and the handlers cannot disagree, and the same action
+            // cannot be mounted twice.
+            const actions = [];
+            if (relationshipStatus === 'blocked') {
+                actions.push({ id: 'profile-unblock-btn', className: 'btn btn-secondary', label: 'Unblock', run: () => unblockUser(userId) });
+            } else if (relationshipStatus === 'pending_incoming') {
+                actions.push({ id: 'profile-accept-btn', className: 'btn btn-primary', label: 'Accept Request', run: () => acceptFriendRequest(userId) });
+                actions.push({ id: 'profile-decline-btn', className: 'btn btn-secondary', label: 'Decline', run: () => declineFriendRequest(userId) });
+            } else if (relationshipStatus === 'pending_outgoing') {
+                actions.push({ id: 'profile-cancel-btn', className: 'btn btn-secondary', label: 'Cancel Request', run: () => cancelFriendRequest(userId) });
+            } else {
+                actions.push({ id: 'profile-message-btn', className: 'btn btn-primary', label: 'Message', run: () => openDM(userId) });
+                if (relationshipStatus !== 'friend') {
+                    actions.push({ id: 'profile-add-friend-btn', className: 'btn btn-secondary', label: 'Add Friend', run: () => window.sendFriendRequest(userId) });
+                }
             }
-            actionsHtml += '<button class="btn btn-secondary" id="profile-copy-id-btn">Copy user ID</button>';
-        }
-        actionsEl.innerHTML = actionsHtml;
-        if (!isSelf) {
-            document.getElementById('profile-message-btn')?.addEventListener('click', () => {
-                openDM(userId);
-                closeModal('user-profile-modal');
-            });
-            document.getElementById('profile-add-friend-btn')?.addEventListener('click', () => {
-                window.sendFriendRequest(userId);
-                closeModal('user-profile-modal');
+
+            // The copy control stays literal markup: its accessible name
+            // ("Copy user ID") is pinned by copy-control-accessible-names.
+            actionsEl.innerHTML = actions
+                .map(action => `<button class="${action.className}" id="${action.id}">${action.label}</button>`)
+                .join('')
+                + '<button class="btn btn-secondary" id="profile-copy-id-btn">Copy user ID</button>';
+            actions.forEach(action => {
+                document.getElementById(action.id)?.addEventListener('click', () => {
+                    closeModal('user-profile-modal');
+                    action.run();
+                });
             });
             document.getElementById('profile-copy-id-btn')?.addEventListener('click', () => {
                 window.copyToClipboard(String(userId), 'User ID copied');

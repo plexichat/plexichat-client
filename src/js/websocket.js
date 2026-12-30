@@ -254,6 +254,15 @@ var WebSocketManager = window.WebSocketManager || {
         document.addEventListener('visibilitychange', () => {
             if (document.hidden) {
                 this.isTabHidden = true;
+                // Typing indicators are ephemeral, second-grained state: each
+                // remote typist is kept alive by a 7s expiry timer and by
+                // TYPING_STOP frames. A background tab has its timers
+                // throttled (or frozen) and may be suspended for minutes, so
+                // the indicator could outlive the typing it describes. Drop
+                // it (and our own typing broadcast) instead of carrying it
+                // across the suspension; the next TYPING_START frame
+                // repopulates a typist who is still typing.
+                window.MessageState?.clearAllTypingState?.();
                 // A handshake that is still in flight is live work too: if it
                 // fails while hidden, onClose() returns early and nothing else
                 // would retry on return. Treat it like an open socket so the
@@ -272,6 +281,12 @@ var WebSocketManager = window.WebSocketManager || {
                 }
             } else {
                 this.isTabHidden = false;
+                // Anything tracked while hidden is untrustworthy: the socket
+                // may have kept delivering TYPING_START frames whose expiry
+                // timers were throttled, and stops missed while suspended are
+                // never replayed. Clear again before the page is visible, so
+                // the first thing the user sees is never a stale typist.
+                window.MessageState?.clearAllTypingState?.();
                 const resumeReconnect = this.wasConnectedBeforeHide
                     || this.reconnectPendingBeforeHide;
                 this.wasConnectedBeforeHide = false;
@@ -1188,6 +1203,17 @@ var WebSocketManager = window.WebSocketManager || {
     },
 
     onClose(event) {
+        // The gateway connection that carried this session's typing events is
+        // gone. TYPING_STOP frames for a typist who stopped while we were
+        // disconnected can no longer arrive, and typing is not replayed on
+        // RESUME, so every indicator is unverifiable now. Drop them instead
+        // of leaving the 7s expiry timers (throttled in a hidden tab) to
+        // repaint a stale "X is typing" after the reconnect. Only the live
+        // socket's close owns this state: a stale socket closing after a
+        // reconnect must not wipe the new connection's indicators.
+        if (!AppState.ws || event?.target === AppState.ws) {
+            window.MessageState?.clearAllTypingState?.();
+        }
         // An intentional disconnect() must not be treated as a dropped
         // connection. Without this guard the close event fired by
         // disconnect() still reached scheduleReconnect() below, so a logout

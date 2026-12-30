@@ -155,6 +155,26 @@
                 || null;
             const priorScroll = this.captureScroll(container);
 
+            // The window is mounted by replacing list.innerHTML, which
+            // detaches every mounted row for a moment. Detaching the focused
+            // node blurs it, so a keyboard user who scrolled the list lost
+            // their place even when the exact row survived the swap. Remember
+            // the focused node (and the message it belonged to) before the
+            // rebuild and hand focus back after the mount. BoundedList guards
+            // its windowed swap the same way.
+            const doc = (list && list.ownerDocument)
+                || (typeof document !== 'undefined' ? document : null);
+            const activeElement = doc ? doc.activeElement : null;
+            const restoreFocus = activeElement && activeElement !== doc.body
+                && activeElement !== doc.documentElement
+                && list && list.contains(activeElement)
+                ? activeElement
+                : null;
+            const restoreRow = restoreFocus && typeof restoreFocus.closest === 'function'
+                ? restoreFocus.closest('.message')
+                : null;
+            const restoreMessageId = restoreRow ? String(restoreRow.dataset?.messageId ?? '') : '';
+
             const window = this.computeWindow(all.length, viewport, options);
             const lastReadIndex = Number(options.lastReadIndex) >= 0 ? Number(options.lastReadIndex) : -1;
 
@@ -282,6 +302,26 @@
 
             list.innerHTML = '';
             list.appendChild(fragment);
+            if (restoreFocus) {
+                let target = restoreFocus.isConnected && list.contains(restoreFocus)
+                    ? restoreFocus
+                    : null;
+                // A repaint may have rebuilt the row the focused control lived
+                // in. Fall back to the fresh row for the same message so focus
+                // follows the conversation instead of falling to <body>.
+                if (!target && restoreMessageId) {
+                    const rows = list.querySelectorAll('.message');
+                    for (let r = 0; r < rows.length; r += 1) {
+                        if (String(rows[r].dataset?.messageId ?? '') === restoreMessageId) {
+                            target = rows[r];
+                            break;
+                        }
+                    }
+                }
+                if (target && doc.activeElement !== target && typeof target.focus === 'function') {
+                    target.focus({ preventScroll: true });
+                }
+            }
             this.restoreScroll(container, priorScroll);
 
             list._virtual = {

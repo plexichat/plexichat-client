@@ -85,6 +85,23 @@ test('every shipped CSP pins object-src none and base-uri', () => {
     }
 });
 
+test('script-src stays same-origin: no CDN host, wildcard, inline or eval', () => {
+    // jsQR is bundled from node_modules (src/js/friends/qr.js imports 'jsqr'),
+    // so nothing the app ships needs a third-party script host. A stale
+    // https://cdn.jsdelivr.net entry would let any script served there execute
+    // in the app origin even though the app never loads one.
+    const policies = [
+        ...MAP.map(({ value }) => value).filter(Boolean),
+        ...addHeaderCspValues(TEMPLATE),
+        ...addHeaderCspValues(EXAMPLE),
+    ];
+    for (const csp of policies) {
+        const scriptSrc = directives(csp).get('script-src');
+        assert.ok(scriptSrc, `script-src is missing: ${csp}`);
+        assert.deepEqual(scriptSrc, ["'self'"], `script-src must stay same-origin only: ${csp}`);
+    }
+});
+
 test('the server-level CSP is the mapped variable, not a literal', () => {
     assert.match(
         TEMPLATE,

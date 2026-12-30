@@ -11,6 +11,7 @@ import { renderAttachmentPreviews, queueAttachmentError } from './attachments.js
 // function and turn a server-provided sticker URL into a stored XSS vector.
 import { sanitizeUrl } from '../ui/sanitize.js';
 import { handleHistoryPop } from '../ui/history-dismiss.js';
+import { createHistoryReplay } from './view-history.js';
 import { isEditableTarget } from './shortcut-guard.js';
 import { setStartupPressed } from './startup-dm-aria.js';
 import { inviteRegenerationTarget } from './invite-scope.js';
@@ -249,8 +250,28 @@ export function setupShellListeners() {
         (emoji) => {
           const input = document.getElementById("message-input");
           if (input) {
-            input.value += emoji;
+            // Insert at the live caret, replacing any selection: appending
+            // with `input.value += emoji` moved a mid-message caret to the
+            // end and ignored selected text. setRangeText() keeps the native
+            // selection semantics and leaves the caret after the emoji.
+            const start = Number.isFinite(input.selectionStart)
+              ? input.selectionStart
+              : input.value.length;
+            const end = Number.isFinite(input.selectionEnd)
+              ? input.selectionEnd
+              : start;
+            if (typeof input.setRangeText === "function") {
+              input.setRangeText(emoji, start, end, "end");
+            } else {
+              input.value = input.value.slice(0, start) + emoji + input.value.slice(end);
+            }
             input.focus();
+            // Programmatic edits fire no `input` event, so the autosize,
+            // character counter and draft listeners would keep describing the
+            // pre-insert text until the next keystroke.
+            const view = input.ownerDocument?.defaultView;
+            const EventCtor = view?.Event || (typeof Event !== "undefined" ? Event : null);
+            if (EventCtor) input.dispatchEvent(new EventCtor("input", { bubbles: true }));
           }
         },
         AppState.currentServer?.id,
@@ -377,6 +398,16 @@ export function setupShellListeners() {
     WebSocketManager.disconnect();
   });
 
+  // Back/Forward restores an existing entry, so replay it without writing
+  // new history entries (a push per replay is what trapped Back in a loop).
+  // Replays are serialized: a burst of Back presses must not race the shared
+  // channel view, and only the newest queued entry is worth replaying.
+  const replayHistoryEntry = createHistoryReplay({
+    selectServer: (serverId, autoSelectDefault) =>
+      window.selectServer(serverId, autoSelectDefault),
+    selectChannel: (channelId) => window.selectChannel(channelId),
+  });
+
   // Handle browser back/forward navigation. History state is untrusted
   // input, so only bounded, primitive server/channel values are restored.
   window.addEventListener("popstate", (e) => {
@@ -386,13 +417,11 @@ export function setupShellListeners() {
     // here would look like a legitimate server/channel navigation.
     if (handleHistoryPop(e)) return;
     const server = boundedHistoryValue(e.state?.server);
-    if (server) {
-      window.selectServer(server);
-      const channel = boundedHistoryValue(e.state?.channel);
-      if (channel) {
-        window.selectChannel(channel);
-      }
-    }
+    if (!server) return;
+    replayHistoryEntry({
+      server,
+      channel: boundedHistoryValue(e.state?.channel),
+    });
   });
 
   // Mark current channel as read when window is focused

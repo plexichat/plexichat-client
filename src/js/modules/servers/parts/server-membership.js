@@ -492,6 +492,12 @@ async function joinServer(inviteCode) {
     }
 }
 
+// The server menu's "Invite People" item and the Invite modal's expiry /
+// max-uses handlers reach this guarded create through the global, mirroring
+// channels.js's window.createChannelInvite. Without the bridge they threw and
+// the invite was never created or regenerated with the chosen settings.
+window.createServerInvite = createServerInvite;
+
 export {
   openServerProfile,
   deleteServer,

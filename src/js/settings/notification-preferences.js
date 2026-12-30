@@ -28,6 +28,67 @@ export const MENTION_NOTIFICATION_SETTING = 'mention_notifications';
 export const DAILY_DIGEST_SETTING = 'daily_digest';
 
 /**
+ * Monotonic edit counter per cloud notification setting. A settings-page
+ * hydration pass snapshots it before its request and must not overwrite a
+ * control whose counter moved while that request was in flight: the user's
+ * change is newer than the fetched value.
+ */
+const _preferenceEditGenerations = new Map();
+
+/**
+ * Cloud settings whose latest local edit has not finished its write yet. A
+ * read started after the edit can still carry the pre-write value (the GET may
+ * race the PUT), so hydration also waits for the write to settle.
+ */
+const _preferenceWritesPending = new Set();
+
+/**
+ * Snapshot of a notification setting's local edit state, used to decide
+ * whether a hydration response is still safe to apply.
+ * @param {string} settingKey
+ * @returns {{generation: number, pending: boolean}}
+ */
+export function notificationPreferenceEditState(settingKey) {
+    return {
+        generation: _preferenceEditGenerations.get(settingKey) || 0,
+        pending: _preferenceWritesPending.has(settingKey),
+    };
+}
+
+/**
+ * Record that the user just changed a notification preference.
+ * @param {string} settingKey
+ */
+export function beginNotificationPreferenceEdit(settingKey) {
+    const { generation } = notificationPreferenceEditState(settingKey);
+    _preferenceEditGenerations.set(settingKey, generation + 1);
+    _preferenceWritesPending.add(settingKey);
+}
+
+/**
+ * Record that the edit's cloud write settled (saved, refused or dropped).
+ * @param {string} settingKey
+ */
+export function endNotificationPreferenceEdit(settingKey) {
+    _preferenceWritesPending.delete(settingKey);
+}
+
+/**
+ * Whether a hydration response captured as `snapshot` may still be applied:
+ * no write was pending when it started, none is pending now, and the user has
+ * not edited the control since.
+ * @param {string} settingKey
+ * @param {{generation: number, pending: boolean}} snapshot
+ * @returns {boolean}
+ */
+export function isNotificationPreferenceHydratable(settingKey, snapshot) {
+    const current = notificationPreferenceEditState(settingKey);
+    return snapshot.pending === false
+        && current.pending === false
+        && current.generation === snapshot.generation;
+}
+
+/**
  * Build the localStorage key for a local-only notification preference.
  * @param {string} baseKey
  * @param {string|number|null|undefined} [userId]

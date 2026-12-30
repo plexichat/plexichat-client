@@ -6,7 +6,7 @@ This directory contains browser-side code for the PlexiChat web client. The clie
 
 The client uses the following flow:
 
-1.  `config-bootstrap.js` reads `data-api-url` and `data-ws-url` from the page.
+1.  `api/index.js` reads `data-api-url` and `data-ws-url` from the `plexichat-config` element.
 2.  `PlexiAPI` sends REST requests to `GET /api/v1/...`.
 3.  `WebSocketManager` handles real-time events over `ws(s)://.../gateway`.
 4.  `AppState` and IndexedDB cache users, servers, channels, and messages.
@@ -22,7 +22,7 @@ The client uses the following flow:
 | `entry-settings.js` | Settings page bundle. |
 | `entry-suite.js` | Suite launcher bundle. |
 | `app.js` | App bootstrap and routing. |
-| `config-bootstrap.js` | Reads the `plexichat-config` dataset. |
+| `config-bootstrap.js` | Validates the runtime config and applies the default server, version, and layout mode before first paint. |
 
 ## Core modules
 
@@ -45,7 +45,7 @@ The client uses the following flow:
 | `messages.js` | Message UI and cache TTL helper. |
 | `members.js` | Member list and moderation UI. |
 | `friends/` | Relationships and friend flows. |
-| `settings.js` | Settings UI and sync. |
+| `settings/` | Settings UI and sync. |
 | `notifications.js` | Browser and in-app notifications. |
 | `voice.js` | Voice, video, and screen sharing. |
 | `mobile.js` | Mobile drawer and navigation. |
@@ -74,7 +74,7 @@ Pass the base URL including `/api/v1`. Pass `null` for cookie-based authenticati
 
 `PlexiAPI` caches `GET` responses in memory and in `localStorage`, deduplicates in-flight `GET` requests, and invalidates related caches after mutations. To change TTLs at runtime, call `configureCacheTTL({...})`.
 
-Default TTLs (see `api/cache.js:39`):
+Default TTLs (see `api/cache.js:104`):
 
 | Pattern | TTL |
 |---------|-----|
@@ -139,9 +139,9 @@ The `plexiscribe` artifact uses block-level operational transformation (OT). The
 
 Connect to `/gateway` with `WebSocketManager.connect()` and identify with intents `3178495`. This value includes intents 20 and 21 for artifacts and PlexiSum.
 
-The client negotiates a short-lived gateway ticket via `POST /auth/ws-ticket` and falls back to the bearer token only if the ticket endpoint is unavailable. See `websocket.js:445`.
+The client negotiates a short-lived gateway ticket via `POST /auth/ws-ticket` and falls back to the bearer token only if the ticket endpoint is unavailable. See `websocket.js:982`.
 
-Key opcodes (see `websocket.js:7`):
+Key opcodes (see `websocket.js:14`):
 
 | Opcode | Name | Description |
 |--------|------|-------------|
@@ -164,6 +164,7 @@ Key opcodes (see `websocket.js:7`):
 | 65 | `SUM_UNSUBSCRIBE` | Unsubscribe from PlexiSum workbook. |
 | 66 | `SUM_OP` | PlexiSum operation. |
 | 67 | `SUM_SYNC` | PlexiSum sync. |
+| 68 | `ARTIFACT_OP_REJECTED` | Artifact op rejected (stale revision). |
 
 Dispatch events include `MESSAGE_CREATE`, `MESSAGE_UPDATE`, `MESSAGE_DELETE`, `PRESENCE_UPDATE`, `RELATIONSHIP_ADD`, and `VOICE_STATE_UPDATE`.
 
@@ -181,13 +182,13 @@ Helper functions:
 
 ## Settings and theming
 
-Handle these settings in `settings.js`:
+Handle these settings in `settings/`:
 
 *   `theme`, `accent_color`, `font_size`
 *   `compact_mode`, `layout_mode`
 *   `personal_notes`, notification and privacy preferences
 
-Available theme values: `ocean`, `dark`, `midnight`, `forest`, `light`, `sunset`, `nord`.
+Available theme values: `ocean`, `dark`, `midnight`, `forest`, `light`, `sunset`, `nord`, `abyss`.
 
 ## Message cache TTL helper
 

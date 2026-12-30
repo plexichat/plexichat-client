@@ -455,6 +455,34 @@ export function installSharingPanels(ctx) {
     }
 
     function renderTable(grid) {
+    // A column whose non-empty data cells all read as numbers is a numeric
+    // column: classify it once per render so CSS can right-align the digits
+    // and switch to tabular figures. Header cells are data-driven too (the
+    // first row is the header), so they are classified but never counted.
+    const isNumericValue = (value) => {
+        if (typeof value === 'number') return Number.isFinite(value);
+        const text = String(value == null ? '' : value).trim();
+        if (!text) return false;
+        // Optional sign, currency symbol, thousands-grouped integer,
+        // optional decimal part and optional percent sign. Dates, ids and
+        // values with units stay text.
+        return /^[-+]?\s*[$€£¥]?\s*(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?\s*%?$/.test(text);
+    };
+    const columnCount = grid.reduce(
+        (max, row) => Math.max(max, Array.isArray(row) ? row.length : 0), 0,
+    );
+    const numericColumns = new Set();
+    for (let column = 0; column < columnCount; column += 1) {
+        let seen = 0;
+        let numeric = 0;
+        for (let row = 1; row < grid.length; row += 1) {
+            const value = Array.isArray(grid[row]) ? grid[row][column] : undefined;
+            if (String(value == null ? '' : value).trim() === '') continue;
+            seen += 1;
+            if (isNumericValue(value)) numeric += 1;
+        }
+        if (seen > 0 && numeric === seen) numericColumns.add(column);
+    }
     const table = document.createElement('table');
     table.className = 'plexisum-data-table';
     table.setAttribute('aria-label', 'Data table');
@@ -462,9 +490,10 @@ export function installSharingPanels(ctx) {
     const tbody = document.createElement('tbody');
     grid.forEach((row, rIdx) => {
         const tr = document.createElement('tr');
-        row.forEach((value) => {
+        row.forEach((value, column) => {
             const cell = document.createElement(rIdx === 0 ? 'th' : 'td');
             if (rIdx === 0) cell.scope = 'col';
+            if (numericColumns.has(column)) cell.classList.add('is-numeric');
             cell.textContent = value == null ? '' : String(value);
             tr.appendChild(cell);
         });

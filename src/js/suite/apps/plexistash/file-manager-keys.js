@@ -12,6 +12,8 @@
  * items locally.
  */
 
+import { isEditableTarget } from '../../../app/shortcut-guard.js';
+
 /** Single-key shortcuts (modifier combinations handled separately). */
 export const FILE_MANAGER_SHORTCUTS = Object.freeze({
     ArrowDown: 'move-next',
@@ -159,6 +161,20 @@ function dispatch(container, name, detail) {
 }
 
 /**
+ * True for nested fields that own their keys: text-entry inputs, textareas,
+ * selects and contenteditable regions. Checkbox/radio inputs are excluded
+ * because the file-manager model already mirrors their selection state and
+ * handles Space itself.
+ */
+function ownsTextEntryKeys(target) {
+    if (!isEditableTarget(target)) return false;
+    const tag = String(target?.tagName || '').toUpperCase();
+    if (tag !== 'INPUT') return true;
+    const type = String(target.type || 'text').toLowerCase();
+    return type !== 'checkbox' && type !== 'radio';
+}
+
+/**
  * Bind keyboard navigation/selection to a file list container.
  *
  * Cards are discovered at event time via `itemSelector`, so items mounted
@@ -230,6 +246,13 @@ export function bindFileManagerKeyboard(container, options = {}) {
     }
 
     function onKeydown(event) {
+        // The launcher mounts the filter bar inside this listbox and each card
+        // contains its action menu, so not every keydown here belongs to the
+        // file-manager model. A text field keeps its typing/selection/
+        // navigation keys, and a nested control that already consumed the key
+        // (the menu preventDefaults arrows/Home/End/Enter) must not also move
+        // card focus, toggle selection or dispatch open/delete requests.
+        if (event.defaultPrevented || ownsTextEntryKeys(event.target)) return;
         const action = resolveFileManagerKey(event);
         if (!action) return;
         const list = cards();

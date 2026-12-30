@@ -1,4 +1,5 @@
 import { DB_NAME_BASE, URL_PREVIEW_CACHE_KEY, RELATIONSHIP_STORE } from "../state-helpers.js";
+import { clearPlexisumLocalData } from "../suite/shared/plexisum-local-data.js";
 import { ratchetIntervalCache } from "./ratchet.js";
 
 function getNamespaced(appState) {
@@ -27,6 +28,10 @@ export async function clearCacheImpl(appState, DB_NAME) {
       });
     } catch (e) { console.warn(`Failed to delete IndexedDB ${name}:`, e); }
   }
+  // PlexiSum keeps drafts, offline workbook bytes and per-workbook WALs in
+  // browser-wide databases outside the chat cache family. They hold private
+  // workbook content from whoever was signed in, so sign-out drops them too.
+  try { await clearPlexisumLocalData(); } catch (e) { console.warn("Failed to clear PlexiSum local data:", e); }
   try { ratchetIntervalCache.clear(); } catch {}
   try { if (window.PlexiCrypto?.clear) window.PlexiCrypto.clear(); } catch {}
   try { localStorage.removeItem(URL_PREVIEW_CACHE_KEY); } catch (e) { console.warn("Failed to clear URL preview cache:", e); }

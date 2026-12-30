@@ -49,9 +49,11 @@ test('member profile dialog opens through openModal so focus enters the dialog',
 
 test('member profile dialog dismissals restore focus via closeModal', () => {
   const body = functionBody('showMemberProfile');
-  const closes = body.match(/closeModal\(['"]user-profile-modal['"]\)/g) || [];
-  assert.ok(closes.length >= 2,
-    'both profile action dismissals route through closeModal');
+  // Every relationship action now dismisses through one shared handler, so a
+  // single close path covers all of them. It must run before the action does,
+  // and nothing may hide the dialog directly (which drops focus to <body>).
+  assert.match(body, /closeModal\(['"]user-profile-modal['"]\);\s*\n\s*action\.run\(\);/,
+    'the shared action handler closes through closeModal before running the action');
   assert.doesNotMatch(body,
     /getElementById\(['"]user-profile-modal['"]\)\?\.classList\.add\(['"]hidden['"]\)/,
     'no raw hidden toggle that drops focus to <body>');

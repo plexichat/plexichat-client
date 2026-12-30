@@ -29,7 +29,7 @@ src/
     +-- entry-oauth-callback.js # OAuth PKCE callback entry
     +-- entry-register.js  # Register entry
     +-- entry-settings.js  # Settings entry
-    +-- websocket.js       # Gateway manager (opcodes 0-67)
+    +-- websocket.js       # Gateway manager (opcodes 0-68)
     +-- websocket-dispatch.js # DISPATCH router
     +-- app.js             # App logic
     +-- channels.js        # Channel UI
@@ -89,7 +89,7 @@ You split chunks in `vite.config.js` (`build.rollupOptions.output.manualChunks`)
 
 ## API client
 
-You import `PlexiAPI` from `src/js/api/index.js:13`. You assemble domain modules in `src/js/api/index.js:62`.
+You import `PlexiAPI` from `src/js/api/index.js:13`. You assemble domain modules in `src/js/api/index.js:68`.
 
 Key modules:
 
@@ -104,7 +104,7 @@ Key modules:
 | `webhooks` | `api/webhooks.js` | Create, `PATCH`, `regenerate-token` |
 | `settings` | `api/settings.js` | `PUT /users/@me/settings/bulk` |
 | `servers` | `api/servers.js` | Servers, members, roles |
-| `health` | `api/health.js` | `/health`, `/ready`, `/capabilities` |
+| `health` | `api/health.js` | `/health`, `/version`, `/status`, `/capabilities` |
 
 ### Important routes
 
@@ -136,7 +136,7 @@ You handle these limits. See `plexichat/src/config_defaults.py:270`:
 
 ## Gateway
 
-You connect to `/gateway`. See `plexichat/src/api/websocket/gateway.py` (`gateway_endpoint`). You use opcodes `0`–`67` as defined in `src/js/websocket.js:7`. You include opcodes `50` and `60`–`67` for the ratchet and fabric. You set intents `1<<20` (`ARTIFACTS`) and `1<<21` (`SUMS`) plus `1<<1` (`GUILD_MEMBERS`) and `1<<8` (`GUILD_PRESENCES`).
+You connect to `/gateway`. See `plexichat/src/api/websocket/gateway.py` (`gateway_endpoint`). You use opcodes `0`–`68` as defined in `src/js/websocket.js:14`. You include opcodes `50` and `60`–`68` for the ratchet and fabric. You set intents `1<<20` (`ARTIFACTS`) and `1<<21` (`SUMS`) plus `1<<1` (`GUILD_MEMBERS`) and `1<<8` (`GUILD_PRESENCES`).
 
 ## HTML entry points
 
@@ -169,7 +169,7 @@ You copy `public/favicon.svg` and `public/robots.txt` to `dist/`. You serve them
 
 ## Theming
 
-You store the theme locally for fast load and you sync it to the cloud with the Settings API. You support these `data-theme` values: `dark`, `light`, `midnight`, `forest`, `ocean`, `sunset`, `nord`. You support layout classes `theme-classic` and `theme-next`. For details, see `css/README.md`.
+You store the theme locally for fast load and you sync it to the cloud with the Settings API. You support these `data-theme` values: `dark`, `light`, `midnight`, `abyss`, `forest`, `ocean`, `sunset`, `nord`. You support the `theme-next` layout class (the sole layout mode). For details, see `css/README.md`.
 
 ## Artifacts and whiteboard
 
@@ -185,7 +185,7 @@ You open the editor with `window.openArtifactEditor(artifact)`. You autosave deb
 
 ## Package
 
-You set `name` to `plexichat-client` and `version` to `1.0.0a157`. You can read them in `package.json:2-3`. You use `vite ^6.0.0` for builds. You use `aiortc` on the backend (`plexichat/src/config_defaults.py:396`), not `mediasoup`.
+You set `name` to `plexichat-client` and `version` to `1.0.0a158`. You can read them in `package.json:2-3`. You use `vite ^6.0.0` for builds. You use `aiortc` on the backend (`plexichat/src/config_defaults.py:396`), not `mediasoup`.
 
 ## Feature endpoints
 

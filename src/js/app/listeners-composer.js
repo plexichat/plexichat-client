@@ -186,10 +186,18 @@ export function setupComposerListeners() {
     });
   }
 
+  // Re-entry guard for the create-server submit. Disabling the button alone
+  // does not stop implicit form submission (Enter in the name field) or a
+  // programmatic submit, so a second submit while the first create was
+  // pending fired window.createServer() again and made a duplicate server.
+  // Mirrors channelSubmitInFlight on the create-channel handler below.
+  let createServerSubmitInFlight = false;
+
   document
     .getElementById("create-server-form")
     ?.addEventListener("submit", async (e) => {
       e.preventDefault();
+      if (createServerSubmitInFlight) return;
       const name = document.getElementById("server-name").value.trim();
       const description = document
         .getElementById("server-description")
@@ -208,8 +216,10 @@ export function setupComposerListeners() {
       }
 
       // Prevent double-click/spam by disabling button
+      createServerSubmitInFlight = true;
       if (submitBtn) {
         submitBtn.disabled = true;
+        submitBtn.setAttribute("aria-busy", "true");
         submitBtn.dataset.originalText = 'Create';
         submitBtn.innerHTML = window.renderSpinner('sm') + ' Creating...';
       }
@@ -225,8 +235,10 @@ export function setupComposerListeners() {
         }
       } finally {
         // Re-enable button
+        createServerSubmitInFlight = false;
         if (submitBtn) {
           submitBtn.disabled = false;
+          submitBtn.removeAttribute("aria-busy");
           submitBtn.innerHTML = submitBtn.dataset.originalText || 'Create';
         }
       }
@@ -729,7 +741,13 @@ export function setupComposerListeners() {
       // Only drop the edit buffer when the server accepted the edit. On
       // failure the text stays in the box so it can be retried.
       if (edited !== null) {
-        delete messageInput.dataset.editId;
+        // The PATCH may resolve after a channel switch restored another
+        // channel's draft (and another edit) into the shared textarea: only
+        // clear the marker this submit owned. settleSentDraft already scopes
+        // the text clear to the submitted channel.
+        if (String(messageInput.dataset.editId ?? "") === String(editId)) {
+          delete messageInput.dataset.editId;
+        }
         settleSentDraft(submittedValue, sendDraftChannelId);
       }
     } else {
@@ -935,6 +953,14 @@ export function setupComposerListeners() {
     } else {
       sendTypingIndicator();
     }
+    // IME composition fires an `input` event for every intermediate candidate
+    // with isComposing=true. Those strings are not committed text: running the
+    // slash / @mention detection on them opens (or retargets) a suggestion
+    // popup for a query the user is still composing, and confirming it would
+    // insert the wrong command or mention. The keydown handler already guards
+    // composition; wait for compositionend (whose final input has
+    // isComposing=false) to drive autocomplete.
+    if (e.isComposing) return;
     // Both suggestion popups share the composer input as their combobox and
     // both write role=combobox, aria-expanded, aria-controls and
     // aria-activedescendant to it. Drive exactly one of them per keystroke so

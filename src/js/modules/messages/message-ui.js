@@ -316,7 +316,154 @@ const messageUi = (function () {
             target.parentNode.insertBefore(node, target);
         },
 
+        // --- View error boundary -------------------------------------------
+        // A render bug (malformed payload, a throwing event-handler setup, an
+        // async paint rejecting) used to abort the paint halfway: the shared
+        // list kept the previous channel's rows or a blank skeleton, no
+        // recovery was offered, and the rejection escaped from selectChannel
+        // / gateway callbacks as an unhandled error. Every paint now runs
+        // inside this boundary. On failure it replaces the list with one
+        // alert that offers Retry and Return, and it remembers the last
+        // channel that painted so Return has a real target.
+        _lastGoodChannelId: null,
+        _renderErrorRetrying: false,
+
+        _renderGuarded(label, channelId, handlers, render) {
+            try {
+                const result = render();
+                if (result && typeof result.then === 'function') {
+                    // An async paint rejects later; that is the same failure as
+                    // a throw and must never surface as an unhandled rejection.
+                    result.then(
+                        () => this._markRenderSuccess(channelId),
+                        (err) => this._showRenderError(channelId, handlers, err, label),
+                    );
+                } else {
+                    this._markRenderSuccess(channelId);
+                }
+                return result;
+            } catch (err) {
+                this._showRenderError(channelId, handlers, err, label);
+                return undefined;
+            }
+        },
+
+        _markRenderSuccess(channelId) {
+            this._lastGoodChannelId = String(channelId);
+            const list = document.getElementById('messages-list');
+            if (list) delete list.dataset.renderError;
+        },
+
+        _showRenderError(channelId, handlers, error, label) {
+            // The original error goes to the console only: the user-facing
+            // copy below is fixed text, never a message or a stack trace.
+            console.error(`[MessageUI] ${label || 'render'} failed:`, error);
+            const list = document.getElementById('messages-list');
+            if (!list) return;
+            if (window.MessageVirtualList && typeof window.MessageVirtualList.clear === 'function') {
+                window.MessageVirtualList.clear(list);
+            }
+            list.removeAttribute('aria-busy');
+            list.dataset.renderError = '1';
+
+            const state = document.createElement('div');
+            state.className = 'empty-state messages-render-error';
+            state.setAttribute('role', 'alert');
+
+            const title = document.createElement('p');
+            title.className = 'messages-render-error-title';
+            title.textContent = 'This conversation could not be displayed.';
+            const hint = document.createElement('p');
+            hint.className = 'messages-render-error-hint';
+            hint.textContent = 'The message list failed to render. You can retry, or return to the previous view.';
+            const actions = document.createElement('div');
+            actions.className = 'messages-render-error-actions';
+
+            const retry = document.createElement('button');
+            retry.type = 'button';
+            retry.className = 'btn btn-secondary messages-render-retry';
+            retry.textContent = 'Retry';
+            retry.setAttribute('aria-label', 'Retry loading messages');
+            retry.addEventListener('click', () => {
+                // Re-entry guard: a retry that fails again rebuilds this state,
+                // so a double click cannot start two overlapping paints.
+                if (this._renderErrorRetrying) return;
+                this._renderErrorRetrying = true;
+                retry.disabled = true;
+                retry.setAttribute('aria-busy', 'true');
+                try {
+                    this.renderMessages(channelId, handlers, true);
+                } finally {
+                    this._renderErrorRetrying = false;
+                }
+                // On success the list holds messages and no boundary; on a
+                // repeated failure _showRenderError rebuilt it, so focus the
+                // fresh Retry instead of the detached one.
+                const again = list.querySelector('.messages-render-retry');
+                if (again) {
+                    if (typeof again.focus === 'function') again.focus();
+                } else {
+                    const target = document.getElementById('message-input') || list;
+                    if (target && typeof target.focus === 'function') {
+                        if (target === list && !target.hasAttribute('tabindex')) {
+                            target.setAttribute('tabindex', '-1');
+                        }
+                        target.focus();
+                    }
+                }
+            });
+
+            const back = document.createElement('button');
+            back.type = 'button';
+            back.className = 'btn btn-secondary messages-render-return';
+            back.textContent = 'Return';
+            back.setAttribute('aria-label', 'Return to the previous view');
+            back.addEventListener('click', () => this._returnFromRenderError(channelId));
+
+            actions.append(retry, back);
+            state.append(title, hint, actions);
+            list.replaceChildren(state);
+        },
+
+        _returnFromRenderError(channelId) {
+            const previous = this._lastGoodChannelId != null
+                && String(this._lastGoodChannelId) !== String(channelId)
+                ? this._lastGoodChannelId
+                : null;
+            const navigate = (run) => {
+                try {
+                    const result = run();
+                    if (result && typeof result.catch === 'function') {
+                        result.catch((err) => console.error('[MessageUI] Return navigation failed:', err));
+                    }
+                } catch (err) {
+                    console.error('[MessageUI] Return navigation failed:', err);
+                }
+            };
+            if (previous != null && typeof window.selectChannel === 'function') {
+                navigate(() => window.selectChannel(previous));
+                return;
+            }
+            if (typeof window.selectServer === 'function') {
+                navigate(() => window.selectServer('home', false));
+                return;
+            }
+            // Last resort: reveal the chat home surface without navigating.
+            document.getElementById('welcome-screen')?.classList.remove('hidden');
+            document.getElementById('messages-list')?.classList.add('hidden');
+            document.getElementById('message-input-container')?.classList.add('hidden');
+        },
+
         renderMessages(channelId, handlers, force, restoreTarget) {
+            return this._renderGuarded(
+                'renderMessages',
+                channelId,
+                handlers,
+                () => this._renderMessages(channelId, handlers, force, restoreTarget),
+            );
+        },
+
+        _renderMessages(channelId, handlers, force, restoreTarget) {
             const now = Date.now();
             // Only throttle repeated re-renders of the SAME channel (e.g. rapid WS
             // events). A channel switch, or a forced post-fetch render, must always
@@ -445,6 +592,15 @@ const messageUi = (function () {
         },
 
         renderFullConversation(channelId, handlers, force) {
+            return this._renderGuarded(
+                'renderFullConversation',
+                channelId,
+                handlers,
+                () => this._renderFullConversation(channelId, handlers, force),
+            );
+        },
+
+        _renderFullConversation(channelId, handlers, force) {
             const now = Date.now();
             // Bail first: if we're still inside the throttle window, leave the
             // pending trailing-paint timer alive so the newest state still gets

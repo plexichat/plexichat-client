@@ -67,6 +67,19 @@ export function buildVersionComparison(before = {}, after = {}) {
 }
 
 /**
+ * A comparison value that reads as a plain quantity -- the formatted Size
+ * values ("512 B", "1.5 KB"), numeric ids or counts -- gets `.is-numeric` on
+ * its cell so CSS can right-align it with tabular figures. Text fields
+ * (author, checksum, content type, formatted dates) keep the table's
+ * committed left alignment.
+ */
+const NUMERIC_DISPLAY = /^[-+]?[\d,]+(?:\.\d+)?(?:\s*(?:B|KB|MB|GB|TB))?$/;
+
+function isNumericDisplay(value) {
+    return NUMERIC_DISPLAY.test(String(value == null ? '' : value).trim());
+}
+
+/**
  * Render a side-by-side comparison table for two versions.
  * @param {{before?: object, after?: object, beforeLabel?: string, afterLabel?: string}} options
  * @returns {HTMLElement}
@@ -105,8 +118,10 @@ export function renderVersionCompare({
         label.textContent = row.field;
         const left = document.createElement('td');
         left.textContent = row.before;
+        if (isNumericDisplay(row.before)) left.classList.add('is-numeric');
         const right = document.createElement('td');
         right.textContent = row.after;
+        if (isNumericDisplay(row.after)) right.classList.add('is-numeric');
         tr.append(label, left, right);
         body.appendChild(tr);
     }

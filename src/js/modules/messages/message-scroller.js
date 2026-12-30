@@ -372,7 +372,16 @@ window.MessageScroller = window.MessageScroller || (function() {
 
         setupScrollListener(list, loadOlderCallback) {
             const container = list?.closest(".messages-container") || list?.parentElement;
-            if (!container || container._scrollListenerSetup) return;
+            if (!container) return;
+            // .messages-container is shared by every channel and survives a
+            // switch, so this runs again with the newly opened channel's
+            // callback. Always keep the latest one: the listener below is
+            // installed once, and returning early here left it closed over the
+            // FIRST channel's callback -- scrolling up in any later channel
+            // then loaded older rows into that first channel and repainted it
+            // over the conversation on screen.
+            container._loadOlderCallback = loadOlderCallback;
+            if (container._scrollListenerSetup) return;
             container._scrollListenerSetup = true;
             this.ensureScrollAffordances(list, container);
             this.setupScrollAnchor(list, container);
@@ -423,7 +432,8 @@ window.MessageScroller = window.MessageScroller || (function() {
                 // account switch or a fresh lastRead payload updates it immediately.
                 this.syncJumpToLastRead(list, container);
 
-                if (nearTop && !isLoadingOlder && container.scrollHeight > container.clientHeight) {
+                if (nearTop && !isLoadingOlder && container.scrollHeight > container.clientHeight
+                    && typeof container._loadOlderCallback === 'function') {
                     isLoadingOlder = true;
                     // The reset has to be in `finally`. It used to sit after a bare
                     // `await`, so any rejection from loadOlderCallback left the
@@ -432,7 +442,9 @@ window.MessageScroller = window.MessageScroller || (function() {
                     // page fetch -- with nothing in the console, because the scroll
                     // handler's own rejection was unobserved.
                     try {
-                        await loadOlderCallback(container);
+                        // Read at call time, not from this closure: the callback
+                        // is rebound above on every channel switch.
+                        await container._loadOlderCallback(container);
                     } catch (err) {
                         console.error("Failed to load older messages:", err);
                     } finally {

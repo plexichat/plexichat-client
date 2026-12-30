@@ -225,6 +225,17 @@
     cursor: pointer;
 }
 
+/* Same 24x24 floor for the choice-row radios; this layer loads after
+   inputs.css, so it repeats the size instead of letting the UA default win. */
+.checkbox-group input[type="radio"] {
+    width: 24px;
+    height: 24px;
+    min-width: 24px;
+    min-height: 24px;
+    flex-shrink: 0;
+    cursor: pointer;
+}
+
 .checkbox-group label {
     margin-bottom: 0;
     cursor: pointer;

@@ -104,6 +104,23 @@ import { stampCompactGroupLastRow } from './modules/messages/message-grouping.js
                 const el = findMessageElement(data.id || data.message_id);
                 removeMessageElement(el);
             }
+        },
+        // Visible pending state for the async DELETE. The in-flight guard in
+        // MessageState already drops repeat clicks; this makes the wait
+        // legible (and tells assistive tech the row is busy) and restores the
+        // controls when a refused or thrown request leaves the row in place.
+        onMessageDeletePending: (data) => {
+            const el = findMessageElement(data.id || data.message_id);
+            if (!el) return;
+            const busy = data.pending === true;
+            if (busy) el.setAttribute('aria-busy', 'true');
+            else el.removeAttribute('aria-busy');
+            el.classList.toggle('message-deleting', busy);
+            el.querySelectorAll('.delete-btn').forEach((btn) => {
+                btn.disabled = busy;
+                if (busy) btn.setAttribute('aria-busy', 'true');
+                else btn.removeAttribute('aria-busy');
+            });
         }
     });
 
@@ -548,7 +565,24 @@ import { stampCompactGroupLastRow } from './modules/messages/message-grouping.js
         }
     };
 
-    window.cancelEdit = () => {
+    // `scope` is supplied by the edit PATCH continuation ({ messageId,
+    // channelId }). By the time a slow response lands the user may have
+    // switched channels -- the switch already cleared the old edit marker and
+    // restored the new channel's draft -- or started another edit. Tearing
+    // down the composer then would wipe state that no longer belongs to the
+    // response. Cancel buttons pass their click event (which carries no
+    // messageId), so the interactive cancel keeps its unconditional behaviour.
+    // Returns true when the edit was torn down.
+    window.cancelEdit = (scope) => {
+        if (scope && typeof scope === "object" && scope.messageId != null) {
+            const sameMessage = String(scope.messageId) === String(AppState.editingMessage?.id ?? "");
+            const sameChannel = scope.channelId == null ||
+                String(scope.channelId) === String(AppState.currentChannel?.id ?? "");
+            const input = document.getElementById("message-input");
+            const sameTarget = !input ||
+                String(input.dataset.editId ?? "") === String(scope.messageId);
+            if (!sameMessage || !sameChannel || !sameTarget) return false;
+        }
         AppState.editingMessage = null;
         const input = document.getElementById("message-input");
         const form = document.getElementById("message-form");
@@ -568,5 +602,39 @@ import { stampCompactGroupLastRow } from './modules/messages/message-grouping.js
         } else {
             input?.focus();
         }
+        return true;
+    };
+
+    // A 409 EDIT_CONFLICT (another edit landed while this one was open) used to
+    // surface only as a transient toast telling the user to copy their text and
+    // retry -- with no way to do either, and the rendered message still holding
+    // the stale CAS token, so every retry conflicted again. MessageState
+    // refreshes the token from the 409 body and calls this seam; the edit
+    // indicator stays open with the two recovery actions. Returns true when the
+    // composer was still editing that message and took over the notice.
+    window.showEditConflict = ({ messageId, channelId } = {}) => {
+        const input = document.getElementById("message-input");
+        if (!input || String(input.dataset.editId ?? "") !== String(messageId ?? "")) return false;
+        if (channelId != null && AppState.currentChannel &&
+            String(AppState.currentChannel.id) !== String(channelId)) return false;
+        const indicator = document.querySelector(".edit-indicator");
+        if (!indicator) return false;
+        indicator.setAttribute("role", "alert");
+        indicator.setAttribute("aria-live", "assertive");
+        indicator.innerHTML = `<span>This message changed while you were editing</span><span class="edit-hint">Retry to save your text over it, or copy it first</span><button type="button" class="btn btn-secondary btn-sm edit-conflict-retry">Retry</button><button type="button" class="btn btn-secondary btn-sm edit-conflict-copy">Copy text</button><button class="cancel-edit" aria-label="Cancel edit">&times;</button>`;
+        indicator.querySelector(".cancel-edit")?.addEventListener("click", window.cancelEdit);
+        indicator.querySelector(".edit-conflict-copy")?.addEventListener("click", () => {
+            if (typeof window.copyToClipboard === "function") {
+                window.copyToClipboard(input.value, "Edit text copied");
+            }
+        });
+        indicator.querySelector(".edit-conflict-retry")?.addEventListener("click", () => {
+            // Same submit path as Enter, so the composer's in-flight guard,
+            // pending state and failure handling all still apply.
+            const form = document.getElementById("message-form");
+            if (form && typeof form.requestSubmit === "function") form.requestSubmit();
+            else form?.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
+        });
+        return true;
     };
 })();

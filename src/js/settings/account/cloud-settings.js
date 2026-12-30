@@ -12,8 +12,13 @@ import {
     DM_NOTIFICATION_KEY,
     MENTION_NOTIFICATION_KEY,
     DAILY_DIGEST_KEY,
+    DM_NOTIFICATION_SETTING,
+    MENTION_NOTIFICATION_SETTING,
+    DAILY_DIGEST_SETTING,
     readNotificationPreference,
     writeNotificationPreference,
+    notificationPreferenceEditState,
+    isNotificationPreferenceHydratable,
 } from '../notification-preferences.js';
 
 /**
@@ -25,6 +30,16 @@ import {
  */
 export async function loadCloudSettingsForSettingsPage() {
     try {
+        // Snapshot the notification controls before the request. The response
+        // may be older than a change the user makes while it is in flight (or
+        // older than a write that is still pending), and copying it over the
+        // control would silently undo that change; those keys are skipped
+        // below instead.
+        const notificationAtRequest = {
+            dm: notificationPreferenceEditState(DM_NOTIFICATION_SETTING),
+            mention: notificationPreferenceEditState(MENTION_NOTIFICATION_SETTING),
+            digest: notificationPreferenceEditState(DAILY_DIGEST_SETTING),
+        };
         const result = await PlexiAPI.getSettings();
         if (result && result.error) {
             console.warn('Failed to fetch cloud settings:', result.error);
@@ -100,7 +115,10 @@ export async function loadCloudSettingsForSettingsPage() {
         // source of truth: reflect its values into the controls and the local
         // mirror instead of leaving a toggle that shows one thing while the
         // account is stored as another. A missing key keeps the local value.
-        if (settings.dm_notifications !== undefined) {
+        // A control the user changed (or whose write is pending) since this
+        // request started is skipped: the fetched value is older than it.
+        if (settings.dm_notifications !== undefined
+            && isNotificationPreferenceHydratable(DM_NOTIFICATION_SETTING, notificationAtRequest.dm)) {
             const enabled = settingFlag(settings.dm_notifications);
             if (enabled !== readNotificationPreference(DM_NOTIFICATION_KEY)) {
                 writeNotificationPreference(DM_NOTIFICATION_KEY, enabled);
@@ -109,7 +127,8 @@ export async function loadCloudSettingsForSettingsPage() {
             if (dmNotifInput) dmNotifInput.checked = enabled;
         }
 
-        if (settings.mention_notifications !== undefined) {
+        if (settings.mention_notifications !== undefined
+            && isNotificationPreferenceHydratable(MENTION_NOTIFICATION_SETTING, notificationAtRequest.mention)) {
             const enabled = settingFlag(settings.mention_notifications);
             if (enabled !== readNotificationPreference(MENTION_NOTIFICATION_KEY)) {
                 writeNotificationPreference(MENTION_NOTIFICATION_KEY, enabled);
@@ -120,7 +139,8 @@ export async function loadCloudSettingsForSettingsPage() {
 
         // The daily digest is opt-in, so a missing cloud value must not fall
         // back to the enabled default the DM/mention mirrors use.
-        if (settings.daily_digest !== undefined) {
+        if (settings.daily_digest !== undefined
+            && isNotificationPreferenceHydratable(DAILY_DIGEST_SETTING, notificationAtRequest.digest)) {
             const enabled = settingFlag(settings.daily_digest);
             if (enabled !== readNotificationPreference(DAILY_DIGEST_KEY, false)) {
                 writeNotificationPreference(DAILY_DIGEST_KEY, enabled);

@@ -189,14 +189,27 @@ export function setupNavigation() {
 
     const applyHash = () => {
         const hashSection = sectionFromHash();
-        if (hashSection && activateSection(hashSection)) return;
+        // Not every hash is a settings-section deep link: the page also has
+        // ordinary in-page anchors (the skip link targets #settings-main).
+        const hashIsSection = !!hashSection
+            && navLinks.some((link) => link.dataset.section === hashSection);
+        if (hashIsSection) {
+            if (activateSection(hashSection)) return;
+            activateSection(navLinks[0].dataset.section);
+            return;
+        }
         // Back/Forward can land on the hash-less entry that opened settings.
         // That entry carries no section in the URL, but history.state names
         // the section it was showing (seeded by navigation-state.js), so
         // restore it instead of snapping to the first tab.
         const state = window.history && window.history.state;
         const stateSection = state && typeof state === 'object' ? state.settingsSection : '';
-        if (!hashSection && stateSection && activateSection(stateSection)) return;
+        const hashNamesOtherAnchor = !!hashSection
+            && !!document.getElementById(hashSection);
+        if ((!hashSection || hashNamesOtherAnchor) && stateSection && activateSection(stateSection)) return;
+        // Following a non-section anchor is not a request for a settings pane;
+        // keep the current selection rather than resetting to the first tab.
+        if (hashNamesOtherAnchor) return;
         activateSection(navLinks[0].dataset.section);
     };
 

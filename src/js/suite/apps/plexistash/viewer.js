@@ -12,7 +12,7 @@ import {
     createStashDownloadTicket,
     redeemStashDownloadTicket,
 } from '../../../api/stash.js';
-import { renderStashItemPreview } from './preview.js';
+import { renderStashItemPreview, stashInlinePreviewKind } from './preview.js';
 import { safeMediaUrl } from './media-url.js';
 import { safeDownloadFilename } from '../../shared/download-filename.js';
 import {
@@ -357,41 +357,91 @@ export function openStashViewer(item, {
         return { close };
     }
 
-    stage.innerHTML = window.renderSpinner?.('lg') || '<span class="plexistash-viewer-loading">Loading preview...</span>';
-    void renderStashItemPreview(item, {
-        createTicket: createStashDownloadTicket,
-        redeemTicket: redeemStashDownloadTicket,
-    }).then((preview) => {
-        if (!document.contains(overlay)) return;
-        clearBusy();
-        stage.replaceChildren();
-        if (preview) {
-            stage.appendChild(preview);
-            transformer.reset();
-            syncZoom(1);
-            return;
-        }
+    // A supported media kind that resolves to nothing is a failed load
+    // (ticket/redeem/fetch failure), not an unsupported format: the failure
+    // state must be recoverable instead of a dead end.
+    const previewKind = stashInlinePreviewKind(item);
+    let loadSeq = 0;
+
+    function retryableFailureTile() {
         const fallback = document.createElement('div');
-        fallback.className = 'plexistash-viewer-fallback';
-        fallback.appendChild(icon('file'));
-        const message = document.createElement('strong');
-        message.textContent = 'No inline preview for this file type';
-        const detail = document.createElement('span');
-        detail.textContent = 'Download it to open it in the application on your device.';
-        fallback.append(message, detail);
-        stage.appendChild(fallback);
-    }).catch(() => {
-        if (!document.contains(overlay)) return;
-        clearBusy();
-        stage.replaceChildren();
-        const failed = document.createElement('div');
-        failed.className = 'plexistash-viewer-fallback';
-        failed.appendChild(icon('warning-circle'));
+        fallback.className = 'plexistash-viewer-fallback plexistash-viewer-fallback-error';
+        fallback.setAttribute('role', 'alert');
+        fallback.appendChild(icon('warning-circle'));
         const message = document.createElement('strong');
         message.textContent = 'Preview unavailable';
-        failed.appendChild(message);
-        stage.appendChild(failed);
-    });
+        const detail = document.createElement('span');
+        detail.textContent = 'The file could not be loaded. Retry, or download it to open it on your device.';
+        const retry = document.createElement('button');
+        retry.type = 'button';
+        retry.className = 'btn btn-secondary btn-sm plexistash-viewer-retry';
+        retry.textContent = 'Retry preview';
+        retry.addEventListener('click', () => {
+            // The control is replaced by the spinner while the retry runs;
+            // park focus on the always-mounted close button so keyboard focus
+            // never falls back to <body>.
+            closeButton.focus();
+            loadPreview();
+        });
+        fallback.append(message, detail, retry);
+        return fallback;
+    }
+
+    function showPreviewFailure() {
+        const focusWasInStage = stage.contains(document.activeElement);
+        clearBusy();
+        stage.replaceChildren();
+        const tile = retryableFailureTile();
+        stage.appendChild(tile);
+        if (focusWasInStage) tile.querySelector('.plexistash-viewer-retry')?.focus();
+    }
+
+    function loadPreview() {
+        const seq = ++loadSeq;
+        stage.setAttribute('aria-busy', 'true');
+        stage.innerHTML = window.renderSpinner?.('lg') || '<span class="plexistash-viewer-loading">Loading preview...</span>';
+        void renderStashItemPreview(item, {
+            createTicket: createStashDownloadTicket,
+            redeemTicket: redeemStashDownloadTicket,
+        }).then((preview) => {
+            if (seq !== loadSeq || !document.contains(overlay)) return;
+            clearBusy();
+            stage.replaceChildren();
+            if (preview) {
+                stage.appendChild(preview);
+                transformer.reset();
+                syncZoom(1);
+                return;
+            }
+            if (previewKind) {
+                showPreviewFailure();
+                return;
+            }
+            const fallback = document.createElement('div');
+            fallback.className = 'plexistash-viewer-fallback';
+            fallback.appendChild(icon('file'));
+            const message = document.createElement('strong');
+            message.textContent = 'No inline preview for this file type';
+            const detail = document.createElement('span');
+            detail.textContent = 'Download it to open it in the application on your device.';
+            fallback.append(message, detail);
+            stage.appendChild(fallback);
+        }).catch(() => {
+            if (seq !== loadSeq || !document.contains(overlay)) return;
+            showPreviewFailure();
+        });
+    }
+
+    // A mounted <img>/<video>/<audio> can fail after its URL resolved (expired
+    // signed URL, codec or network error). Without this the stage kept a blank
+    // frame; route the media error into the same retryable failure state. The
+    // capture listener runs before the element's own fallback swaps it out.
+    stage.addEventListener('error', (event) => {
+        if (!stage.contains(event.target)) return;
+        showPreviewFailure();
+    }, true);
+
+    loadPreview();
 
     return { close };
 }

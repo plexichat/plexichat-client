@@ -20,11 +20,13 @@ import {
 } from './server-unread-create.js';
 import { readStorage, readJsonStorage, writeStorage, removeStorage } from '../../../storage.js';
 import { swapDraft } from '../../../app/composer-drafts.js';
+import { swapAttachments } from '../../../app/attachments.js';
 import { focusAfterChannelSwitch, isRailTrigger } from '../../../app/channel-switch-focus.js';
 import { setStartupPressed } from '../../../app/startup-dm-aria.js';
 import { applyChannelRovingTabindex } from './channel-roving-tabindex.js';
 import { announceChannelSwitch, channelMentionCount } from '../../../app/channel-switch-announce.js';
 import { syncViewTitle } from '../../../app/view-title.js';
+import { recordView } from '../../../app/view-history.js';
 import {
     COMPOSER_ACCESS,
     isDirectConversation,
@@ -108,6 +110,11 @@ async function selectChannel(channelId) {
     // toolbar, emoji picker, slash commands) that never emit an `input` event.
     const composerEl = document.getElementById('message-input');
     const incomingDraft = swapDraft(oldChannelId, composerEl?.value ?? '', channelId);
+    // Attachments are composer state too: the queue is shared like the
+    // textarea, so park the outgoing channel's files and restore the incoming
+    // channel's. Otherwise a file picked in one conversation rides along and
+    // the next send uploads it into another.
+    swapAttachments(oldChannelId, channelId);
 
     if (!channel) {
         const result = await PlexiAPI.getChannel(channelId);
@@ -288,11 +295,18 @@ async function selectChannel(channelId) {
     document.getElementById('messages-list')?.classList.remove('hidden');
     document.getElementById('message-input-container')?.classList.remove('hidden');
     
-    // Update URL
-    if (serverId) {
-        history.pushState({ server: serverId, channel: channelId }, '', `/app/servers/${serverId}/channels/${channelId}`);
-    } else if (isDM) {
-        history.pushState({ server: 'home', channel: channelId }, '', `/app/dms/${channelId}`);
+    // Update URL. recordView() skips Back/Forward restoration, a channel
+    // that is already on screen, and folds into a just-pushed server entry.
+    const historyServer = serverId || (isDM ? 'home' : null);
+    if (historyServer) {
+        recordView({
+            server: historyServer,
+            channel: channelId,
+            url: historyServer === 'home'
+                ? `/app/dms/${channelId}`
+                : `/app/servers/${historyServer}/channels/${channelId}`,
+            sameView: oldChannelId != null && String(oldChannelId) === String(channelId),
+        });
     }
     
     // Track recent DMs for eager prefetching

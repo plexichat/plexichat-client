@@ -110,6 +110,26 @@
         return DEFAULT_LAYOUT_MODE;
     }
 
+    // Required-state marker for the static .form-group forms: stamp the owning
+    // group so its label can carry an asterisk (inputs.css) without a :has()
+    // descendant scan on an always-loaded sheet. Native `required` and the
+    // ARIA mirror both count - some controls expose only aria-required until
+    // their validation handler attaches. Runs on DOM ready; dialogs opened
+    // later re-run it through PlexiTheme.markRequiredFormGroups.
+    function markRequiredFormGroups(root) {
+        var scope = root || document;
+        if (!scope.querySelectorAll) return;
+        var groups = scope.querySelectorAll('.form-group');
+        for (var i = 0; i < groups.length; i += 1) {
+            var group = groups[i];
+            var control = group.querySelector(
+                'input[required], select[required], textarea[required], '
+                + 'input[aria-required="true"], select[aria-required="true"], textarea[aria-required="true"]'
+            );
+            group.classList.toggle('form-group-required', !!control);
+        }
+    }
+
     window.PlexiTheme = Object.assign(window.PlexiTheme || {}, {
         normalizeHexColor: normalizeHexColor,
         applyAccentVariables: applyAccentVariables,
@@ -119,6 +139,7 @@
         getDefaultTheme: getDefaultTheme,
         getDefaultAccent: getDefaultAccent,
         getDefaultLayoutMode: getDefaultLayoutMode,
+        markRequiredFormGroups: markRequiredFormGroups,
         isValidServerUrl: isValidServerUrl,
         safeTheme: safeTheme,
         supportsOKLCH: function () {
@@ -236,4 +257,10 @@
     }
     applyRuntimeVersion();
     document.addEventListener('DOMContentLoaded', applyRuntimeVersion);
+
+    // Required labels are marked once the static markup is parsed; forms
+    // built later are stamped by their owner (openModal re-runs it).
+    document.addEventListener('DOMContentLoaded', function () {
+        markRequiredFormGroups();
+    });
 })();
